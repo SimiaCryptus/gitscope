@@ -18,23 +18,39 @@ import {
 } from "lucide-react";
 import { rpc } from "./store";
 import { Code, Diff } from "./Editor";
+import { createLogger, formatError } from "./logger";
 import type { Snapshot, Detail } from "./types";
+const log = createLogger("panels");
 type Run = (method: string, ...args: any[]) => Promise<any>;
 export function Changes({
   snapshot,
   run,
   busy,
+  initialFile,
+  onFileChange,
 }: {
   snapshot: Snapshot;
   run: Run;
   busy: boolean;
+  initialFile?: string;
+  onFileChange?: (path: string) => void;
 }) {
-  const [path, setPath] = useState(snapshot.files[0] || "README.md"),
+  const [path, setPath] = useState(
+      () =>
+        (initialFile && snapshot.files.includes(initialFile)
+          ? initialFile
+          : snapshot.files[0]) || "README.md",
+    ),
     [text, setText] = useState(""),
     [original, setOriginal] = useState(""),
     [message, setMessage] = useState(""),
     [newPath, setNewPath] = useState(""),
     [error, setError] = useState("");
+  useEffect(() => {
+    if (initialFile && snapshot.files.includes(initialFile) && initialFile !== path) {
+      setPath(initialFile);
+    }
+  }, [initialFile]);
   useEffect(() => {
     let active = true;
     rpc<string>("file", path)
@@ -45,7 +61,10 @@ export function Changes({
           setError("");
         }
       })
-      .catch((e) => active && setError(e.message));
+      .catch((e) => {
+        log.warn("Failed to read working file", { path, error: formatError(e) });
+        if (active) setError(e.message);
+      });
     return () => {
       active = false;
     };
@@ -54,6 +73,7 @@ export function Changes({
   const choose = (p: string) => {
     if (dirty && !confirm("Discard unsaved editor changes?")) return;
     setPath(p);
+    onFileChange?.(p);
   };
   return (
     <div className="changes-grid">
@@ -82,6 +102,7 @@ export function Changes({
             run("save", newPath, "").then((s) => {
               if (s) {
                 setPath(newPath);
+                onFileChange?.(newPath);
                 setNewPath("");
               }
             });
@@ -198,15 +219,24 @@ export function MergeLab({
   snapshot,
   run,
   busy,
+  initialFile,
+  onFileChange,
 }: {
   snapshot: Snapshot;
   run: Run;
   busy: boolean;
+  initialFile?: string;
+  onFileChange?: (path: string) => void;
 }) {
   const [target, setTarget] = useState(""),
-    [path, setPath] = useState(""),
+    [path, setPath] = useState(initialFile || ""),
     [text, setText] = useState("");
   const pending = snapshot.pending;
+  useEffect(() => {
+    if (initialFile !== undefined && initialFile !== path) {
+      setPath(initialFile);
+    }
+  }, [initialFile]);
   const conflict =
     pending?.conflicts.find((c) => c.path === path) || pending?.conflicts[0];
   useEffect(() => {
@@ -292,7 +322,10 @@ export function MergeLab({
               <button
                 className={conflict?.path === c.path ? "active" : ""}
                 key={c.path}
-                onClick={() => setPath(c.path)}
+                onClick={() => {
+                  setPath(c.path);
+                  onFileChange?.(c.path);
+                }}
               >
                 {c.resolved ? (
                   <Check size={14} />
@@ -378,14 +411,44 @@ export function MergeLab({
     </div>
   );
 }
-export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
+export function TimeMachine({
+  snapshot,
+  initialCommit,
+  initialFile,
+  onCommitChange,
+  onFileChange,
+}: {
+  snapshot: Snapshot;
+  initialCommit?: string;
+  initialFile?: string;
+  onCommitChange?: (oid: string) => void;
+  onFileChange?: (path: string) => void;
+}) {
   const commits = [...snapshot.commits].reverse();
-  const [index, setIndex] = useState(0),
+  const resolveIndex = (oid?: string) => {
+    if (!oid) return 0;
+    const idx = commits.findIndex(
+      (c) => c.oid === oid || (oid.length >= 4 && c.oid.startsWith(oid)),
+    );
+    return idx >= 0 ? idx : 0;
+  };
+  const [index, setIndex] = useState(() => resolveIndex(initialCommit)),
     [playing, setPlaying] = useState(false),
     [detail, setDetail] = useState<Detail | null>(null),
-    [path, setPath] = useState(""),
+    [path, setPath] = useState(initialFile || ""),
     [text, setText] = useState(""),
     [error, setError] = useState("");
+  useEffect(() => {
+    if (initialCommit) {
+      const idx = resolveIndex(initialCommit);
+      setIndex((cur) => (cur === idx ? cur : idx));
+    }
+  }, [initialCommit]);
+  useEffect(() => {
+    if (initialFile !== undefined && initialFile !== path) {
+      setPath(initialFile);
+    }
+  }, [initialFile]);
   const commit = commits[Math.min(index, commits.length - 1)];
   useEffect(() => {
     if (!playing) return;
@@ -412,7 +475,13 @@ export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
             setPath((p) => (d.files.includes(p) ? p : d.files[0] || ""));
           }
         })
-        .catch((e) => valid && setError(e.message));
+        .catch((e) => {
+          log.warn("TimeMachine failed to load commit detail", {
+            oid: commit.oid,
+            error: formatError(e),
+          });
+          if (valid) setError(e.message);
+        });
     return () => {
       valid = false;
     };
@@ -422,7 +491,14 @@ export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
     if (path && commit)
       rpc<string>("file", path, commit.oid)
         .then((t) => valid && setText(t))
-        .catch((e) => valid && setError(e.message));
+        .catch((e) => {
+          log.warn("TimeMachine failed to load file snapshot", {
+            path,
+            oid: commit.oid,
+            error: formatError(e),
+          });
+          if (valid) setError(e.message);
+        });
     return () => {
       valid = false;
     };
@@ -462,7 +538,10 @@ export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
               value={index}
               onChange={(e) => {
                 setPlaying(false);
-                setIndex(+e.target.value);
+                const nextIdx = +e.target.value;
+                setIndex(nextIdx);
+                const nextCommit = commits[nextIdx];
+                if (nextCommit) onCommitChange?.(nextCommit.oid);
               }}
             />
             <code>
@@ -481,7 +560,10 @@ export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
                 <button
                   key={p}
                   className={p === path ? "active" : ""}
-                  onClick={() => setPath(p)}
+                  onClick={() => {
+                    setPath(p);
+                    onFileChange?.(p);
+                  }}
                 >
                   <FileCode2 size={14} />
                   {p}
@@ -500,8 +582,25 @@ export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
     </div>
   );
 }
-export function Detective({ snapshot }: { snapshot: Snapshot }) {
-  const [path, setPath] = useState(snapshot.files[0] || ""),
+export function Detective({
+  snapshot,
+  initialFile,
+  initialCommit,
+  onFileChange,
+  onCommitChange,
+}: {
+  snapshot: Snapshot;
+  initialFile?: string;
+  initialCommit?: string;
+  onFileChange?: (path: string) => void;
+  onCommitChange?: (oid: string) => void;
+}) {
+  const [path, setPath] = useState(
+      () =>
+        (initialFile && snapshot.files.includes(initialFile)
+          ? initialFile
+          : snapshot.files[0]) || "",
+    ),
     [history, setHistory] = useState<any[]>([]),
     [blame, setBlame] = useState<any[]>([]),
     [selected, setSelected] = useState(0),
@@ -510,6 +609,21 @@ export function Detective({ snapshot }: { snapshot: Snapshot }) {
     [bad, setBad] = useState(0),
     [bounds, setBounds] = useState<[number, number] | null>(null);
   useEffect(() => {
+    if (initialFile && snapshot.files.includes(initialFile) && initialFile !== path) {
+      setPath(initialFile);
+    }
+  }, [initialFile]);
+  useEffect(() => {
+    if (initialCommit && history.length) {
+      const idx = history.findIndex(
+        (r) =>
+          r.oid === initialCommit ||
+          (initialCommit.length >= 4 && r.oid.startsWith(initialCommit)),
+      );
+      if (idx >= 0) setSelected(idx);
+    }
+  }, [initialCommit, history]);
+  useEffect(() => {
     let valid = true;
     if (!path) return;
     Promise.all([rpc<any[]>("history", path), rpc<any[]>("blame", path)])
@@ -517,14 +631,28 @@ export function Detective({ snapshot }: { snapshot: Snapshot }) {
         if (valid) {
           setHistory(h);
           setBlame(b);
-          setSelected(0);
+          const matched = initialCommit
+            ? h.findIndex(
+                (r) =>
+                  r.oid === initialCommit ||
+                  (initialCommit.length >= 4 &&
+                    r.oid.startsWith(initialCommit)),
+              )
+            : -1;
+          setSelected(matched >= 0 ? matched : 0);
           setGood(0);
           setBad(Math.max(h.length - 1, 0));
           setBounds(null);
           setError("");
         }
       })
-      .catch((e) => valid && setError(e.message));
+      .catch((e) => {
+        log.warn("Detective failed to load file history/blame", {
+          path,
+          error: formatError(e),
+        });
+        if (valid) setError(e.message);
+      });
     return () => {
       valid = false;
     };
@@ -550,7 +678,13 @@ export function Detective({ snapshot }: { snapshot: Snapshot }) {
       </div>
       <label className="inline-label">
         Investigate file
-        <select value={path} onChange={(e) => setPath(e.target.value)}>
+        <select
+          value={path}
+          onChange={(e) => {
+            setPath(e.target.value);
+            onFileChange?.(e.target.value);
+          }}
+        >
           {snapshot.files.map((p) => (
             <option key={p}>{p}</option>
           ))}
@@ -567,7 +701,10 @@ export function Detective({ snapshot }: { snapshot: Snapshot }) {
             <button
               key={r.oid}
               className={"history-item " + (i === selected ? "active" : "")}
-              onClick={() => setSelected(i)}
+              onClick={() => {
+                setSelected(i);
+                onCommitChange?.(r.oid);
+              }}
             >
               <code>{r.oid.slice(0, 7)}</code>
               <span>{r.message}</span>
@@ -845,6 +982,7 @@ export function Challenges({
           : "Not complete yet. Check the objective and your current repository state.",
       }));
     } catch (e: any) {
+      log.warn("Challenge validation failed", { id, error: formatError(e) });
       setResult((r) => ({ ...r, [id]: e.message }));
     }
   }

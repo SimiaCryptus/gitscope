@@ -32,16 +32,37 @@ import {
   WifiOff,
   RefreshCw,
   CloudDownload,
+  Info,
+  Copy,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
 import { rpc, useStore } from "./store";
 import { requestLocalWorkspacePermission } from "./fs/registry";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { AboutModal } from "./AboutModal";
+import {
+  buildDiagnosticsReport,
+  createLogger,
+  formatError,
+  installGlobalErrorHandlers,
+} from "./logger";
+import {
+  isLinkableModal,
+  parseUrlState,
+  resolveCommitOid,
+  syncBrowserUrl,
+  type UrlState,
+  type ViewName,
+} from "./urlState";
 import type {
   Snapshot,
   Detail,
   WorkspaceSummary,
   CatalogRepo,
 } from "./types";
+
+const log = createLogger("ui");
+installGlobalErrorHandlers("window");
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -86,6 +107,8 @@ function App() {
     [query, setQuery] = useState(""),
     [detail, setDetail] = useState<Detail | null>(null),
     [diffPath, setDiffPath] = useState(""),
+    [panelFile, setPanelFile] = useState(""),
+    [panelCommit, setPanelCommit] = useState(""),
     [compare, setCompare] = useState(""),
     [modal, setModal] = useState(""),
     [name, setName] = useState(""),
@@ -113,15 +136,161 @@ function App() {
   const proxyBase = (import.meta as any).env?.VITE_GIT_PROXY_URL || "/git";
   const upload = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
+  const hydrated = useRef(false);
+  const applyingPopstate = useRef(false);
+  const snapRef = useRef<Snapshot | null>(null);
+  const workspacesRef = useRef<WorkspaceSummary[]>([]);
+  snapRef.current = s;
+  workspacesRef.current = workspaces;
   const selectedCommit = s?.commits.find((c) => c.oid === selected);
   const changed =
     detail?.changed.find((f) => f.path === diffPath) || detail?.changed[0];
+
+  function buildUrlState(overrides: Partial<UrlState> = {}): UrlState {
+    const nextView = (overrides.view ?? view) as ViewName;
+    const nextWs = "ws" in overrides ? overrides.ws : s?.id;
+    const nextModal =
+      "modal" in overrides
+        ? overrides.modal
+        : isLinkableModal(modal)
+          ? modal
+          : undefined;
+    const nextCommit =
+      "commit" in overrides
+        ? overrides.commit
+        : nextView === "History"
+          ? selected || undefined
+          : nextView === "Time machine" || nextView === "Detective"
+            ? panelCommit || undefined
+            : undefined;
+    const nextCompare =
+      "compare" in overrides
+        ? overrides.compare
+        : nextView === "History"
+          ? compare || undefined
+          : undefined;
+    const nextFile =
+      "file" in overrides
+        ? overrides.file
+        : nextView === "History"
+          ? diffPath || undefined
+          : nextView === "Working files" ||
+              nextView === "Time machine" ||
+              nextView === "Detective" ||
+              nextView === "Merge lab"
+            ? panelFile || undefined
+            : undefined;
+    const nextQ =
+      "q" in overrides
+        ? overrides.q
+        : nextView === "History"
+          ? query || undefined
+          : undefined;
+    return {
+      ws: nextWs,
+      view: nextView,
+      commit: nextCommit,
+      compare: nextCompare,
+      file: nextFile,
+      q: nextQ,
+      modal: nextModal,
+    };
+  }
+
+  function commitUrl(
+    overrides: Partial<UrlState>,
+    mode: "push" | "replace" = "push",
+  ) {
+    if (!hydrated.current || applyingPopstate.current) return;
+    const next = buildUrlState(overrides);
+    const updated = syncBrowserUrl(next, mode);
+    if (updated) {
+      log.debug(`URL ${mode}`, { url: updated });
+    }
+  }
+
+  function applyUrlStateToSnapshot(snap: Snapshot, urlState: UrlState) {
+    const nextView: ViewName = urlState.view || "History";
+    const resolvedCommit =
+      resolveCommitOid(snap.commits, urlState.commit) || snap.head;
+    const resolvedCompare =
+      resolveCommitOid(snap.commits, urlState.compare) || "";
+
+    setView(nextView);
+    setModal(urlState.modal || "");
+    setQuery(nextView === "History" ? urlState.q || "" : "");
+    select(resolvedCommit);
+    setCompare(nextView === "History" ? resolvedCompare : "");
+    setDiffPath(nextView === "History" ? urlState.file || "" : "");
+    setPanelFile(nextView !== "History" ? urlState.file || "" : "");
+    setPanelCommit(
+      nextView === "Time machine" || nextView === "Detective"
+        ? urlState.commit || ""
+        : "",
+    );
+    return {
+      ws: snap.id,
+      view: nextView,
+      commit:
+        nextView === "History"
+          ? resolvedCommit || undefined
+          : nextView === "Time machine" || nextView === "Detective"
+            ? urlState.commit || undefined
+            : undefined,
+      compare:
+        nextView === "History" ? resolvedCompare || undefined : undefined,
+      file: urlState.file || undefined,
+      q: nextView === "History" ? urlState.q || undefined : undefined,
+      modal: urlState.modal,
+    } satisfies UrlState;
+  }
+
+  function openModal(next: string) {
+    const prevLinkable = isLinkableModal(modal);
+    const nextLinkable = isLinkableModal(next);
+    setModal(next);
+    if (prevLinkable || nextLinkable) {
+      commitUrl({ modal: nextLinkable ? next : undefined }, "push");
+    }
+  }
+
+  function copyErrorDiagnostics() {
+    const report = buildDiagnosticsReport({
+      error,
+      view,
+      workspace: s
+        ? {
+            id: s.id,
+            name: s.name,
+            backend: s.backend,
+            branch: s.branch,
+            head: s.head,
+            commits: s.commits.length,
+          }
+        : null,
+    });
+    navigator.clipboard
+      ?.writeText(report)
+      .then(() => setToast("Diagnostics copied to clipboard."))
+      .catch(() => {
+        console.info("[GitScope:diagnostics]\n" + report);
+        setToast("Clipboard unavailable — diagnostics written to console.");
+      });
+  }
+
   async function refresh() {
     const snap = await rpc<Snapshot>("snapshot");
     setSnapshot(snap);
     return snap;
   }
   async function run(method: string, ...args: any[]) {
+    return runWithOptions(method, args);
+  }
+  async function runWithOptions(
+    method: string,
+    args: any[],
+    opts?: { preserveUrl?: UrlState; urlMode?: "push" | "replace" },
+  ) {
     setBusy(true);
     setError("");
     try {
@@ -140,23 +309,70 @@ function App() {
       ) {
         localStorage.setItem("gitscope-active", snap.id);
         setReconnect(null);
-        select(snap.head);
-        setCompare("");
-        setView("History");
         setWorkspaces(await rpc("list"));
+        if (opts?.preserveUrl) {
+          const canonical = applyUrlStateToSnapshot(snap, opts.preserveUrl);
+          if (opts.urlMode) {
+            syncBrowserUrl(canonical, opts.urlMode);
+          }
+        } else {
+          select(snap.head);
+          setCompare("");
+          setDiffPath("");
+          setPanelFile("");
+          setPanelCommit("");
+          setQuery("");
+          setView("History");
+          commitUrl(
+            {
+              ws: snap.id,
+              view: "History",
+              commit: snap.head || undefined,
+              compare: undefined,
+              file: undefined,
+              q: undefined,
+              modal: undefined,
+            },
+            opts?.urlMode || "push",
+          );
+        }
+        log.info(`Workspace ready (${method})`, {
+          id: snap.id,
+          name: snap.name,
+          backend: snap.backend,
+          branch: snap.branch,
+          commits: snap.commits.length,
+        });
       } else if (
         ["commit", "finish", "merge", "terminal", "checkout"].includes(method)
-      )
+      ) {
         select(snap.head);
-      if (snap.pending && ["merge", "terminal"].includes(method))
+        if (view === "History") {
+          commitUrl({ commit: snap.head || undefined }, "replace");
+        }
+      }
+      if (snap.pending && ["merge", "terminal"].includes(method)) {
         setView("Merge lab");
+        commitUrl(
+          {
+            view: "Merge lab",
+            commit: undefined,
+            compare: undefined,
+            file: undefined,
+            q: undefined,
+          },
+          "push",
+        );
+      }
       return result;
     } catch (e: any) {
       const msg = e?.message || String(e);
       if (msg.startsWith("PERMISSION_REQUIRED:")) {
         const [, recId, ...rest] = msg.split(":");
+        log.warn("Local folder permission required", { id: recId });
         setReconnect({ id: recId, name: rest.join(":") || "local folder" });
       } else {
+        log.error(`Action failed: ${method}`, formatError(e));
         setError(msg);
       }
       return undefined;
@@ -190,8 +406,28 @@ function App() {
         setReconnect(null);
         select(snap.head);
         setCompare("");
+        setDiffPath("");
+        setPanelFile("");
+        setPanelCommit("");
+        setQuery("");
         setView("History");
         setWorkspaces(await rpc("list"));
+        commitUrl(
+          {
+            ws: snap.id,
+            view: "History",
+            commit: snap.head || undefined,
+            compare: undefined,
+            file: undefined,
+            q: undefined,
+            modal: undefined,
+          },
+          "push",
+        );
+        log.info("Opened local directory workspace", {
+          id: snap.id,
+          name: snap.name,
+        });
         setToast(`Opened "${snap.name}" directly from disk.`);
       } catch (err: any) {
         if (err?.message?.startsWith("NOT_A_GIT_REPO:")) {
@@ -212,22 +448,46 @@ function App() {
             setReconnect(null);
             select(snap.head);
             setCompare("");
+            setDiffPath("");
+            setPanelFile("");
+            setPanelCommit("");
+            setQuery("");
             setView("History");
             setWorkspaces(await rpc("list"));
+            commitUrl(
+              {
+                ws: snap.id,
+                view: "History",
+                commit: snap.head || undefined,
+                compare: undefined,
+                file: undefined,
+                q: undefined,
+                modal: undefined,
+              },
+              "push",
+            );
+            log.info("Initialized Git repository in local folder", {
+              id: snap.id,
+              name: snap.name,
+            });
             setToast(`Initialized Git repository in "${snap.name}".`);
           }
         } else {
+          log.error("Failed to open local directory", formatError(err));
           setError(err?.message || String(err));
         }
       } finally {
         setBusy(false);
       }
     } catch (e: any) {
-      if (e?.name !== "AbortError") setError(e?.message || String(e));
+      if (e?.name !== "AbortError") {
+        log.error("Directory picker failed", formatError(e));
+        setError(e?.message || String(e));
+      }
     }
   }
   async function openCloneModal() {
-    setModal("clone");
+    openModal("clone");
     setError("");
     if (catalog.length) return;
     setCatalogLoading(true);
@@ -235,6 +495,7 @@ function App() {
       const repos = await rpc<CatalogRepo[]>("catalog", proxyBase);
       setCatalog(repos);
     } catch (e: any) {
+      log.error("Failed to load repository catalog", formatError(e));
       setError(e?.message || "Unable to load SimiaCryptus repository catalog.");
     } finally {
       setCatalogLoading(false);
@@ -292,45 +553,111 @@ function App() {
   useEffect(() => {
     if (mounted.current) return;
     mounted.current = true;
+    const initialUrl = parseUrlState(window.location.search);
+    log.info("GitScope starting", {
+      url: window.location.href,
+      initialUrl,
+      online: navigator.onLine,
+      supportsLocalFs,
+    });
     (async () => {
       try {
-        const all = await rpc<any[]>("list");
+        const all = await rpc<WorkspaceSummary[]>("list");
         setWorkspaces(all);
         const remembered = localStorage.getItem("gitscope-active");
-        if (all.length)
-          await run(
-            "open",
-            all.find((w) => w.id === remembered)?.id || all[0].id,
-          );
-        else await run("demo");
+        const fromUrl = initialUrl.ws
+          ? all.find((w) => w.id === initialUrl.ws)
+          : undefined;
+        if (initialUrl.ws && !fromUrl) {
+          log.warn("Workspace from URL not found in local registry", {
+            requestedWs: initialUrl.ws,
+            available: all.map((w) => w.id),
+          });
+        }
+        const targetId =
+          fromUrl?.id ||
+          all.find((w) => w.id === remembered)?.id ||
+          all[0]?.id;
+        if (targetId) {
+          await runWithOptions("open", [targetId], {
+            preserveUrl: initialUrl,
+            urlMode: "replace",
+          });
+        } else {
+          await runWithOptions("demo", [], {
+            preserveUrl: initialUrl,
+            urlMode: "replace",
+          });
+        }
+        hydrated.current = true;
       } catch (e: any) {
+        log.error("Failed to bootstrap workspace", formatError(e));
         setError(e.message);
         setBusy(false);
+        hydrated.current = true;
       }
     })();
-    const update = () => setOffline(!navigator.onLine);
+    const onPopState = () => {
+      const next = parseUrlState(window.location.search);
+      log.info("Browser history navigation (popstate)", { next });
+      applyingPopstate.current = true;
+      const currentSnap = snapRef.current;
+      const targetWs =
+        next.ws &&
+        next.ws !== currentSnap?.id &&
+        workspacesRef.current.some((w) => w.id === next.ws)
+          ? next.ws
+          : null;
+      if (targetWs) {
+        runWithOptions("open", [targetWs], { preserveUrl: next }).finally(
+          () => {
+            applyingPopstate.current = false;
+          },
+        );
+      } else {
+        if (currentSnap) {
+          applyUrlStateToSnapshot(currentSnap, next);
+        } else {
+          setView(next.view || "History");
+          setModal(next.modal || "");
+        }
+        applyingPopstate.current = false;
+      }
+    };
+    const update = () => {
+      log.info("Network connectivity changed", { online: navigator.onLine });
+      setOffline(!navigator.onLine);
+    };
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
+      log.debug("PWA install prompt available");
       setInstallPrompt(e as BeforeInstallPromptEvent);
     };
     const onAppInstalled = () => {
+      log.info("PWA installed");
       setInstallPrompt(null);
       setInstalled(true);
       setToast("GitScope installed on this device.");
     };
     const applyUpdate = registerSW({
       onNeedRefresh() {
+        log.info("Service worker update available");
         setUpdateSW(() => () => applyUpdate(true));
       },
       onOfflineReady() {
-        console.info("GitScope is ready offline.");
+        log.info("GitScope is ready offline.");
+      },
+      onRegisterError(err) {
+        log.warn("Service worker registration failed", formatError(err));
       },
     });
+    window.addEventListener("popstate", onPopState);
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onAppInstalled);
     return () => {
+      window.removeEventListener("popstate", onPopState);
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
@@ -345,10 +672,21 @@ function App() {
       .then((d) => {
         if (valid) {
           setDetail(d);
-          setDiffPath(d.changed[0]?.path || "");
+          setDiffPath((cur) =>
+            cur && d.changed.some((f) => f.path === cur)
+              ? cur
+              : d.changed[0]?.path || "",
+          );
         }
       })
-      .catch((e) => valid && setError(e.message));
+      .catch((e) => {
+        log.error("Failed to load commit detail", {
+          selected,
+          compare,
+          error: formatError(e),
+        });
+        if (valid) setError(e.message);
+      });
     return () => {
       valid = false;
     };
@@ -357,9 +695,12 @@ function App() {
     if (s?.backend !== "local-fs") return;
     const onFocus = () => {
       if (document.visibilityState === "visible" && !busy) {
+        log.debug("Window became visible, refreshing local-fs workspace");
         rpc<Snapshot>("refresh")
           .then((snap) => setSnapshot(snap))
-          .catch(() => {});
+          .catch((e) =>
+            log.warn("Background local-fs refresh failed", formatError(e)),
+          );
       }
     };
     document.addEventListener("visibilitychange", onFocus);
@@ -383,13 +724,19 @@ function App() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setToast("Backup exported with Git history and working files.");
+      log.info("Exported workspace backup", {
+        workspace: s?.name,
+        bytes: bytes.byteLength,
+      });
     } catch (e: any) {
+      log.error("Backup export failed", formatError(e));
       setError(e.message);
     } finally {
       setBusy(false);
     }
   }
   async function importZip(file: File) {
+    log.info("Importing ZIP archive", { name: file.name, size: file.size });
     const result = await run(
       "import",
       new Uint8Array(await file.arrayBuffer()),
@@ -398,8 +745,28 @@ function App() {
     if (result) setToast("Imported into a new local workspace.");
   }
   function go(v: string) {
+    log.debug("Switching view", { from: view, to: v });
     setView(v);
+    setModal("");
     setMobile(false);
+    setPanelFile("");
+    setPanelCommit("");
+    commitUrl(
+      {
+        view: v as ViewName,
+        commit: v === "History" ? selected || undefined : undefined,
+        compare: v === "History" ? compare || undefined : undefined,
+        file: v === "History" ? diffPath || undefined : undefined,
+        q: v === "History" ? query || undefined : undefined,
+        modal: undefined,
+      },
+      "push",
+    );
+  }
+  function selectCommit(oid: string) {
+    select(oid);
+    setDiffPath("");
+    commitUrl({ view: "History", commit: oid, file: undefined }, "push");
   }
   const changes =
     s?.status.filter((x) => x.head !== x.work || x.work !== x.stage).length ||
@@ -486,8 +853,9 @@ function App() {
             <button
               key={b.name}
               onClick={() => {
-                select(b.oid);
-                go("History");
+                setView("History");
+                setMobile(false);
+                selectCommit(b.oid);
               }}
             >
               <GitBranch size={13} />
@@ -504,19 +872,19 @@ function App() {
             <br />
             No server. No uploads.
           </p>
-          <button onClick={() => setModal("guide")}>
+          <button onClick={() => openModal("guide")}>
             How local storage works <ArrowUpRight size={13} />
           </button>
         </div>
-        <button className="sidebar-help" onClick={() => setModal("guide")}>
-          <BookOpen size={16} />
-          Quick guide <span>↗</span>
-        </button>
-        <div className="author">
-          <span>AU</span>
-          <div>
-            Built by Aditya<small>Open-source developer tool</small>
-          </div>
+        <div className="sidebar-footer">
+          <button className="sidebar-help" onClick={() => openModal("guide")}>
+            <BookOpen size={16} />
+            Quick guide <span>↗</span>
+          </button>
+          <button className="sidebar-help" onClick={() => openModal("about")}>
+            <Info size={16} />
+            About
+          </button>
         </div>
       </aside>
       <div className="main">
@@ -565,7 +933,7 @@ function App() {
               {offline ? "Offline workspace" : "Local-first"}
             </span>
             <a
-              href="https://github.com/aadi90392/gitscope"
+              href="https://github.com/SimiaCryptus/gitscope"
               target="_blank"
               rel="noreferrer"
               className="source-link"
@@ -575,7 +943,7 @@ function App() {
             <button
               className="icon-button"
               aria-label="Open quick guide"
-              onClick={() => setModal("guide")}
+              onClick={() => openModal("guide")}
             >
               <BookOpen size={17} />
             </button>
@@ -713,9 +1081,19 @@ function App() {
           {error && (
             <div role="alert" className="alert">
               <span>{error}</span>
-              <button aria-label="Dismiss error" onClick={() => setError("")}>
-                <X size={17} />
-              </button>
+              <div className="alert-actions">
+                <button
+                  className="alert-diag"
+                  onClick={copyErrorDiagnostics}
+                  title="Copy URL, workspace info, and recent console logs for bug reports"
+                >
+                  <Copy size={12} />
+                  Copy diagnostics
+                </button>
+                <button aria-label="Dismiss error" onClick={() => setError("")}>
+                  <X size={17} />
+                </button>
+              </div>
             </div>
           )}
           {busy && !s ? (
@@ -796,7 +1174,11 @@ function App() {
                                 aria-label="Search commits"
                                 placeholder="Find a commit…"
                                 value={query}
-                                onChange={(e) => setQuery(e.target.value)}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setQuery(v);
+                                  commitUrl({ q: v || undefined }, "replace");
+                                }}
                               />
                             </label>
                             <button
@@ -835,7 +1217,7 @@ function App() {
                             <Graph
                               snapshot={s}
                               selected={selected}
-                              onSelect={select}
+                              onSelect={selectCommit}
                               query={query}
                             />
                           ) : (
@@ -915,7 +1297,7 @@ function App() {
                                     ? selectedCommit.parents.map((p) => (
                                         <button
                                           key={p}
-                                          onClick={() => select(p)}
+                                          onClick={() => selectCommit(p)}
                                         >
                                           <code>{p.slice(0, 7)}</code>
                                         </button>
@@ -954,7 +1336,10 @@ function App() {
                                   className={
                                     changed?.path === f.path ? "active" : ""
                                   }
-                                  onClick={() => setDiffPath(f.path)}
+                                  onClick={() => {
+                                    setDiffPath(f.path);
+                                    commitUrl({ file: f.path }, "push");
+                                  }}
                                   key={f.path}
                                 >
                                   <FileCode2 size={13} />
@@ -985,7 +1370,14 @@ function App() {
                             <select
                               aria-label="Compare commit against"
                               value={compare}
-                              onChange={(e) => setCompare(e.target.value)}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setCompare(v);
+                                commitUrl(
+                                  { compare: v || undefined },
+                                  "push",
+                                );
+                              }}
                             >
                               <option value="">First parent</option>
                               {s.commits
@@ -1045,15 +1437,63 @@ function App() {
                   </>
                 )}
                 {view === "Working files" && (
-                  <Changes key={s.id} snapshot={s} run={run} busy={busy} />
+                  <Changes
+                    key={s.id}
+                    snapshot={s}
+                    run={run}
+                    busy={busy}
+                    initialFile={panelFile || undefined}
+                    onFileChange={(p) => {
+                      setPanelFile(p);
+                      commitUrl({ file: p }, "push");
+                    }}
+                  />
                 )}
                 {view === "Merge lab" && (
-                  <MergeLab snapshot={s} run={run} busy={busy} />
+                  <MergeLab
+                    snapshot={s}
+                    run={run}
+                    busy={busy}
+                    initialFile={panelFile || undefined}
+                    onFileChange={(p) => {
+                      setPanelFile(p);
+                      commitUrl({ file: p }, "push");
+                    }}
+                  />
                 )}
                 {view === "Time machine" && (
-                  <TimeMachine key={s.id} snapshot={s} />
+                  <TimeMachine
+                    key={s.id}
+                    snapshot={s}
+                    initialCommit={panelCommit || undefined}
+                    initialFile={panelFile || undefined}
+                    onCommitChange={(oid) => {
+                      setPanelCommit(oid);
+                      commitUrl({ commit: oid }, "replace");
+                    }}
+                    onFileChange={(p) => {
+                      setPanelFile(p);
+                      commitUrl({ file: p }, "push");
+                    }}
+                  />
                 )}
-                {view === "Detective" && <Detective key={s.id} snapshot={s} />}
+                {view === "Detective" && (
+                  <Detective
+                    key={s.id}
+                    snapshot={s}
+                    initialFile={panelFile || undefined}
+                    initialCommit={panelCommit || undefined}
+                    onFileChange={(p) => {
+                      setPanelFile(p);
+                      setPanelCommit("");
+                      commitUrl({ file: p, commit: undefined }, "push");
+                    }}
+                    onCommitChange={(oid) => {
+                      setPanelCommit(oid);
+                      commitUrl({ commit: oid }, "push");
+                    }}
+                  />
+                )}
                 {view === "Rewrite simulator" && (
                   <Simulator key={s.id + s.head} snapshot={s} />
                 )}
@@ -1072,8 +1512,13 @@ function App() {
               Stored on this device · Export backups to keep your work
             </span>
             <span>
-              GitScope <span className="version">v1.0</span> · Made for curious
-              developers
+              GitScope <span className="version">v1.0</span> ·{" "}
+              <button
+                className="footer-about"
+                onClick={() => openModal("about")}
+              >
+                About &amp; attribution
+              </button>
             </span>
           </footer>
         </main>
@@ -1132,7 +1577,7 @@ function App() {
         <div
           className="modal-backdrop"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setModal("");
+            if (e.target === e.currentTarget) openModal("");
           }}
         >
           <section
@@ -1140,23 +1585,27 @@ function App() {
             role="dialog"
             aria-modal="true"
             aria-label={
-              modal === "guide"
-                ? "GitScope quick guide"
-                : modal === "clone"
-                  ? "Clone from SimiaCryptus"
-                  : modal === "workspace"
-                    ? "New workspace"
-                    : "New branch"
+              modal === "about"
+                ? "About GitScope"
+                : modal === "guide"
+                  ? "GitScope quick guide"
+                  : modal === "clone"
+                    ? "Clone from SimiaCryptus"
+                    : modal === "workspace"
+                      ? "New workspace"
+                      : "New branch"
             }
           >
             <button
               className="close"
               aria-label="Close dialog"
-              onClick={() => setModal("")}
+              onClick={() => openModal("")}
             >
               <X size={20} />
             </button>
-            {modal === "guide" ? (
+            {modal === "about" ? (
+              <AboutModal snapshot={s} view={view} onCopySuccess={setToast} />
+            ) : modal === "guide" ? (
               <>
                 <span className="eyebrow">
                   A SMALL GUIDE TO YOUR NEW TOOLBOX
@@ -1200,10 +1649,7 @@ function App() {
                 </div>
                 <button
                   className="primary"
-                  onClick={() => {
-                    setModal("");
-                    go("Challenges");
-                  }}
+                  onClick={() => go("Challenges")}
                 >
                   Try a challenge <ArrowRight size={15} />
                 </button>
@@ -1387,4 +1833,8 @@ function App() {
 function CheckCircle2Fallback() {
   return <Check size={18} />;
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>,
+);

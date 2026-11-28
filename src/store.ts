@@ -1,38 +1,101 @@
 import { create } from "zustand";
 import type { CloneProgress, Snapshot } from "./types";
+import {
+  createLogger,
+  getLogLevel,
+  recordExternalLog,
+  setLogLevel,
+  summarizeValue,
+  type LogLevel,
+} from "./logger";
+
+const log = createLogger("rpc");
+
 const worker = new Worker(new URL("./git.worker.ts", import.meta.url), {
   type: "module",
 });
+
+// Sync initial log level with worker
+worker.postMessage({ type: "setLogLevel", level: getLogLevel() });
+
+export function updateLogLevel(level: LogLevel) {
+  setLogLevel(level);
+  worker.postMessage({ type: "setLogLevel", level });
+  log.info("Log level updated", { level });
+}
+
 let seq = 0;
 const requests = new Map<
   number,
-  { resolve: (x: any) => void; reject: (e: Error) => void }
+  {
+    method: string;
+    started: number;
+    resolve: (x: any) => void;
+    reject: (e: Error) => void;
+  }
 >();
+
 worker.onmessage = ({ data }) => {
+  if (data?.type === "log" && data.entry) {
+    recordExternalLog(data.entry);
+    return;
+  }
   if (data?.type === "progress") {
     useStore.getState().setProgress(data.progress || null);
     return;
   }
   const r = requests.get(data.id);
-  if (!r) return;
+  if (!r) {
+    log.warn("Received response for unknown RPC id", { id: data?.id });
+    return;
+  }
   requests.delete(data.id);
   useStore.getState().setProgress(null);
-  data.error ? r.reject(Error(data.error)) : r.resolve(data.result);
+  const elapsedMs = Math.round(performance.now() - r.started);
+  if (data.error) {
+    const err = new Error(data.error);
+    if (data.errorName) err.name = data.errorName;
+    if (data.stack) err.stack = data.stack;
+    log.error(`RPC error: ${r.method} (${elapsedMs}ms)`, {
+      id: data.id,
+      error: data.error,
+      stack: data.stack,
+    });
+    r.reject(err);
+  } else {
+    log.debug(`RPC done: ${r.method} (${elapsedMs}ms)`, { id: data.id });
+    r.resolve(data.result);
+  }
 };
+
 worker.onerror = (event) => {
+  log.error("Git worker crashed", {
+    message: event.message,
+    filename: event.filename,
+    lineno: event.lineno,
+    colno: event.colno,
+  });
   requests.forEach((r) =>
     r.reject(Error("Git worker stopped: " + event.message)),
   );
   requests.clear();
   useStore.getState().setProgress(null);
 };
+
+worker.onmessageerror = (event) => {
+  log.error("Git worker message deserialization error", { event });
+};
+
 export function rpc<T = any>(method: string, ...args: any[]): Promise<T> {
   return new Promise((resolve, reject) => {
     const id = ++seq;
-    requests.set(id, { resolve, reject });
+    const started = performance.now();
+    log.debug(`RPC call: ${method}`, { id, args: summarizeValue(args) });
+    requests.set(id, { method, started, resolve, reject });
     worker.postMessage({ id, method, args });
   });
 }
+
 export const useStore = create<{
   snapshot: Snapshot | null;
   selected: string;

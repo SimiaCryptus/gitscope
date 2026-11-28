@@ -5,11 +5,13 @@ test("real worker, Git operations, persistence, export and offline", async ({
   context,
 }) => {
   const errors: string[] = [];
+  const consoleLogs: string[] = [];
   page.on("pageerror", (e) => {
     errors.push(e.message);
     console.log("PAGE ERROR", e.message);
   });
   page.on("console", (m) => {
+    consoleLogs.push(m.text());
     if (m.type() === "error") console.log("CONSOLE", m.text());
   });
   await page.goto("./");
@@ -18,12 +20,47 @@ test("real worker, Git operations, persistence, export and offline", async ({
   ).toBeVisible();
   await expect(page.locator(".commit-row")).toHaveCount(8, { timeout: 30000 });
   await expect(page.locator(".monaco-diff-editor")).toBeVisible();
+
+  // Verify front-page author badge is gone and discrete About modal shows full attribution
+  await expect(page.getByText("Built by Aditya")).toHaveCount(0);
+  await page.locator(".sidebar").getByRole("button", { name: "About" }).click();
+  const aboutDialog = page.getByRole("dialog", { name: "About GitScope" });
+  await expect(aboutDialog).toBeVisible();
+  await expect(aboutDialog).toContainText("github.com/SimiaCryptus/gitscope");
+  await expect(aboutDialog).toContainText("github.com/aadi90392/gitscope");
+  await expect(aboutDialog).toContainText("Aditya Upadhyay");
+  await expect(aboutDialog).toContainText("isomorphic-git");
+  await expect(aboutDialog).toContainText("Monaco Editor");
+  await expect(page).toHaveURL(/modal=about/);
+  await page.goBack();
+  await expect(aboutDialog).toHaveCount(0);
+
+  // Verify console logging is active
+  expect(consoleLogs.some((t) => t.includes("[GitScope:"))).toBe(true);
+
   mkdirSync("artifacts", { recursive: true });
   await page.screenshot({ path: "artifacts/history.png", fullPage: true });
   await page
     .locator(".sidebar nav")
     .getByRole("button", { name: "Merge lab", exact: true })
     .click();
+  await expect(page).toHaveURL(/view=merge/);
+
+  // Verify browser Back / Forward and Reload preserve view state
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: "Your repository, in perspective." }),
+  ).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/view=merge/);
+  await expect(
+    page.getByRole("heading", { name: "Merge lab" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/view=merge/);
+  await expect(
+    page.getByRole("heading", { name: "Merge lab" }),
+  ).toBeVisible();
   await page.getByLabel("Incoming branch").selectOption("feature/dark-mode");
   await page.getByRole("button", { name: "Compare & merge" }).click();
   await expect(

@@ -4,6 +4,7 @@ import { zipSync, unzipSync, strToU8 } from "fflate";
 import { diffLines } from "diff";
 import { safePath, mergeText, topo, tokenize } from "./algorithms";
 import { createFsaAdapter } from "./fs/fsa-adapter";
+import { createLogger, formatError } from "./logger";
 import {
   createDefaultRegistry,
   type WorkspaceRecord,
@@ -21,6 +22,7 @@ import type {
   CloneProgress,
   RemoteInfo,
 } from "./types";
+const log = createLogger("engine");
 const author = { name: "GitScope User", email: "local@gitscope.invalid" };
 const PRUNED_DIRS = new Set([
   ".git",
@@ -157,9 +159,16 @@ export class Engine {
             lab: Boolean(parsed.lab),
             pending: parsed.pending ?? null,
           });
-        } catch {}
+        } catch (err) {
+          log.warn("Failed to migrate legacy workspace metadata", {
+            id,
+            error: formatError(err),
+          });
+        }
       }
-    } catch {}
+    } catch (err) {
+      log.warn("Failed to read legacy /repos directory", formatError(err));
+    }
   }
   async meta(): Promise<WorkspaceRecord> {
     const rec = await this.registry.get(this.id);
@@ -192,25 +201,40 @@ export class Engine {
   }
   async catalog(proxyBase = "/git"): Promise<CatalogRepo[]> {
     const proxyUrl = this.resolveProxyUrl(proxyBase) + "/catalog";
+    log.debug("Fetching repository catalog via proxy", { proxyUrl });
     try {
       const res = await this.fetchImpl(proxyUrl, {
         headers: { Accept: "application/json" },
       });
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data?.repos)) return data.repos;
+        if (Array.isArray(data?.repos)) {
+          log.info("Loaded catalog from proxy", { count: data.repos.length });
+          return data.repos;
+        }
+      } else {
+        log.warn("Catalog proxy returned non-OK status, falling back to GitHub API", {
+          status: res.status,
+          proxyUrl,
+        });
       }
-    } catch {}
+    } catch (err) {
+      log.warn("Catalog proxy request failed, falling back to GitHub API", {
+        proxyUrl,
+        error: formatError(err),
+      });
+    }
     const fallback = await this.fetchImpl(
       "https://api.github.com/users/SimiaCryptus/repos?per_page=100&sort=updated",
       { headers: { Accept: "application/vnd.github+json" } },
     );
     if (!fallback.ok) {
+      log.error("GitHub API catalog fallback failed", { status: fallback.status });
       throw Error("Unable to load SimiaCryptus repository catalog.");
     }
     const repos = await fallback.json();
     if (!Array.isArray(repos)) return [];
-    return repos
+    const list = repos
       .filter((r: any) => !r.private)
       .map((r: any) => ({
         name: r.name,
@@ -224,6 +248,8 @@ export class Engine {
         stargazers_count: r.stargazers_count || 0,
         language: r.language || "",
       }));
+    log.info("Loaded catalog from GitHub API fallback", { count: list.length });
+    return list;
   }
   async cloneRemote(opts: {
     url: string;
@@ -268,6 +294,13 @@ export class Engine {
     this.commitLimit = 500;
 
     try {
+      log.info("Starting remote clone", {
+        url,
+        backend: this.backend,
+        viaProxy,
+        depth: opts.depth ?? 50,
+        singleBranch: opts.singleBranch ?? true,
+      });
       if (!isLocal) await this.mkdir(this.dir);
       await git.clone({
         ...this.ctx,
@@ -298,8 +331,13 @@ export class Engine {
         lastOpenedAt: Date.now(),
       };
       await this.setMeta(record);
+      log.info("Remote clone completed", { id, name: record.name, url });
       return await this.snapshot();
     } catch (e) {
+      log.error("Remote clone failed, restoring previous workspace", {
+        url,
+        error: formatError(e),
+      });
       this.id = prevId;
       this.backend = prevBackend;
       this.fs = prevFs;
@@ -326,6 +364,7 @@ export class Engine {
     const corsProxy = viaProxy
       ? this.resolveProxyUrl(opts?.proxyBase || "/git")
       : undefined;
+    log.info("Fetching remote updates", { id: this.id, url, viaProxy });
     await git.fetch({
       ...this.ctx,
       http: this.http,
@@ -343,6 +382,7 @@ export class Engine {
     });
     this.cache = {};
     this.fs?.clearCache?.();
+    log.info("Fetch completed", { id: this.id, url });
     return this.snapshot();
   }
   async open(id: string) {
