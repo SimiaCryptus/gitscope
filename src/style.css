@@ -350,6 +350,16 @@ svg {
   border-color: #443b5b;
   background: #252033;
 }
+.mode-badge.local-fs {
+  color: #c9f6a1;
+  border-color: #496535;
+  background: #22301b;
+}
+.graph-bottom-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 .top-actions {
   gap: 22px;
 }

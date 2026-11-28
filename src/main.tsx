@@ -10,6 +10,7 @@ import {
   FlaskConical,
   RotateCcw,
   FolderGit2,
+  FolderOpen,
   ChevronDown,
   Plus,
   ArrowRight,
@@ -33,12 +34,13 @@ import {
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
 import { rpc, useStore } from "./store";
+import { requestLocalWorkspacePermission } from "./fs/registry";
+import type { Snapshot, Detail, WorkspaceSummary } from "./types";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
-import type { Snapshot, Detail } from "./types";
 import Graph from "./Graph";
 import { Diff } from "./Editor";
 import {
@@ -70,7 +72,7 @@ function App() {
     select,
     setView,
   } = useStore();
-  const [workspaces, setWorkspaces] = useState<any[]>([]),
+  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
     [toast, setToast] = useState(""),
@@ -82,6 +84,9 @@ function App() {
     [name, setName] = useState(""),
     [mobile, setMobile] = useState(false),
     [offline, setOffline] = useState(!navigator.onLine),
+    [reconnect, setReconnect] = useState<{ id: string; name: string } | null>(
+      null,
+    ),
     [installPrompt, setInstallPrompt] =
       useState<BeforeInstallPromptEvent | null>(null),
     [installed, setInstalled] = useState(
@@ -90,6 +95,8 @@ function App() {
         Boolean((navigator as any).standalone),
     ),
     [updateSW, setUpdateSW] = useState<(() => Promise<void>) | null>(null);
+  const supportsLocalFs =
+    typeof window !== "undefined" && "showDirectoryPicker" in window;
   const upload = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
   const selectedCommit = s?.commits.find((c) => c.oid === selected);
@@ -107,8 +114,13 @@ function App() {
       const result = await rpc(method, ...args);
       const snap = result?.commits ? result : await refresh();
       if (result?.commits) setSnapshot(result);
-      if (["open", "create", "demo", "import"].includes(method)) {
+      if (
+        ["open", "openLocalDirectory", "create", "demo", "import"].includes(
+          method,
+        )
+      ) {
         localStorage.setItem("gitscope-active", snap.id);
+        setReconnect(null);
         select(snap.head);
         setCompare("");
         setView("History");
@@ -121,10 +133,95 @@ function App() {
         setView("Merge lab");
       return result;
     } catch (e: any) {
-      setError(e.message);
+      const msg = e?.message || String(e);
+      if (msg.startsWith("PERMISSION_REQUIRED:")) {
+        const [, recId, ...rest] = msg.split(":");
+        setReconnect({ id: recId, name: rest.join(":") || "local folder" });
+      } else {
+        setError(msg);
+      }
       return undefined;
     } finally {
       setBusy(false);
+    }
+  }
+  async function openLocalFolder() {
+    if (!supportsLocalFs) {
+      setError(
+        "Direct local folder access requires a Chromium browser (Chrome, Edge, or Brave).",
+      );
+      return;
+    }
+    try {
+      const handle = await (window as any).showDirectoryPicker({
+        mode: "readwrite",
+      });
+      setBusy(true);
+      setError("");
+      try {
+        const snap = await rpc<Snapshot>(
+          "openLocalDirectory",
+          handle,
+          handle.name,
+          "readwrite",
+          false,
+        );
+        setSnapshot(snap);
+        localStorage.setItem("gitscope-active", snap.id);
+        setReconnect(null);
+        select(snap.head);
+        setCompare("");
+        setView("History");
+        setWorkspaces(await rpc("list"));
+        setToast(`Opened "${snap.name}" directly from disk.`);
+      } catch (err: any) {
+        if (err?.message?.startsWith("NOT_A_GIT_REPO:")) {
+          if (
+            confirm(
+              `"${handle.name}" does not contain a .git folder yet. Initialize a new Git repository here?`,
+            )
+          ) {
+            const snap = await rpc<Snapshot>(
+              "openLocalDirectory",
+              handle,
+              handle.name,
+              "readwrite",
+              true,
+            );
+            setSnapshot(snap);
+            localStorage.setItem("gitscope-active", snap.id);
+            setReconnect(null);
+            select(snap.head);
+            setCompare("");
+            setView("History");
+            setWorkspaces(await rpc("list"));
+            setToast(`Initialized Git repository in "${snap.name}".`);
+          }
+        } else {
+          setError(err?.message || String(err));
+        }
+      } finally {
+        setBusy(false);
+      }
+    } catch (e: any) {
+      if (e?.name !== "AbortError") setError(e?.message || String(e));
+    }
+  }
+  async function reconnectLocalFolder() {
+    if (!reconnect) return;
+    try {
+      const perm = await requestLocalWorkspacePermission(
+        reconnect.id,
+        "readwrite",
+      );
+      if (perm === "granted") {
+        const res = await run("open", reconnect.id);
+        if (res) setToast(`Reconnected to "${reconnect.name}".`);
+      } else {
+        setError(`Permission to access "${reconnect.name}" was not granted.`);
+      }
+    } catch (e: any) {
+      setError(e?.message || String(e));
     }
   }
   useEffect(() => {
@@ -191,6 +288,18 @@ function App() {
       valid = false;
     };
   }, [selected, s?.id, compare, s?.head]);
+  useEffect(() => {
+    if (s?.backend !== "local-fs") return;
+    const onFocus = () => {
+      if (document.visibilityState === "visible" && !busy) {
+        rpc<Snapshot>("refresh")
+          .then((snap) => setSnapshot(snap))
+          .catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", onFocus);
+    return () => document.removeEventListener("visibilitychange", onFocus);
+  }, [s?.id, s?.backend, busy]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(""), 5000);
@@ -262,7 +371,7 @@ function App() {
               {workspaces.map((w) => (
                 <option value={w.id} key={w.id}>
                   {w.name}
-                  {w.lab ? " · lab" : ""}
+                  {w.lab ? " · lab" : w.backend === "local-fs" ? " · folder" : ""}
                 </option>
               ))}
             </select>
@@ -359,8 +468,17 @@ function App() {
             <span>Workspaces</span>
             <ChevronRight size={13} />
             <b>{s?.name || "Opening workspace"}</b>
-            <span className={"mode-badge " + (s?.lab ? "lab" : "")}>
-              {s?.lab ? "EXPERIMENT LAB" : "LOCAL REPOSITORY"}
+            <span
+              className={
+                "mode-badge " +
+                (s?.lab ? "lab" : s?.backend === "local-fs" ? "local-fs" : "")
+              }
+            >
+              {s?.lab
+                ? "EXPERIMENT LAB"
+                : s?.backend === "local-fs"
+                  ? "LOCAL FOLDER"
+                  : "BROWSER WORKSPACE"}
             </span>
           </div>
           <div className="top-actions">
@@ -426,6 +544,30 @@ function App() {
               />
               <button
                 className="secondary"
+                disabled={busy || !supportsLocalFs}
+                title={
+                  supportsLocalFs
+                    ? "Open a local Git repository directly from disk"
+                    : "Direct local folder access requires Chrome, Edge, or Brave"
+                }
+                onClick={openLocalFolder}
+              >
+                <FolderOpen size={15} />
+                Open Folder
+              </button>
+              {s?.backend === "local-fs" && (
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  title="Reload repository state from disk"
+                  onClick={() => run("refresh")}
+                >
+                  <RefreshCw size={15} />
+                  Refresh
+                </button>
+              )}
+              <button
+                className="secondary"
                 disabled={busy}
                 onClick={() => upload.current?.click()}
               >
@@ -456,6 +598,23 @@ function App() {
               </div>
               <button onClick={() => go("Challenges")}>
                 Explore challenges <ArrowRight size={16} />
+              </button>
+            </div>
+          )}
+          {reconnect && (
+            <div className="lab-banner reconnect-banner">
+              <span className="lab-icon">
+                <FolderOpen size={20} />
+              </span>
+              <div>
+                <b>Reconnect local folder “{reconnect.name}”</b>
+                <p>
+                  Browsers require a click to re-grant disk access after
+                  reloading. Your files stay on your machine.
+                </p>
+              </div>
+              <button disabled={busy} onClick={reconnectLocalFolder}>
+                Reconnect folder <ArrowRight size={16} />
               </button>
             </div>
           )}
@@ -606,13 +765,25 @@ function App() {
                         </div>
                         <div className="graph-bottom">
                           <span>
-                            <Check size={13} /> {s.commits.length} commits •
-                            topological order
+                            <Check size={13} /> {s.commits.length} commits
+                            {s.hasMoreCommits ? "+" : ""} • topological order
                           </span>
-                          <button onClick={() => go("Time machine")}>
-                            <Clock size={13} />
-                            Replay history
-                          </button>
+                          <div className="graph-bottom-actions">
+                            {s.hasMoreCommits && (
+                              <button
+                                disabled={busy}
+                                onClick={() =>
+                                  run("refresh", s.commits.length + 500)
+                                }
+                              >
+                                Load older commits
+                              </button>
+                            )}
+                            <button onClick={() => go("Time machine")}>
+                              <Clock size={13} />
+                              Replay history
+                            </button>
+                          </div>
                         </div>
                       </section>
                       <aside className="inspector">
@@ -833,7 +1004,11 @@ function App() {
             )}
           </span>
           <span className="status-right">
-            {s?.pending ? "Merge resolution pending" : "IndexedDB persistence"}{" "}
+            {s?.pending
+              ? "Merge resolution pending"
+              : s?.backend === "local-fs"
+                ? "Local disk · File System Access API"
+                : "IndexedDB persistence"}{" "}
             <span className="dot green" />
           </span>
         </div>

@@ -1,3 +1,11 @@
+export type WorkspaceBackendKind = "idb" | "local-fs";
+export type WorkspaceSummary = {
+  id: string;
+  name: string;
+  backend: WorkspaceBackendKind;
+  lab: boolean;
+  permissionMode?: "read" | "readwrite";
+};
 export type Commit = {
   oid: string;
   message: string;
@@ -27,12 +35,15 @@ export type Pending = {
 export type Snapshot = {
   id: string;
   name: string;
+  backend: WorkspaceBackendKind;
+  permissionMode?: "read" | "readwrite";
   lab: boolean;
   head: string;
   branch: string;
   branches: { name: string; oid: string }[];
   tags: { name: string; oid: string }[];
   commits: Commit[];
+  hasMoreCommits?: boolean;
   status: Entry[];
   files: string[];
   pending: Pending | null;

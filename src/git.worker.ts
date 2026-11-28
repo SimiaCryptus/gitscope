@@ -1,7 +1,8 @@
 import "./polyfills";
 import FS from "@isomorphic-git/lightning-fs";
 import { Engine } from "./engine";
-const engine = new Engine(new FS("gitscope-v1"));
+import { createDefaultRegistry } from "./fs/registry";
+const engine = new Engine(new FS("gitscope-v1"), createDefaultRegistry());
 let chain = Promise.resolve();
 self.onmessage = ({
   data,
@@ -16,7 +17,7 @@ self.onmessage = ({
           try {
             return await engine.run(data.method, data.args);
           } finally {
-            await engine.p.flush();
+            await engine.flush();
           }
         },
       );
