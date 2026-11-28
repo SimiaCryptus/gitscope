@@ -1,0 +1,2053 @@
+#!/usr/bin/env bash
+# mcs:version 1
+# mcs:base 2962393bbd42250695991dfee716000bb150fe3f
+# mcs:tip f4f2953c2b272be6b06a655045dd5f87e181fdb1
+# mcs:base-tree e4e67f4ad32b64d52afc42c66e0a32a9d8e98ed7
+# mcs:tip-tree bad5f8c9a92fd75157ccf06e1478fa8004527933
+# mcs:metric bytes
+# mcs:baseline-cost 72290
+# mcs:body-cost 123
+# mcs:residual-cost 66561
+# mcs:total-cost 66684
+# mcs:ratio 0.9225
+# mcs:tools sed
+# mcs:model anthropic::claude-haiku-5-5
+set -euo pipefail
+
+# --- MCS BODY ---
+sed -i 's/this\.cache = {};/this.resetCaches();/g' src/engine.ts
+sed -i '/^export function Simulator/,/^}/d' src/Panels.tsx
+
+# --- MCS RESIDUAL ---
+git apply --binary --allow-empty - <<'__MCS_RESIDUAL_EOF__'
+diff --git a/e2e/app.spec.ts b/e2e/app.spec.ts
+index d218c552618238c00a78b254401dbe4ddf2e38ad..1ee9ba0a0e9935a4f5a27ea36ee80a5802be7eec 100644
+--- a/e2e/app.spec.ts
++++ b/e2e/app.spec.ts
+@@ -37,7 +37,11 @@ test("real worker, floating nav, dockable history, directory tree, persistence,
+     page.locator(".topbar").getByLabel("Workspace", { exact: true }),
+   ).toBeVisible();
+ 
+-  // Verify dockable history panels & layout presets
++  // Verify dockable history panels & layout presets (Repository stats hidden by default)
++  await expect(page.locator(".dock-panel")).toHaveCount(3);
++  await page.getByRole("button", { name: "Repository stats" }).click();
++  await expect(page.locator(".dock-panel")).toHaveCount(4);
++  await page.getByRole("button", { name: "Hide Repository stats" }).click();
+   await expect(page.locator(".dock-panel")).toHaveCount(3);
+   await page.getByRole("button", { name: "Columns" }).click();
+   await expect(page.locator(".dock-panel")).toHaveCount(3);
+@@ -63,6 +67,8 @@ test("real worker, floating nav, dockable history, directory tree, persistence,
+   await page.getByRole("button", { name: "Toggle navigation" }).click();
+   const floatingNav = page.locator(".floating-nav");
+   await expect(floatingNav).toBeVisible();
++  await expect(floatingNav.getByText("Rewrite simulator")).toHaveCount(0);
++  await expect(floatingNav.getByText("Quick guide")).toHaveCount(0);
+   await expect(floatingNav.getByText("Merge lab")).toHaveCount(0);
+   await expect(floatingNav.getByText("Time machine")).toHaveCount(0);
+   await expect(floatingNav.getByText("Detective")).toHaveCount(0);
+@@ -77,14 +83,24 @@ test("real worker, floating nav, dockable history, directory tree, persistence,
+   await page.goBack();
+   await expect(aboutDialog).toHaveCount(0);
+ 
++  // Verify top-right quick button opens About
++  await page.locator(".topbar").getByRole("button", { name: "About GitScope" }).click();
++  await expect(aboutDialog).toBeVisible();
++  await page.goBack();
++  await expect(aboutDialog).toHaveCount(0);
++
++  // Verify branch selector is not in the statusbar
++  await expect(page.locator(".statusbar select")).toHaveCount(0);
++
+   expect(consoleLogs.some((t) => t.includes("[GitScope:"))).toBe(true);
+ 
+   mkdirSync("artifacts", { recursive: true });
+   await page.screenshot({ path: "artifacts/history.png", fullPage: true });
+ 
+-  // Switch to Working files and verify directory tree
++  // Switch to Working files and verify directory tree and branch selector
+   await openNavAndClick("Working files");
+   await expect(page).toHaveURL(/view=files/);
++  await expect(page.locator(".file-sidebar").getByLabel("Check out branch")).toBeVisible();
+   await expect(page.locator(".file-tree")).toBeVisible();
+   const srcDir = page.locator(".tree-dir", { hasText: "src" });
+   await expect(srcDir).toBeVisible();
+@@ -111,14 +127,6 @@ test("real worker, floating nav, dockable history, directory tree, persistence,
+   await page.getByRole("button", { name: "Run command" }).click();
+   await expect(page.locator(".terminal-output")).toContainText("Done.");
+ 
+-  // Rewrite simulator
+-  await openNavAndClick("Rewrite simulator");
+-  await page.waitForTimeout(300);
+-  await page.screenshot({
+-    path: "artifacts/Rewrite-simulator.png",
+-    fullPage: true,
+-  });
+-
+   // Export backup
+   const download = page.waitForEvent("download");
+   await page.getByRole("button", { name: "Export backup" }).click();
+diff --git a/notes.md b/notes.md
+index e69de29bb2d1d6434b8b29ae775ad8c2e48c5391..b585220753221fe04bed21e9eabc0f21c8a53b2a 100644
+--- a/notes.md
++++ b/notes.md
+@@ -0,0 +1,13 @@
++In the  "Commit Diff" panel, the "compare against" dropdown seems to cause some kind of memory corruption in chrome. this needs to be documented and then fixed/mitigated. Really there is no reason for this selector.
++
++We want to change the "Commit Diff" panel into a more general "File Viewer" panel that can optionally display the commit diff, or simply the file (resulting from the commit)
++
++We also want a way to provide a prefix filter to the history view, so we only see commits relevant to a selected subtree; the file panel should have a button to focus the ui on that file's history
++
++in the diff viewer we should have buttons to go to the next/previous change
++
++add an alternate history view based on comparing branches; the ui should be shared, this is a special mode of history viewing
++
++the "Working Files" page should use movable panels similar to the "History" page
++
++
+diff --git a/src/DockWorkspace.tsx b/src/DockWorkspace.tsx
+index 691f3cd94f020f6c57e284cdbbd8bdcc28938475..d733151045f4377e1f0a83e58625978dbb50eda9 100644
+--- a/src/DockWorkspace.tsx
++++ b/src/DockWorkspace.tsx
+@@ -15,6 +15,8 @@ import {
+   RotateCcw,
+   ArrowUpRight,
+   Pin,
++  X,
++  Plus,
+ } from "lucide-react";
+ 
+ export interface DockPanelConfig {
+@@ -23,6 +25,7 @@ export interface DockPanelConfig {
+   icon?: ReactNode;
+   headerExtra?: ReactNode;
+   content: ReactNode;
++  defaultHidden?: boolean;
+ }
+ 
+ export type LayoutNode =
+@@ -50,6 +53,7 @@ type DropZone = "left" | "right" | "top" | "bottom" | "center";
+ interface PersistedLayout {
+   root: LayoutNode | null;
+   floating: FloatingWindow[];
++  hidden?: string[];
+ }
+ 
+ function uid() {
+@@ -199,14 +203,22 @@ function loadPersistedLayout(
+     const parsed = JSON.parse(raw) as PersistedLayout;
+     const present = collectIds(parsed.root);
+     const floating = Array.isArray(parsed.floating) ? parsed.floating : [];
+-    for (const f of floating) present.add(f.id);
++    const hidden = Array.isArray(parsed.hidden) ? parsed.hidden : [];
++    for (const f of floating) {
++      if (present.has(f.id)) return null;
++      present.add(f.id);
++    }
++    for (const h of hidden) {
++      if (present.has(h)) return null;
++      present.add(h);
++    }
+     if (
+       present.size !== expectedIds.length ||
+       expectedIds.some((id) => !present.has(id))
+     ) {
+       return null;
+     }
+-    return { root: parsed.root, floating };
++    return { root: parsed.root, floating, hidden };
+   } catch {
+     return null;
+   }
+@@ -214,13 +226,16 @@ function loadPersistedLayout(
+ 
+ export function DockWorkspace({
+   panels,
+-  storageKey = "gitscope-history-dock-v1",
++  storageKey = "gitscope-history-dock-v2",
+ }: {
+   panels: DockPanelConfig[];
+   storageKey?: string;
+ }) {
+   const panelMap = new Map(panels.map((p) => [p.id, p]));
+   const expectedIds = panels.map((p) => p.id);
++  const defaultHiddenIds = panels
++    .filter((p) => p.defaultHidden)
++    .map((p) => p.id);
+ 
+   const [root, setRoot] = useState<LayoutNode | null>(() => {
+     const saved = loadPersistedLayout(storageKey, expectedIds);
+@@ -230,6 +245,10 @@ export function DockWorkspace({
+     const saved = loadPersistedLayout(storageKey, expectedIds);
+     return saved ? saved.floating : [];
+   });
++  const [hidden, setHidden] = useState<string[]>(() => {
++    const saved = loadPersistedLayout(storageKey, expectedIds);
++    return saved ? saved.hidden || [] : defaultHiddenIds;
++  });
+   const [maximizedId, setMaximizedId] = useState<string | null>(null);
+   const [draggingId, setDraggingId] = useState<string | null>(null);
+   const [dropTarget, setDropTarget] = useState<{
+@@ -249,18 +268,44 @@ export function DockWorkspace({
+ 
+   useEffect(() => {
+     try {
+-      localStorage.setItem(storageKey, JSON.stringify({ root, floating }));
++      localStorage.setItem(
++        storageKey,
++        JSON.stringify({ root, floating, hidden }),
++      );
+     } catch {
+       // Ignore storage quota errors
+     }
+-  }, [root, floating, storageKey]);
++  }, [root, floating, hidden, storageKey]);
+ 
+   const applyPreset = (nextRoot: LayoutNode) => {
+     setRoot(nextRoot);
+     setFloating([]);
++    setHidden(defaultHiddenIds);
+     setMaximizedId(null);
+   };
+ 
++  const hidePanel = (id: string) => {
++    setRoot((prev) => removePanel(prev, id));
++    setFloating((prev) => prev.filter((f) => f.id !== id));
++    setHidden((prev) => (prev.includes(id) ? prev : [...prev, id]));
++    setMaximizedId((cur) => (cur === id ? null : cur));
++  };
++
++  const showPanel = (id: string) => {
++    setHidden((prev) => prev.filter((h) => h !== id));
++    setRoot((prev) => {
++      if (!prev) return { type: "panel", id };
++      return {
++        type: "split",
++        id: uid(),
++        direction: "column",
++        ratio: 0.24,
++        a: { type: "panel", id },
++        b: prev,
++      };
++    });
++  };
++
+   const floatPanel = (id: string) => {
+     if (floating.some((f) => f.id === id)) return;
+     setRoot((prev) => removePanel(prev, id));
+@@ -562,6 +607,15 @@ export function DockWorkspace({
+                     </button>
+                   </>
+                 )}
++                <button
++                  type="button"
++                  className="dock-ctrl-btn"
++                  title="Hide panel"
++                  aria-label={`Hide ${panel.title}`}
++                  onClick={() => hidePanel(id)}
++                >
++                  <X size={13} />
++                </button>
+               </div>
+             )}
+           </div>
+@@ -628,11 +682,32 @@ export function DockWorkspace({
+   if (isMobile) {
+     return (
+       <div className="dock-mobile-stack">
+-        {panels.map((p) => (
+-          <div className="dock-mobile-item" key={p.id}>
+-            {renderPanel(p.id, false)}
++        {hidden.length > 0 && (
++          <div className="dock-presets">
++            {hidden.map((id) => {
++              const p = panelMap.get(id);
++              if (!p) return null;
++              return (
++                <button
++                  key={id}
++                  type="button"
++                  className="dock-preset-btn"
++                  onClick={() => showPanel(id)}
++                >
++                  <Plus size={12} />
++                  {p.title}
++                </button>
++              );
++            })}
+           </div>
+-        ))}
++        )}
++        {panels
++          .filter((p) => !hidden.includes(p.id))
++          .map((p) => (
++            <div className="dock-mobile-item" key={p.id}>
++              {renderPanel(p.id, false)}
++            </div>
++          ))}
+       </div>
+     );
+   }
+@@ -644,6 +719,22 @@ export function DockWorkspace({
+           Drag panel headers to rearrange or dock · drag dividers to resize
+         </span>
+         <div className="dock-presets">
++          {hidden.map((id) => {
++            const p = panelMap.get(id);
++            if (!p) return null;
++            return (
++              <button
++                key={id}
++                type="button"
++                className="dock-preset-btn"
++                title={`Show ${p.title} panel`}
++                onClick={() => showPanel(id)}
++              >
++                <Plus size={12} />
++                {p.title}
++              </button>
++            );
++          })}
+           {floating.map((f) => {
+             const p = panelMap.get(f.id);
+             if (!p) return null;
+diff --git a/src/Panels.tsx b/src/Panels.tsx
+index c76ac7b168cbac4d2e563f5ba679526a8b444435..dd4f130eefb9fd03ffb69a95b4dfa0c9192fd9d4 100644
+--- a/src/Panels.tsx
++++ b/src/Panels.tsx
+@@ -1,9 +1,7 @@
+ import { useState, useEffect, useMemo } from "react";
+ import {
+-  ArrowUp,
+-  ArrowDown,
+-  RotateCcw,
+-  FlaskConical,
++  GitBranch,
++  LoaderCircle,
+   TerminalSquare,
+   FileCode2,
+   Folder,
+@@ -12,7 +10,7 @@ import {
+   ChevronDown,
+   Plus,
+ } from "lucide-react";
+-import { rpc } from "./store";
++import { rpcCancelable } from "./store";
+ import { Code } from "./Editor";
+ import { createLogger, formatError } from "./logger";
+ import type { Snapshot } from "./types";
+@@ -120,6 +118,7 @@ export function Changes({
+     ),
+     [text, setText] = useState(""),
+     [original, setOriginal] = useState(""),
++    [fileLoading, setFileLoading] = useState(true),
+     [message, setMessage] = useState(""),
+     [newPath, setNewPath] = useState(""),
+     [error, setError] = useState("");
+@@ -185,12 +184,21 @@ export function Changes({
+ 
+   useEffect(() => {
+     let active = true;
+-    rpc<string>("file", path)
++    const started = performance.now();
++    setFileLoading(true);
++    setError("");
++    const req = rpcCancelable<string>("file", path);
++    req.promise
+       .then((t) => {
+         if (active) {
+           setText(t);
+           setOriginal(t);
+           setError("");
++          setFileLoading(false);
++          const elapsedMs = Math.round(performance.now() - started);
++          if (elapsedMs > 250) {
++            log.info("Loaded working file", { path, elapsedMs });
++          }
+         }
+       })
+       .catch((e) => {
+@@ -198,10 +206,14 @@ export function Changes({
+           path,
+           error: formatError(e),
+         });
+-        if (active) setError(e.message);
++        if (active) {
++          setError(e.message);
++          setFileLoading(false);
++        }
+       });
+     return () => {
+       active = false;
++      req.cancel();
+     };
+   }, [path, snapshot.id]);
+ 
+@@ -276,6 +288,20 @@ export function Changes({
+   return (
+     <div className="changes-grid">
+       <aside className="file-sidebar">
++        <label className="working-branch-bar">
++          <GitBranch size={13} />
++          <select
++            aria-label="Check out branch"
++            value={snapshot.branch}
++            disabled={busy}
++            onChange={(e) => run("checkout", e.target.value)}
++          >
++            {snapshot.branch === "detached" && <option>detached</option>}
++            {snapshot.branches.map((b) => (
++              <option key={b.name}>{b.name}</option>
++            ))}
++          </select>
++        </label>
+         <div className="file-sidebar-header">
+           <h3>
+             Working files <span>{snapshot.files.length}</span>
+@@ -338,7 +364,7 @@ export function Changes({
+           </span>
+           <div>
+             <button
+-              disabled={busy || !path || !!error}
++              disabled={busy || fileLoading || !path || !!error}
+               onClick={async () => {
+                 if (await run("save", path, text)) setOriginal(text);
+               }}
+@@ -348,7 +374,7 @@ export function Changes({
+             </button>
+             <button
+               className="secondary"
+-              disabled={busy || !snapshot.files.includes(path)}
++              disabled={busy || fileLoading || !snapshot.files.includes(path)}
+               onClick={() =>
+                 confirm("Delete " + path + " from the working tree?") &&
+                 run("remove", path)
+@@ -360,6 +386,11 @@ export function Changes({
+         </div>
+         {error ? (
+           <p className="error-inline">{error}</p>
++        ) : fileLoading ? (
++          <div className="panel-loading working-editor-loading">
++            <LoaderCircle size={18} className="spin" />
++            <span>Loading {path}…</span>
++          </div>
+         ) : (
+           <Code value={text} onChange={setText} path={path} height="350px" />
+         )}
+@@ -421,7 +452,6 @@ export function Changes({
+   );
+ }
+ 
+-
+ export function Terminal({ run, busy }: { run: Run; busy: boolean }) {
+   const [input, setInput] = useState(""),
+     [lines, setLines] = useState([
+diff --git a/src/engine.ts b/src/engine.ts
+index 85716569e56ed58d0280e16361e214912bac75a9..c913b4ea174082bb03071be2b19555993dd5e70b 100644
+--- a/src/engine.ts
++++ b/src/engine.ts
+@@ -62,6 +62,13 @@ export class Engine {
+   cache: Record<string, any> = {};
+   commitLimit = 500;
+   private migratedLegacy = false;
++  private detailCache = new Map<string, Detail>();
++  private refsByOid: Map<string, string[]> | null = null;
++  private resetCaches() {
++    this.cache = {};
++    this.detailCache.clear();
++    this.refsByOid = null;
++  }
+   constructor(
+     fs: any,
+     registry?: WorkspaceRegistry,
+@@ -381,6 +388,7 @@ export class Engine {
+     return this.snapshot();
+   }
+   async open(id: string) {
++    const started = performance.now();
+     if (!/^[a-z0-9-]+$/.test(id)) throw Error("Invalid workspace");
+     await this.migrateLegacyMeta();
+     const record = await this.registry.get(id);
+@@ -403,7 +411,15 @@ export class Engine {
+       this.resetCaches();
+       this.commitLimit = 500;
+       await this.registry.put({ ...record, lastOpenedAt: Date.now() });
+-      return this.snapshot();
++      const snap = await this.snapshot();
++      log.info("Opened workspace", {
++        id: record.id,
++        backend: "local-fs",
++        totalMs: Math.round(performance.now() - started),
++        commits: snap.commits.length,
++        files: snap.files.length,
++      });
++      return snap;
+     }
+     this.id = record.id;
+     this.backend = "idb";
+@@ -412,7 +428,15 @@ export class Engine {
+     this.resetCaches();
+     this.commitLimit = 500;
+     await this.registry.put({ ...record, lastOpenedAt: Date.now() });
+-    return this.snapshot();
++    const snap = await this.snapshot();
++    log.info("Opened workspace", {
++      id: record.id,
++      backend: "idb",
++      totalMs: Math.round(performance.now() - started),
++      commits: snap.commits.length,
++      files: snap.files.length,
++    });
++    return snap;
+   }
+   async openLocalDirectory(
+     handle: FileSystemDirectoryHandle,
+@@ -513,7 +537,27 @@ export class Engine {
+   async walk(dir = this.dir, includeGit = false): Promise<string[]> {
+     const limit = this.backend === "local-fs" ? 20000 : 5000;
+     const paths: string[] = [];
++    const hasTypedReaddir = typeof this.p.readdirWithTypes === "function";
+     const visit = async (current: string) => {
++      if (paths.length >= limit && this.backend === "local-fs") return;
++      if (hasTypedReaddir) {
++        const entries: { name: string; isDirectory: boolean }[] =
++          await this.p.readdirWithTypes(current);
++        for (const entry of entries) {
++          if (!includeGit && PRUNED_DIRS.has(entry.name)) continue;
++          const full = this.joinPath(current, entry.name);
++          if (entry.isDirectory) {
++            await visit(full);
++          } else {
++            paths.push(this.relPath(full));
++            if (paths.length >= limit) {
++              if (this.backend === "local-fs") return;
++              throw Error("Workspace limit: 5,000 files");
++            }
++          }
++        }
++        return;
++      }
+       for (const name of await this.p.readdir(current)) {
+         if (!includeGit && PRUNED_DIRS.has(name)) continue;
+         const full = this.joinPath(current, name);
+@@ -577,11 +621,17 @@ export class Engine {
+     }
+   }
+   async snapshot(limit?: number): Promise<Snapshot> {
++    const totalStart = performance.now();
+     if (limit && limit > 0) this.commitLimit = limit;
+     const meta = await this.meta();
++
++    const branchesStart = performance.now();
+     const branches = [];
+     for (const name of await git.listBranches(this.ctx))
+       branches.push({ name, oid: await this.oid(name) });
++    const branchesMs = Math.round(performance.now() - branchesStart);
++
++    const tagsStart = performance.now();
+     const tags = [];
+     for (const name of await git.listTags(this.ctx)) {
+       let oid = await this.oid("refs/tags/" + name);
+@@ -590,10 +640,28 @@ export class Engine {
+       } catch {}
+       tags.push({ name, oid });
+     }
++    const tagsMs = Math.round(performance.now() - tagsStart);
++
++    // Index refs by OID for fast O(1) lookup in detail()
++    const refsByOid = new Map<string, string[]>();
++    for (const b of branches) {
++      const list = refsByOid.get(b.oid) || [];
++      list.push(b.name);
++      refsByOid.set(b.oid, list);
++    }
++    for (const t of tags) {
++      const list = refsByOid.get(t.oid) || [];
++      list.push(t.name);
++      refsByOid.set(t.oid, list);
++    }
++    this.refsByOid = refsByOid;
++
+     let head = "";
+     try {
+       head = await this.oid();
+     } catch {}
++
++    const commitsStart = performance.now();
+     const map = new Map<string, Commit>();
+     const queue = [
+       head,
+@@ -622,6 +690,8 @@ export class Engine {
+         // Shallow clone boundary or unreachable parent
+       }
+     }
++    const commitsMs = Math.round(performance.now() - commitsStart);
++
+     const statusFilter = (filepath: string) =>
+       !PRUNED_DIRS.has(filepath.split("/")[0]);
+     let remote = meta.remote;
+@@ -638,6 +708,37 @@ export class Engine {
+         }
+       } catch {}
+     }
++
++    const walkStart = performance.now();
++    const files = await this.walk();
++    const walkMs = Math.round(performance.now() - walkStart);
++
++    const statusStart = performance.now();
++    const status = (
++      await git.statusMatrix({ ...this.ctx, filter: statusFilter })
++    ).map(([path, head, work, stage]) => ({ path, head, work, stage }));
++    const statusMs = Math.round(performance.now() - statusStart);
++
++    const totalMs = Math.round(performance.now() - totalStart);
++    const perfData = {
++      backend: meta.backend || "idb",
++      commits: map.size,
++      files: files.length,
++      branches: branches.length,
++      tags: tags.length,
++      branchesMs,
++      tagsMs,
++      commitsMs,
++      walkMs,
++      statusMs,
++      totalMs,
++    };
++    if (totalMs > 1000) {
++      log.info("Snapshot performance breakdown", perfData);
++    } else {
++      log.debug("Snapshot performance breakdown", perfData);
++    }
++
+     const { handle: _handle, ...safeMeta } = meta;
+     return {
+       ...safeMeta,
+@@ -651,10 +752,8 @@ export class Engine {
+       tags,
+       commits: topo([...map.values()]),
+       hasMoreCommits,
+-      files: await this.walk(),
+-      status: (
+-        await git.statusMatrix({ ...this.ctx, filter: statusFilter })
+-      ).map(([path, head, work, stage]) => ({ path, head, work, stage })),
++      files,
++      status,
+     };
+   }
+   private async readTreeEntries(
+@@ -744,19 +843,35 @@ export class Engine {
+     return result;
+   }
+   async file(path: string, ref?: string) {
++    const started = performance.now();
+     safePath(path);
+     try {
+-      return decode(
+-        ref
+-          ? (
+-              await git.readBlob({
+-                ...this.ctx,
+-                oid: await this.oid(ref),
+-                filepath: path,
+-              })
+-            ).blob
+-          : await this.p.readFile(this.joinPath(this.dir, path)),
+-      );
++      const raw = ref
++        ? (
++            await git.readBlob({
++              ...this.ctx,
++              oid: await this.oid(ref),
++              filepath: path,
++            })
++          ).blob
++        : await this.p.readFile(this.joinPath(this.dir, path));
++      const text = decode(raw);
++      const elapsedMs = Math.round(performance.now() - started);
++      if (elapsedMs > 250) {
++        log.info("Slow file read", {
++          path,
++          ref: ref || "working-tree",
++          bytes: raw.byteLength ?? raw.length,
++          elapsedMs,
++        });
++      } else {
++        log.debug("File read", {
++          path,
++          bytes: raw.byteLength ?? raw.length,
++          elapsedMs,
++        });
++      }
++      return text;
+     } catch (e: any) {
+       if (e.code === "ENOENT" || e.code === "NotFoundError") return "";
+       throw e;
+@@ -795,6 +910,7 @@ export class Engine {
+     if (!(await git.statusMatrix(this.ctx)).some(([, h, , s]) => h !== s))
+       throw Error("Stage changes before committing.");
+     await git.commit({ ...this.ctx, message: message.trim(), author });
++    this.detailCache.clear();
+     return this.snapshot();
+   }
+   async branch(name: string) {
+@@ -807,22 +923,123 @@ export class Engine {
+     )
+       throw Error("Use a valid Git branch name.");
+     await git.branch({ ...this.ctx, ref: name });
++    this.detailCache.clear();
+     return this.snapshot();
+   }
+   async checkout(ref: string) {
+     await this.clean();
+     await git.checkout({ ...this.ctx, ref });
++    this.detailCache.clear();
+     return this.snapshot();
+   }
+   async tag(name: string) {
+     await git.tag({ ...this.ctx, ref: name });
++    this.detailCache.clear();
+     return this.snapshot();
+   }
++  private async readTreeSafe(
++    oid: string,
++    prefix: string,
++    stats: { treesRead: number },
++  ): Promise<{ path: string; oid: string; mode: string; type: string }[]> {
++    if (!oid) return [];
++    stats.treesRead++;
++    try {
++      const { tree } = await git.readTree({ ...this.ctx, oid });
++      return tree;
++    } catch (e: any) {
++      if (
++        e?.code === "NotFoundError" ||
++        e?.name === "NotFoundError" ||
++        e?.code === "ENOENT"
++      ) {
++        log.warn("Tree object not found locally", { oid, prefix });
++        return [];
++      }
++      throw e;
++    }
++  }
++  private async diffTrees(
++    prevTreeOid: string,
++    curTreeOid: string,
++    stats: { treesRead: number },
++  ): Promise<
++    {
++      path: string;
++      prev?: { oid: string; mode: string; type: string };
++      cur?: { oid: string; mode: string; type: string };
++    }[]
++  > {
++    const diffs: {
++      path: string;
++      prev?: { oid: string; mode: string; type: string };
++      cur?: { oid: string; mode: string; type: string };
++    }[] = [];
++
++    const visit = async (prevOid: string, curOid: string, prefix: string) => {
++      if (prevOid === curOid) return;
++      const [prevTree, curTree] = await Promise.all([
++        this.readTreeSafe(prevOid, prefix, stats),
++        this.readTreeSafe(curOid, prefix, stats),
++      ]);
++      const prevMap = new Map(prevTree.map((e) => [e.path, e]));
++      const curMap = new Map(curTree.map((e) => [e.path, e]));
++      const names = new Set([...prevMap.keys(), ...curMap.keys()]);
++
++      const subTasks: Promise<void>[] = [];
++      for (const name of names) {
++        const p = prevMap.get(name);
++        const c = curMap.get(name);
++        if (
++          p &&
++          c &&
++          p.oid === c.oid &&
++          p.mode === c.mode &&
++          p.type === c.type
++        ) {
++          continue;
++        }
++        const fullPath = prefix ? `${prefix}/${name}` : name;
++        const pIsTree = p?.type === "tree";
++        const cIsTree = c?.type === "tree";
++        if (pIsTree && cIsTree) {
++          subTasks.push(visit(p.oid, c.oid, fullPath));
++        } else if (cIsTree) {
++          if (p) diffs.push({ path: fullPath, prev: p, cur: undefined });
++          subTasks.push(visit("", c.oid, fullPath));
++        } else if (pIsTree) {
++          if (c) diffs.push({ path: fullPath, prev: undefined, cur: c });
++          subTasks.push(visit(p.oid, "", fullPath));
++        } else {
++          diffs.push({ path: fullPath, prev: p, cur: c });
++        }
++      }
++      if (subTasks.length) {
++        await Promise.all(subTasks);
++      }
++    };
++
++    await visit(prevTreeOid, curTreeOid, "");
++    diffs.sort((a, b) => a.path.localeCompare(b.path));
++    return diffs;
++  }
+   async detail(ref: string, compare?: string): Promise<Detail> {
++    const totalStart = performance.now();
+     const oid = await this.oid(ref);
++    const cacheKey = `${oid}:${compare || ""}`;
++    const cached = this.detailCache.get(cacheKey);
++    if (cached) {
++      log.debug("Commit detail cache hit", {
++        oid: oid.slice(0, 7),
++        compare: compare?.slice(0, 7) || null,
++        changed: cached.changed.length,
++        totalMs: Math.round(performance.now() - totalStart),
++      });
++      return cached;
++    }
++
+     const { commit } = await git.readCommit({ ...this.ctx, oid });
+-    const current = await this.readTreeEntries(commit.tree);
+-    let prev = new Map<string, { oid: string; mode: string; type: string }>();
++    let prevTreeOid = "";
+     const prevRef = compare || commit.parent[0] || "";
+     if (prevRef) {
+       try {
+@@ -831,7 +1048,7 @@ export class Engine {
+           ...this.ctx,
+           oid: prevOid,
+         });
+-        prev = await this.readTreeEntries(prevCommit.tree);
++        prevTreeOid = prevCommit.tree;
+       } catch (e: any) {
+         if (
+           e?.code === "NotFoundError" ||
+@@ -847,49 +1064,81 @@ export class Engine {
+         }
+       }
+     }
+-    const changed = [];
+-    for (const path of new Set([...current.keys(), ...prev.keys()])) {
+-      const curEntry = current.get(path);
+-      const prevEntry = prev.get(path);
+-      if (
+-        curEntry &&
+-        prevEntry &&
+-        curEntry.oid === prevEntry.oid &&
+-        curEntry.mode === prevEntry.mode
+-      ) {
+-        continue;
+-      }
+-      let before = "",
+-        after = "";
+-      try {
+-        before = await this.readEntryText(prevEntry);
+-        after = await this.readEntryText(curEntry);
+-      } catch {
+-        before = "[Binary file]";
+-        after = "[Binary file changed — export to inspect]";
++
++    const treeStart = performance.now();
++    const stats = { treesRead: 0 };
++    const diffs = await this.diffTrees(prevTreeOid, commit.tree, stats);
++    const treeDiffMs = Math.round(performance.now() - treeStart);
++
++    const blobsStart = performance.now();
++    const changed = await Promise.all(
++      diffs.map(async ({ path, prev, cur }) => {
++        let before = "";
++        let after = "";
++        try {
++          [before, after] = await Promise.all([
++            this.readEntryText(prev),
++            this.readEntryText(cur),
++          ]);
++        } catch {
++          before = "[Binary file]";
++          after = "[Binary file changed — export to inspect]";
++        }
++        return { path, before, after };
++      }),
++    );
++    const blobsMs = Math.round(performance.now() - blobsStart);
++
++    let refs: string[];
++    if (this.refsByOid) {
++      refs = [...(this.refsByOid.get(oid) || [])];
++    } else {
++      refs = [];
++      for (const name of await git.listBranches(this.ctx)) {
++        try {
++          if ((await this.oid(name)) === oid) refs.push(name);
++        } catch {}
+       }
+-      changed.push({ path, before, after });
+-    }
+-    const refs: string[] = [];
+-    for (const name of await git.listBranches(this.ctx)) {
+-      try {
+-        if ((await this.oid(name)) === oid) refs.push(name);
+-      } catch {}
+-    }
+-    for (const name of await git.listTags(this.ctx)) {
+-      try {
+-        let tagOid = await this.oid("refs/tags/" + name);
++      for (const name of await git.listTags(this.ctx)) {
+         try {
+-          tagOid = (await git.readTag({ ...this.ctx, oid: tagOid })).tag.object;
++          let tagOid = await this.oid("refs/tags/" + name);
++          try {
++            tagOid = (await git.readTag({ ...this.ctx, oid: tagOid })).tag.object;
++          } catch {}
++          if (tagOid === oid) refs.push(name);
+         } catch {}
+-        if (tagOid === oid) refs.push(name);
+-      } catch {}
++      }
+     }
+-    return {
+-      files: [...current.keys()],
++
++    const result: Detail = {
++      files: changed.map((c) => c.path),
+       changed,
+       refs,
+     };
++
++    // Keep LRU cache bounded
++    if (this.detailCache.size >= 50) {
++      const oldestKey = this.detailCache.keys().next().value;
++      if (oldestKey !== undefined) this.detailCache.delete(oldestKey);
++    }
++    this.detailCache.set(cacheKey, result);
++
++    const totalMs = Math.round(performance.now() - totalStart);
++    const perfData = {
++      oid: oid.slice(0, 7),
++      compare: compare?.slice(0, 7) || null,
++      treesRead: stats.treesRead,
++      changed: changed.length,
++      treeDiffMs,
++      blobsMs,
++      totalMs,
++    };
++    if (totalMs > 500) {
++      log.info("Commit detail performance breakdown", perfData);
++    } else {
++      log.debug("Commit detail performance breakdown", perfData);
++    }
++    return result;
+   }
+   async merge(target: string, kind: "merge" | "cherry-pick" = "merge") {
+     await this.clean();
+diff --git a/src/fs/fsa-adapter.ts b/src/fs/fsa-adapter.ts
+index 0ca602e12c710d109cfb2532a2e428715893fa26..abc8043c4693a4aa7dcb672e5c66e7e69fdf742e 100644
+--- a/src/fs/fsa-adapter.ts
++++ b/src/fs/fsa-adapter.ts
+@@ -72,6 +72,7 @@ export interface FsaAdapter {
+     writeFile(path: string, data: Uint8Array | string, options?: any): Promise<void>;
+     unlink(path: string): Promise<void>;
+     readdir(path: string): Promise<string[]>;
++    readdirWithTypes(path: string): Promise<{ name: string; isDirectory: boolean }[]>;
+     mkdir(path: string, options?: any): Promise<void>;
+     rmdir(path: string): Promise<void>;
+     stat(path: string): Promise<FsaStat>;
+@@ -217,6 +218,25 @@ export function createFsaAdapter(root: FileSystemDirectoryHandle): FsaAdapter {
+       }
+     },
+ 
++    async readdirWithTypes(path) {
++      const parts = normalizePath(path);
++      const dir = await resolveDir(parts);
++      const prefix = parts.join("/");
++      const entries: { name: string; isDirectory: boolean }[] = [];
++      try {
++        for await (const [name, handle] of (dir as any).entries()) {
++          const isDirectory = handle?.kind === "directory";
++          if (isDirectory) {
++            dirCache.set(prefix ? `${prefix}/${name}` : name, handle);
++          }
++          entries.push({ name, isDirectory });
++        }
++        return entries;
++      } catch (err: any) {
++        throw mapDomError(err, path);
++      }
++    },
++
+     async mkdir(path, options) {
+       const parts = normalizePath(path);
+       if (!parts.length) return;
+diff --git a/src/git.worker.ts b/src/git.worker.ts
+index b551156bed25b64bbdee4e7bb6469a82020aeeb8..7463af796722a8a95216056c7635398245aae8b7 100644
+--- a/src/git.worker.ts
++++ b/src/git.worker.ts
+@@ -37,7 +37,122 @@ const engine = new Engine(new FS("gitscope-v1"), createDefaultRegistry(), {
+   },
+ });
+ 
+-let chain = Promise.resolve();
++const READ_ONLY_METHODS = new Set([
++  "list",
++  "catalog",
++  "detail",
++  "file",
++  "snapshot",
++]);
++
++interface QueuedTask {
++  id: number;
++  method: string;
++  args: any[];
++  enqueuedAt: number;
++}
++
++const pending: QueuedTask[] = [];
++const cancelled = new Set<number>();
++let processing = false;
++
++async function withRepoLock<T>(
++  readOnly: boolean,
++  fn: () => Promise<T>,
++): Promise<T> {
++  if (typeof navigator !== "undefined" && navigator.locks?.request) {
++    return navigator.locks.request(
++      "gitscope-repository-write",
++      { mode: readOnly ? "shared" : "exclusive" },
++      fn,
++    );
++  }
++  return fn();
++}
++
++async function drainQueue() {
++  if (processing) return;
++  processing = true;
++  try {
++    while (pending.length > 0) {
++      const task = pending.shift()!;
++      if (cancelled.has(task.id)) {
++        cancelled.delete(task.id);
++        log.debug(`RPC skipped (cancelled in queue): ${task.method}`, {
++          id: task.id,
++          queueMs: Math.round(performance.now() - task.enqueuedAt),
++        });
++        self.postMessage({ id: task.id, cancelled: true });
++        continue;
++      }
++
++      const started = performance.now();
++      const queueMs = Math.round(started - task.enqueuedAt);
++      const readOnly = READ_ONLY_METHODS.has(task.method);
++      lastProgressPhase = "";
++      log.debug(`RPC start: ${task.method}`, {
++        id: task.id,
++        queueMs,
++        args: summarizeValue(task.args),
++      });
++
++      try {
++        const result = await withRepoLock(readOnly, async () => {
++          try {
++            return await engine.run(task.method, task.args);
++          } finally {
++            if (!readOnly) {
++              await engine.flush();
++            }
++          }
++        });
++        const execMs = Math.round(performance.now() - started);
++        const totalMs = Math.round(performance.now() - task.enqueuedAt);
++        if (cancelled.has(task.id)) {
++          cancelled.delete(task.id);
++          log.debug(`RPC discarded (cancelled during execution): ${task.method}`, {
++            id: task.id,
++            execMs,
++            queueMs,
++            totalMs,
++          });
++          self.postMessage({ id: task.id, cancelled: true });
++          continue;
++        }
++        const perf = { id: task.id, execMs, queueMs, totalMs };
++        if (execMs > 1000 || queueMs > 500) {
++          log.warn(`Slow RPC: ${task.method}`, perf);
++        } else {
++          log.debug(`RPC ok: ${task.method}`, perf);
++        }
++        self.postMessage({ id: task.id, result });
++      } catch (e: any) {
++        const execMs = Math.round(performance.now() - started);
++        const errInfo = formatError(e);
++        if (cancelled.has(task.id)) {
++          cancelled.delete(task.id);
++          self.postMessage({ id: task.id, cancelled: true });
++          continue;
++        }
++        log.error(`RPC failed: ${task.method} (${execMs}ms)`, {
++          id: task.id,
++          queueMs,
++          args: summarizeValue(task.args),
++          ...errInfo,
++        });
++        self.postMessage({
++          id: task.id,
++          error: errInfo.message,
++          errorName: errInfo.name,
++          stack: errInfo.stack,
++        });
++      }
++    }
++  } finally {
++    processing = false;
++  }
++}
++
+ self.onmessage = ({
+   data,
+ }: {
+@@ -54,41 +169,25 @@ self.onmessage = ({
+     log.debug("Worker log level updated", { level: data.level });
+     return;
+   }
+-  chain = chain.then(async () => {
+-    const started = performance.now();
+-    lastProgressPhase = "";
+-    log.debug(`RPC start: ${data.method}`, {
+-      id: data.id,
+-      args: summarizeValue(data.args),
+-    });
+-    try {
+-      const result = await navigator.locks.request(
+-        "gitscope-repository-write",
+-        async () => {
+-          try {
+-            return await engine.run(data.method, data.args);
+-          } finally {
+-            await engine.flush();
+-          }
+-        },
+-      );
+-      const elapsedMs = Math.round(performance.now() - started);
+-      log.debug(`RPC ok: ${data.method}`, { id: data.id, elapsedMs });
+-      self.postMessage({ id: data.id, result });
+-    } catch (e: any) {
+-      const elapsedMs = Math.round(performance.now() - started);
+-      const errInfo = formatError(e);
+-      log.error(`RPC failed: ${data.method} (${elapsedMs}ms)`, {
+-        id: data.id,
+-        args: summarizeValue(data.args),
+-        ...errInfo,
+-      });
+-      self.postMessage({
++  if (data?.type === "cancel" && typeof data.id === "number") {
++    cancelled.add(data.id);
++    const idx = pending.findIndex((t) => t.id === data.id);
++    if (idx !== -1) {
++      const [removed] = pending.splice(idx, 1);
++      cancelled.delete(data.id);
++      log.debug(`RPC cancelled before start: ${removed.method}`, {
+         id: data.id,
+-        error: errInfo.message,
+-        errorName: errInfo.name,
+-        stack: errInfo.stack,
++        queueMs: Math.round(performance.now() - removed.enqueuedAt),
+       });
++      self.postMessage({ id: data.id, cancelled: true });
+     }
++    return;
++  }
++  pending.push({
++    id: data.id,
++    method: data.method,
++    args: data.args,
++    enqueuedAt: performance.now(),
+   });
++  void drainQueue();
+ };
+diff --git a/src/main.tsx b/src/main.tsx
+index 8f3ea4f3c377bd8a07e4d56a27d4c45e3f0f3d0f..74276ec715cc560c54ccb689bcfdd97bc1ec67d4 100644
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -6,7 +6,6 @@ import {
+   Search,
+   TerminalSquare,
+   FlaskConical,
+-  RotateCcw,
+   FolderGit2,
+   FolderOpen,
+   ChevronDown,
+@@ -19,7 +18,7 @@ import {
+   Check,
+   X,
+   FileCode2,
+-  BookOpen,
++  BarChart3,
+   Tag,
+   LoaderCircle,
+   RefreshCw,
+@@ -28,7 +27,7 @@ import {
+   Copy,
+ } from "lucide-react";
+ import { registerSW } from "virtual:pwa-register";
+-import { rpc, useStore } from "./store";
++import { rpc, rpcCancelable, useStore } from "./store";
+ import { requestLocalWorkspacePermission } from "./fs/registry";
+ import { ErrorBoundary } from "./ErrorBoundary";
+ import { AboutModal } from "./AboutModal";
+@@ -55,7 +54,7 @@ import type {
+ } from "./types";
+ import Graph from "./Graph";
+ import { Diff } from "./Editor";
+-import { Changes, Simulator, Terminal } from "./Panels";
++import { Changes, Terminal } from "./Panels";
+ import "./style.css";
+ 
+ const log = createLogger("ui");
+@@ -69,7 +68,6 @@ interface BeforeInstallPromptEvent extends Event {
+ const navigation = [
+   ["History", GitBranch],
+   ["Working files", FileCode2],
+-  ["Rewrite simulator", RotateCcw],
+   ["Terminal", TerminalSquare],
+ ] as const;
+ 
+@@ -89,6 +87,7 @@ function App() {
+     [toast, setToast] = useState(""),
+     [query, setQuery] = useState(""),
+     [detail, setDetail] = useState<Detail | null>(null),
++    [detailLoading, setDetailLoading] = useState(false),
+     [diffPath, setDiffPath] = useState(""),
+     [panelFile, setPanelFile] = useState(""),
+     [compare, setCompare] = useState(""),
+@@ -642,18 +641,33 @@ function App() {
+     };
+   }, []);
+   useEffect(() => {
+-    if (!selected || !s) return;
++    if (!selected || !s) {
++      setDetailLoading(false);
++      return;
++    }
+     let valid = true;
++    const started = performance.now();
+     setDetail(null);
+-    rpc<Detail>("detail", selected, compare || undefined)
++    setDetailLoading(true);
++    const req = rpcCancelable<Detail>("detail", selected, compare || undefined);
++    req.promise
+       .then((d) => {
+         if (valid) {
+           setDetail(d);
++          setDetailLoading(false);
+           setDiffPath((cur) =>
+             cur && d.changed.some((f) => f.path === cur)
+               ? cur
+               : d.changed[0]?.path || "",
+           );
++          const elapsedMs = Math.round(performance.now() - started);
++          if (elapsedMs > 500) {
++            log.info("Commit detail loaded in UI", {
++              selected: selected.slice(0, 7),
++              changed: d.changed.length,
++              elapsedMs,
++            });
++          }
+         }
+       })
+       .catch((e) => {
+@@ -662,10 +676,14 @@ function App() {
+           compare,
+           error: formatError(e),
+         });
+-        if (valid) setError(e.message);
++        if (valid) {
++          setDetailLoading(false);
++          setError(e.message);
++        }
+       });
+     return () => {
+       valid = false;
++      req.cancel();
+     };
+   }, [selected, s?.id, compare, s?.head]);
+   useEffect(() => {
+@@ -892,22 +910,32 @@ function App() {
+               </div>
+               <div className="inspector-files">
+                 <h4>
+-                  CHANGED FILES <span>{detail?.changed.length ?? "…"}</span>
++                  CHANGED FILES{" "}
++                  <span>
++                    {detailLoading ? "…" : (detail?.changed.length ?? 0)}
++                  </span>
+                 </h4>
+-                {detail?.changed.map((f) => (
+-                  <button
+-                    className={changed?.path === f.path ? "active" : ""}
+-                    onClick={() => {
+-                      setDiffPath(f.path);
+-                      commitUrl({ file: f.path }, "push");
+-                    }}
+-                    key={f.path}
+-                  >
+-                    <FileCode2 size={13} />
+-                    {f.path}
+-                    <span>{!f.before ? "A" : !f.after ? "D" : "M"}</span>
+-                  </button>
+-                ))}
++                {detailLoading ? (
++                  <div className="panel-loading compact">
++                    <LoaderCircle size={14} className="spin" />
++                    <span>Loading changed files…</span>
++                  </div>
++                ) : (
++                  detail?.changed.map((f) => (
++                    <button
++                      className={changed?.path === f.path ? "active" : ""}
++                      onClick={() => {
++                        setDiffPath(f.path);
++                        commitUrl({ file: f.path }, "push");
++                      }}
++                      key={f.path}
++                    >
++                      <FileCode2 size={13} />
++                      {f.path}
++                      <span>{!f.before ? "A" : !f.after ? "D" : "M"}</span>
++                    </button>
++                  ))
++                )}
+               </div>
+             </div>
+           ) : (
+@@ -942,7 +970,12 @@ function App() {
+             </label>
+           ) : undefined,
+           content:
+-            selectedCommit && changed ? (
++            selectedCommit && detailLoading ? (
++              <div className="panel-loading">
++                <LoaderCircle size={18} className="spin" />
++                <span>Loading commit diff…</span>
++              </div>
++            ) : selectedCommit && changed ? (
+               <div className="dock-diff-body">
+                 <Diff
+                   before={changed.before}
+@@ -959,6 +992,68 @@ function App() {
+               </p>
+             ),
+         },
++        {
++          id: "stats",
++          title: "Repository stats",
++          icon: <BarChart3 size={15} />,
++          defaultHidden: true,
++          content: (
++            <div className="stats-panel-body">
++              <div className="metrics stats-panel-grid">
++                <div>
++                  <span className="metric-icon">
++                    <GitCommitHorizontal />
++                  </span>
++                  <div>
++                    <small>REACHABLE COMMITS</small>
++                    <strong>
++                      {s.commits.length}
++                      <span>Actual Git objects</span>
++                    </strong>
++                  </div>
++                </div>
++                <div>
++                  <span className="metric-icon purple">
++                    <GitBranch />
++                  </span>
++                  <div>
++                    <small>LOCAL BRANCHES</small>
++                    <strong>
++                      {s.branches.length}
++                      <span>{s.branch} checked out</span>
++                    </strong>
++                  </div>
++                </div>
++                <div>
++                  <span className="metric-icon blue">
++                    <FileCode2 />
++                  </span>
++                  <div>
++                    <small>WORKING CHANGES</small>
++                    <strong>
++                      {changes.toString().padStart(2, "0")}
++                      <span>
++                        {changes ? "Ready to inspect" : "Working tree clean"}
++                      </span>
++                    </strong>
++                  </div>
++                </div>
++                <div>
++                  <span className="metric-icon orange">
++                    <Tag />
++                  </span>
++                  <div>
++                    <small>RELEASE TAGS</small>
++                    <strong>
++                      {s.tags.length}
++                      <span>Milestones in your history</span>
++                    </strong>
++                  </div>
++                </div>
++              </div>
++            </div>
++          ),
++        },
+       ]
+     : [];
+ 
+@@ -1006,13 +1101,6 @@ function App() {
+                     ))}
+                   </nav>
+                   <div className="floating-nav-footer">
+-                    <button
+-                      className="sidebar-help"
+-                      onClick={() => openModal("guide")}
+-                    >
+-                      <BookOpen size={15} />
+-                      Quick guide <span>↗</span>
+-                    </button>
+                     <button
+                       className="sidebar-help"
+                       onClick={() => openModal("about")}
+@@ -1104,10 +1192,11 @@ function App() {
+             </a>
+             <button
+               className="icon-button"
+-              aria-label="Open quick guide"
+-              onClick={() => openModal("guide")}
++              aria-label="About GitScope"
++              title="About GitScope"
++              onClick={() => openModal("about")}
+             >
+-              <BookOpen size={17} />
++              <Info size={17} />
+             </button>
+           </div>
+         </header>
+@@ -1214,8 +1303,8 @@ function App() {
+               <div>
+                 <b>A real repository. A safe place to experiment.</b>
+                 <p>
+-                  This Atlas sample lives only in your browser. Inspect commits,
+-                  edit working files, or simulate history rewrites.
++                  This Atlas sample lives only in your browser. Inspect commits
++                  or edit working files safely.
+                 </p>
+               </div>
+               <button onClick={() => go("Working files")}>
+@@ -1267,63 +1356,7 @@ function App() {
+             s && (
+               <>
+                 {view === "History" && (
+-                  <>
+-                    <div className="metrics">
+-                      <div>
+-                        <span className="metric-icon">
+-                          <GitCommitHorizontal />
+-                        </span>
+-                        <div>
+-                          <small>REACHABLE COMMITS</small>
+-                          <strong>
+-                            {s.commits.length}
+-                            <span>Actual Git objects</span>
+-                          </strong>
+-                        </div>
+-                      </div>
+-                      <div>
+-                        <span className="metric-icon purple">
+-                          <GitBranch />
+-                        </span>
+-                        <div>
+-                          <small>LOCAL BRANCHES</small>
+-                          <strong>
+-                            {s.branches.length}
+-                            <span>{s.branch} checked out</span>
+-                          </strong>
+-                        </div>
+-                      </div>
+-                      <div>
+-                        <span className="metric-icon blue">
+-                          <FileCode2 />
+-                        </span>
+-                        <div>
+-                          <small>WORKING CHANGES</small>
+-                          <strong>
+-                            {changes.toString().padStart(2, "0")}
+-                            <span>
+-                              {changes
+-                                ? "Ready to inspect"
+-                                : "Working tree clean"}
+-                            </span>
+-                          </strong>
+-                        </div>
+-                      </div>
+-                      <div>
+-                        <span className="metric-icon orange">
+-                          <Tag />
+-                        </span>
+-                        <div>
+-                          <small>RELEASE TAGS</small>
+-                          <strong>
+-                            {s.tags.length}
+-                            <span>Milestones in your history</span>
+-                          </strong>
+-                        </div>
+-                      </div>
+-                    </div>
+-                    <DockWorkspace panels={historyPanels} />
+-                  </>
++                  <DockWorkspace panels={historyPanels} />
+                 )}
+                 {view === "Working files" && (
+                   <Changes
+@@ -1338,9 +1371,6 @@ function App() {
+                     }}
+                   />
+                 )}
+-                {view === "Rewrite simulator" && (
+-                  <Simulator key={s.id + s.head} snapshot={s} />
+-                )}
+                 {view === "Terminal" && (
+                   <Terminal key={s.id} run={run} busy={busy} />
+                 )}
+@@ -1364,22 +1394,6 @@ function App() {
+           </footer>
+         </main>
+         <div className="statusbar">
+-          {s && (
+-            <label className="status-branch">
+-              <GitBranch size={12} />
+-              <select
+-                aria-label="Check out branch"
+-                value={s.branch}
+-                disabled={busy}
+-                onChange={(e) => run("checkout", e.target.value)}
+-              >
+-                {s.branch === "detached" && <option>detached</option>}
+-                {s.branches.map((b) => (
+-                  <option key={b.name}>{b.name}</option>
+-                ))}
+-              </select>
+-            </label>
+-          )}
+           <span>
+             {busy ? (
+               <>
+@@ -1438,13 +1452,11 @@ function App() {
+             aria-label={
+               modal === "about"
+                 ? "About GitScope"
+-                : modal === "guide"
+-                  ? "GitScope quick guide"
+-                  : modal === "clone"
+-                    ? "Clone from SimiaCryptus"
+-                    : modal === "workspace"
+-                      ? "New workspace"
+-                      : "New branch"
++                : modal === "clone"
++                  ? "Clone from SimiaCryptus"
++                  : modal === "workspace"
++                    ? "New workspace"
++                    : "New branch"
+             }
+           >
+             <button
+@@ -1456,48 +1468,6 @@ function App() {
+             </button>
+             {modal === "about" ? (
+               <AboutModal snapshot={s} view={view} onCopySuccess={setToast} />
+-            ) : modal === "guide" ? (
+-              <>
+-                <span className="eyebrow">
+-                  A SMALL GUIDE TO YOUR NEW TOOLBOX
+-                </span>
+-                <h2>Git, with a little more perspective.</h2>
+-                <div className="guide-list">
+-                  <p>
+-                    <b>Start safely.</b> The Atlas lab is a real Git repository
+-                    made for practice. Create your own empty workspace with the
+-                    + beside the workspace selector.
+-                  </p>
+-                  <p>
+-                    <b>Bring your history.</b> Open a local folder directly,
+-                    clone from SimiaCryptus, or import a ZIP containing your
+-                    repository and its .git folder.
+-                  </p>
+-                  <p>
+-                    <b>Customize History panels.</b> Drag panel headers to dock
+-                    or swap them, drag dividers to resize, or float panels into
+-                    separate windows.
+-                  </p>
+-                  <p>
+-                    <b>Make a change.</b> Open Working files from the upper-left
+-                    logo menu, edit and save a file, stage the change, then
+-                    commit. Use the branch selector in the status bar to switch
+-                    branches.
+-                  </p>
+-                  <p>
+-                    <b>Keep a backup.</b> Browser storage can be cleared or
+-                    evicted. Export regularly. Offline use is available after
+-                    the app and editors have loaded and the service worker has
+-                    cached them.
+-                  </p>
+-                </div>
+-                <button
+-                  className="primary"
+-                  onClick={() => go("Working files")}
+-                >
+-                  Open working files <ArrowRight size={15} />
+-                </button>
+-              </>
+             ) : modal === "clone" ? (
+               <div className="clone-modal">
+                 <span className="eyebrow">SIMIACRYPTUS GITHUB PROXY</span>
+diff --git a/src/store.ts b/src/store.ts
+index 3b251f282112be254b27a9ef24cad5c9681b15f0..4f72b32a8e4d63779adde8fd08b8772e8c3d5352 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -46,11 +46,16 @@ worker.onmessage = ({ data }) => {
+   }
+   const r = requests.get(data.id);
+   if (!r) {
+-    log.warn("Received response for unknown RPC id", { id: data?.id });
++    if (!data?.cancelled) {
++      log.warn("Received response for unknown RPC id", { id: data?.id });
++    }
+     return;
+   }
+   requests.delete(data.id);
+   useStore.getState().setProgress(null);
++  if (data.cancelled) {
++    return;
++  }
+   const elapsedMs = Math.round(performance.now() - r.started);
+   if (data.error) {
+     const err = new Error(data.error);
+@@ -63,7 +68,11 @@ worker.onmessage = ({ data }) => {
+     });
+     r.reject(err);
+   } else {
+-    log.debug(`RPC done: ${r.method} (${elapsedMs}ms)`, { id: data.id });
++    if (elapsedMs > 1000) {
++      log.info(`RPC slow: ${r.method} (${elapsedMs}ms)`, { id: data.id });
++    } else {
++      log.debug(`RPC done: ${r.method} (${elapsedMs}ms)`, { id: data.id });
++    }
+     r.resolve(data.result);
+   }
+ };
+@@ -86,14 +95,31 @@ worker.onmessageerror = (event) => {
+   log.error("Git worker message deserialization error", { event });
+ };
+ 
+-export function rpc<T = any>(method: string, ...args: any[]): Promise<T> {
+-  return new Promise((resolve, reject) => {
+-    const id = ++seq;
+-    const started = performance.now();
++export function rpcCancelable<T = any>(
++  method: string,
++  ...args: any[]
++): { promise: Promise<T>; cancel: () => void } {
++  const id = ++seq;
++  const started = performance.now();
++  const promise = new Promise<T>((resolve, reject) => {
+     log.debug(`RPC call: ${method}`, { id, args: summarizeValue(args) });
+     requests.set(id, { method, started, resolve, reject });
+     worker.postMessage({ id, method, args });
+   });
++  const cancel = () => {
++    if (!requests.has(id)) return;
++    requests.delete(id);
++    log.debug(`RPC cancel: ${method}`, {
++      id,
++      elapsedMs: Math.round(performance.now() - started),
++    });
++    worker.postMessage({ type: "cancel", id });
++  };
++  return { promise, cancel };
++}
++
++export function rpc<T = any>(method: string, ...args: any[]): Promise<T> {
++  return rpcCancelable<T>(method, ...args).promise;
+ }
+ 
+ export const useStore = create<{
+diff --git a/src/style.css b/src/style.css
+index a0d73a163cb5270bed3cf546c8362b895a4bf71b..d439001ec21d60d207be8335381554f7621e9578 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -471,18 +471,22 @@ main {
+   white-space: nowrap;
+ }
+ 
+-/* ── Metrics strip ── */
++/* ── Metrics strip / Repository stats panel ── */
++.stats-panel-body {
++  padding: 12px;
++  overflow: auto;
++  flex: 1;
++}
+ .metrics {
+   display: grid;
+-  grid-template-columns: repeat(4, minmax(0, 1fr));
+-  gap: 12px;
+-  margin-bottom: 16px;
++  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
++  gap: 10px;
+ }
+ .metrics > div {
+   display: flex;
+   align-items: center;
+   gap: 14px;
+-  padding: 15px 16px;
++  padding: 13px 14px;
+   border: 1px solid var(--border);
+   border-radius: 7px;
+   background: linear-gradient(120deg, #1b2028, #171b23);
+@@ -582,7 +586,7 @@ main {
+   color: #c6ee9f;
+ }
+ .dock-stage {
+-  height: clamp(560px, calc(100vh - 280px), 960px);
++  height: clamp(560px, calc(100vh - 200px), 1040px);
+   min-height: 480px;
+   width: 100%;
+   display: flex;
+@@ -1259,6 +1263,33 @@ main {
+   flex-direction: column;
+   min-width: 0;
+ }
++.working-branch-bar {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  margin: 0 4px 12px;
++  padding: 6px 10px;
++  border-radius: 6px;
++  background: #1e2a1a;
++  border: 1px solid #364b2c;
++  color: #c6e8ae;
++  font-size: 11px;
++}
++.working-branch-bar select {
++  flex: 1;
++  min-width: 0;
++  background: transparent;
++  border: 0;
++  padding: 0;
++  font-size: 11px;
++  font-weight: 600;
++  color: inherit;
++  text-overflow: ellipsis;
++}
++.working-branch-bar option {
++  background: #171b23;
++  color: #dce1e8;
++}
+ .file-sidebar-header {
+   display: flex;
+   align-items: center;
+@@ -1398,120 +1429,7 @@ main {
+   padding: 20px 0;
+ }
+ 
+-/* ── Rewrite Simulator & Terminal ── */
+-.feature-intro {
+-  display: flex;
+-  align-items: center;
+-  gap: 22px;
+-  padding: 16px 0 26px;
+-}
+-.intro-icon {
+-  padding: 16px;
+-  border: 1px solid #405133;
+-  background: #273321;
+-  color: #b5e68d;
+-  border-radius: 10px;
+-}
+-.intro-icon.violet {
+-  background: #2b243b;
+-  border-color: #4b3b65;
+-  color: #baa1f0;
+-}
+-.feature-intro h2 {
+-  font-size: 24px;
+-  letter-spacing: -0.7px;
+-  margin: 8px 0;
+-}
+-.feature-intro p {
+-  max-width: 760px;
+-  color: #7f8da1;
+-  font-size: 12px;
+-}
+-.simulation-label {
+-  padding: 14px;
+-  background: #30283e;
+-  border: 1px solid #504065;
+-  color: #baa4df;
+-  display: flex;
+-  align-items: center;
+-  gap: 13px;
+-  font-size: 11px;
+-  margin-bottom: 20px;
+-  border-radius: 5px;
+-}
+-.simulation-grid {
+-  display: grid;
+-  grid-template-columns: 1.15fr 1fr;
+-  gap: 20px;
+-}
+-.plan-row {
+-  display: flex;
+-  align-items: center;
+-  gap: 10px;
+-  padding: 14px;
+-  border-bottom: 1px solid var(--border);
+-}
+-.plan-row select {
+-  font-size: 10px;
+-  padding: 7px;
+-}
+-.plan-row > span {
+-  flex: 1;
+-  min-width: 0;
+-}
+-.plan-row code {
+-  font-size: 9px;
+-  color: #a3b58f;
+-}
+-.plan-row b {
+-  display: block;
+-  font-size: 11px;
+-  margin-top: 4px;
+-  font-weight: 400;
+-}
+-.virtual-graph {
+-  padding: 22px;
+-}
+-.virtual-graph > div {
+-  display: flex;
+-  gap: 15px;
+-  align-items: center;
+-  position: relative;
+-  padding: 18px 0;
+-}
+-.virtual-graph > div:not(:last-child):after {
+-  content: "";
+-  position: absolute;
+-  top: 50%;
+-  bottom: -50%;
+-  left: 5px;
+-  width: 2px;
+-  background: #667d50;
+-}
+-.virtual-dot {
+-  width: 12px;
+-  height: 12px;
+-  border: 2px solid var(--green);
+-  background: #1e2b18;
+-  border-radius: 50%;
+-  position: relative;
+-  z-index: 1;
+-  flex-shrink: 0;
+-}
+-.virtual-graph code {
+-  color: #a8c48c;
+-  font-size: 10px;
+-}
+-.virtual-graph b {
+-  font-size: 12px;
+-  font-weight: 400;
+-}
+-.virtual-graph small {
+-  display: block;
+-  color: #687f91;
+-  margin-top: 5px;
+-  font-size: 10px;
+-}
++/* ── Terminal ── */
+ .terminal-view {
+   background: #0c1016;
+   border: 1px solid #334031;
+@@ -1606,27 +1524,6 @@ footer > span {
+   align-items: center;
+   gap: 6px;
+ }
+-.status-branch {
+-  display: inline-flex;
+-  align-items: center;
+-  gap: 6px;
+-  color: #c6e8ae;
+-  font-size: 10px;
+-  padding: 2px 8px;
+-  border-radius: 4px;
+-  background: #26361e;
+-}
+-.status-branch select {
+-  background: transparent;
+-  border: 0;
+-  padding: 0;
+-  font-size: 10px;
+-  color: inherit;
+-  max-width: 180px;
+-}
+-.status-branch option {
+-  background: #182110;
+-}
+ .status-right {
+   margin-left: auto;
+ }
+@@ -1645,6 +1542,27 @@ footer > span {
+   justify-content: center;
+   color: #a0b192;
+ }
++.panel-loading {
++  flex: 1;
++  min-height: 140px;
++  padding: 24px;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  gap: 10px;
++  color: #9bb092;
++  font-size: 12px;
++}
++.panel-loading.compact {
++  min-height: 44px;
++  padding: 12px 16px;
++  justify-content: flex-start;
++  font-size: 11px;
++}
++.working-editor-loading {
++  min-height: 350px;
++  background: #11151c;
++}
+ .spin {
+   animation: spin 1.5s linear infinite;
+ }
+@@ -1778,14 +1696,6 @@ footer > span {
+ .modal label {
+   margin: 20px 0;
+ }
+-.guide-list {
+-  display: grid;
+-  gap: 15px;
+-  margin-bottom: 24px;
+-}
+-.guide-list b {
+-  color: #d6e5c8;
+-}
+ .about-modal {
+   display: grid;
+   gap: 16px;
+@@ -1999,9 +1909,6 @@ footer > span {
+   .page-title {
+     flex-wrap: wrap;
+   }
+-  .simulation-grid {
+-    grid-template-columns: 1fr;
+-  }
+   .changes-grid {
+     grid-template-columns: 200px minmax(0, 1fr);
+   }
+diff --git a/src/urlState.ts b/src/urlState.ts
+index f0d34148cbc773dec86031847f53763e23815a25..a73192624795c789798a2203c09ad9234dd3af49 100644
+--- a/src/urlState.ts
++++ b/src/urlState.ts
+@@ -1,14 +1,13 @@
+ export const VIEW_SLUGS = {
+   History: "history",
+   "Working files": "files",
+-  "Rewrite simulator": "simulator",
+   Terminal: "terminal",
+ } as const;
+ 
+ export type ViewName = keyof typeof VIEW_SLUGS;
+ export type ViewSlug = (typeof VIEW_SLUGS)[ViewName];
+ 
+-export const LINKABLE_MODALS = ["about", "guide", "clone"] as const;
++export const LINKABLE_MODALS = ["about", "clone"] as const;
+ export type LinkableModal = (typeof LINKABLE_MODALS)[number];
+ 
+ const SLUG_TO_VIEW = Object.fromEntries(
+diff --git a/tests/engine.test.ts b/tests/engine.test.ts
+index 7e6e736f2bc84dee970e55d809521177656ffab0..f5bece71970c6e8e0dead2fb1859ce17c36f571f 100644
+--- a/tests/engine.test.ts
++++ b/tests/engine.test.ts
+@@ -179,6 +179,35 @@ describe("real Git repository operations", () => {
+     const subDiff = detail.changed.find((c) => c.path === "libs/sub");
+     expect(subDiff?.after).toContain(submoduleOid);
+   });
++  it("diffs only changed subtrees in detail() and caches results", async () => {
++    await e.create("repo-diff");
++    await e.save("dirA/one.txt", "alpha\n");
++    await e.save("dirB/two.txt", "beta\n");
++    await e.stage(".");
++    const first = await e.commit("Add two directories");
++
++    await e.save("dirA/one.txt", "alpha updated\n");
++    await e.stage(".");
++    const second = await e.commit("Update dirA only");
++
++    const d = await e.detail(second.head);
++    expect(d.changed).toHaveLength(1);
++    expect(d.changed[0].path).toBe("dirA/one.txt");
++    expect(d.changed[0].before).toBe("alpha\n");
++    expect(d.changed[0].after).toBe("alpha updated\n");
++    expect(d.refs).toContain("main");
++
++    // Repeated call hits detail cache cleanly
++    const cached = await e.detail(second.head);
++    expect(cached).toEqual(d);
++
++    // Explicit comparison against initial commit still works
++    const vsFirst = await e.detail(second.head, first.commits[first.commits.length - 1].oid);
++    expect(vsFirst.changed.map((c) => c.path).sort()).toEqual([
++      "dirA/one.txt",
++      "dirB/two.txt",
++    ]);
++  });
+ });
+ describe("merge and graph algorithms", () => {
+   it("merges non-overlapping edits and flags same-line/deletion conflicts", () => {
+diff --git a/tests/url-state.test.ts b/tests/url-state.test.ts
+index eba946dfb6876ad7842f0bbf1700884e4ebbcb0d..ef46b274d2f2eda90134459ac24f152aeeadfc7b 100644
+--- a/tests/url-state.test.ts
++++ b/tests/url-state.test.ts
+@@ -12,13 +12,12 @@ describe("urlState", () => {
+   it("maps views and slugs round-trip", () => {
+     expect(viewToSlug("History")).toBe("history");
+     expect(viewToSlug("Working files")).toBe("files");
+-    expect(viewToSlug("Rewrite simulator")).toBe("simulator");
+     expect(viewToSlug("Terminal")).toBe("terminal");
+ 
+     expect(slugToView("files")).toBe("Working files");
+     expect(slugToView("FILES")).toBe("Working files");
+-    expect(slugToView("simulator")).toBe("Rewrite simulator");
+     expect(slugToView("terminal")).toBe("Terminal");
++    expect(slugToView("simulator")).toBeUndefined();
+     expect(slugToView("merge")).toBeUndefined();
+     expect(slugToView("timeline")).toBeUndefined();
+     expect(slugToView("detective")).toBeUndefined();
+@@ -56,6 +55,7 @@ describe("urlState", () => {
+   it("ignores non-linkable modals when parsing", () => {
+     const parsed = parseUrlState("?modal=workspace&view=terminal");
+     expect(parsed).toEqual({ view: "Terminal" });
++    expect(parseUrlState("?modal=guide")).toEqual({});
+   });
+ 
+   it("resolves exact and prefix commit OIDs", () => {
+__MCS_RESIDUAL_EOF__
