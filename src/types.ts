@@ -53,10 +53,15 @@ export type Snapshot = {
   status: Entry[];
   files: string[];
 };
+export type CommitNote = {
+  ref: string;
+  text: string;
+};
 export type Detail = {
   files: string[];
   changed: { path: string; before: string; after: string }[];
   refs: string[];
+  notes: CommitNote[];
 };
 export type BranchComparison = {
   base: string;

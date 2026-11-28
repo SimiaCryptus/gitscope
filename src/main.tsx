@@ -111,6 +111,9 @@ function App() {
     [inspectorFilesView, setInspectorFilesView] = useState<"list" | "tree">(
       "list",
     ),
+    [inspectorTab, setInspectorTab] = useState<"details" | "files" | "notes">(
+      "details",
+    ),
     [unchangedFile, setUnchangedFile] = useState<{
       path: string;
       content: string;
@@ -932,8 +935,7 @@ function App() {
     };
   }, [
     selected,
-    s?.id,
-    s?.head,
+    s,
     branchDiffActive,
     historyMode,
     branchComparison,
@@ -1074,6 +1076,79 @@ function App() {
   const changes =
     s?.status.filter((x) => x.head !== x.work || x.work !== x.stage).length ||
     0;
+
+  const isBranchDiffInspector =
+    branchDiffActive && historyMode === "compare" && Boolean(branchComparison);
+  const commitNotes = !isBranchDiffInspector ? detail?.notes || [] : [];
+  const hasCommitNotes = commitNotes.length > 0;
+  const effectiveInspectorTab =
+    inspectorTab === "notes" && !hasCommitNotes ? "details" : inspectorTab;
+
+  const renderInspectorTabs = () => (
+    <div
+      className="inspector-tabs"
+      role="tablist"
+      aria-label="Commit inspector tabs"
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={effectiveInspectorTab === "details"}
+        className={
+          "inspector-tab " +
+          (effectiveInspectorTab === "details" ? "active" : "")
+        }
+        onClick={() => setInspectorTab("details")}
+      >
+        Details
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={effectiveInspectorTab === "files"}
+        className={
+          "inspector-tab " +
+          (effectiveInspectorTab === "files" ? "active" : "")
+        }
+        onClick={() => setInspectorTab("files")}
+      >
+        Files
+        <span className="inspector-tab-count">
+          {detailLoading ? "…" : (detail?.changed.length ?? 0)}
+        </span>
+      </button>
+      {hasCommitNotes && (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={effectiveInspectorTab === "notes"}
+          className={
+            "inspector-tab " +
+            (effectiveInspectorTab === "notes" ? "active" : "")
+          }
+          onClick={() => setInspectorTab("notes")}
+        >
+          Notes
+          {commitNotes.length > 1 && (
+            <span className="inspector-tab-count">{commitNotes.length}</span>
+          )}
+        </button>
+      )}
+    </div>
+  );
+
+  const renderInspectorNotes = () => (
+    <div className="inspector-notes">
+      {commitNotes.map((note) => (
+        <div className="inspector-note-card" key={note.ref}>
+          <div className="inspector-note-ref">
+            <code>refs/notes/{note.ref}</code>
+          </div>
+          <pre className="inspector-note-text">{note.text}</pre>
+        </div>
+      ))}
+    </div>
+  );
 
   const renderInspectorChangedFiles = () => {
     const items = detail?.changed || [];
@@ -1460,83 +1535,110 @@ function App() {
               <GitCommitHorizontal size={15} />
             ),
           content:
-            branchDiffActive && historyMode === "compare" && branchComparison ? (
-              <div className="inspector-scroll">
-                <div className="inspector-body">
-                  <span className="pill hash">
-                    {branchComparison.base} … {branchComparison.compare}
-                  </span>
-                  <h3>
-                    Combined branch diff ({branchComparison.aheadOids.length}{" "}
-                    ahead, {branchComparison.behindOids.length} behind)
-                  </h3>
-                  <dl>
-                    <dt>Base</dt>
-                    <dd>
-                      {branchComparison.base} (
-                      <code>{branchComparison.baseOid.slice(0, 7)}</code>)
-                    </dd>
-                    <dt>Compare</dt>
-                    <dd>
-                      {branchComparison.compare} (
-                      <code>{branchComparison.compareOid.slice(0, 7)}</code>)
-                    </dd>
-                    <dt>Merge base</dt>
-                    <dd>
-                      {branchComparison.mergeBase ? (
-                        <code>{branchComparison.mergeBase.slice(0, 7)}</code>
-                      ) : (
-                        "None"
-                      )}
-                    </dd>
-                  </dl>
+            isBranchDiffInspector && branchComparison ? (
+              <div className="inspector-tabs-container">
+                {renderInspectorTabs()}
+                <div className="inspector-scroll" role="tabpanel">
+                  {effectiveInspectorTab === "files" ? (
+                    renderInspectorChangedFiles()
+                  ) : (
+                    <div className="inspector-body">
+                      <span className="pill hash">
+                        {branchComparison.base} … {branchComparison.compare}
+                      </span>
+                      <h3>
+                        Combined branch diff (
+                        {branchComparison.aheadOids.length} ahead,{" "}
+                        {branchComparison.behindOids.length} behind)
+                      </h3>
+                      <dl>
+                        <dt>Base</dt>
+                        <dd>
+                          {branchComparison.base} (
+                          <code>{branchComparison.baseOid.slice(0, 7)}</code>)
+                        </dd>
+                        <dt>Compare</dt>
+                        <dd>
+                          {branchComparison.compare} (
+                          <code>{branchComparison.compareOid.slice(0, 7)}</code>
+                          )
+                        </dd>
+                        <dt>Merge base</dt>
+                        <dd>
+                          {branchComparison.mergeBase ? (
+                            <code>
+                              {branchComparison.mergeBase.slice(0, 7)}
+                            </code>
+                          ) : (
+                            "None"
+                          )}
+                        </dd>
+                      </dl>
+                    </div>
+                  )}
                 </div>
-                {renderInspectorChangedFiles()}
               </div>
             ) : selectedCommit ? (
-              <div className="inspector-scroll">
-                <div className="inspector-body">
-                  <span className="pill hash">{selected.slice(0, 7)}</span>
-                  {selected === s.head && <span className="pill">HEAD</span>}
-                  <h3>{selectedCommit.message}</h3>
-                  <div className="author-line">
-                    <span className="avatar">
-                      {selectedCommit.author.slice(0, 2).toUpperCase()}
-                    </span>
-                    <div>
-                      {selectedCommit.author}
-                      <small>
-                        {new Date(selectedCommit.time * 1000).toLocaleString()}
-                      </small>
+              <div className="inspector-tabs-container">
+                {renderInspectorTabs()}
+                <div className="inspector-scroll" role="tabpanel">
+                  {effectiveInspectorTab === "files" ? (
+                    renderInspectorChangedFiles()
+                  ) : effectiveInspectorTab === "notes" ? (
+                    renderInspectorNotes()
+                  ) : (
+                    <div className="inspector-body">
+                      <span className="pill hash">{selected.slice(0, 7)}</span>
+                      {selected === s.head && <span className="pill">HEAD</span>}
+                      <h3>{selectedCommit.message}</h3>
+                      <div className="author-line">
+                        <span className="avatar">
+                          {selectedCommit.author.slice(0, 2).toUpperCase()}
+                        </span>
+                        <div>
+                          {selectedCommit.author}
+                          <small>
+                            {new Date(
+                              selectedCommit.time * 1000,
+                            ).toLocaleString()}
+                          </small>
+                        </div>
+                      </div>
+                      <dl>
+                        <dt>Parents</dt>
+                        <dd>
+                          {selectedCommit.parents.length
+                            ? selectedCommit.parents.map((p) => (
+                                <button
+                                  key={p}
+                                  onClick={() => selectCommit(p)}
+                                >
+                                  <code>{p.slice(0, 7)}</code>
+                                </button>
+                              ))
+                            : "Root commit"}
+                        </dd>
+                        <dt>Current refs</dt>
+                        <dd>
+                          {detail?.refs.join(", ") || "No branch / tag tip"}
+                        </dd>
+                      </dl>
+                      <button
+                        className="secondary full"
+                        onClick={() => {
+                          navigator.clipboard
+                            .writeText(selected)
+                            .then(() => setToast("Full commit hash copied."))
+                            .catch(() =>
+                              setError("Clipboard access unavailable."),
+                            );
+                        }}
+                      >
+                        Copy full commit hash
+                      </button>
                     </div>
-                  </div>
-                  <dl>
-                    <dt>Parents</dt>
-                    <dd>
-                      {selectedCommit.parents.length
-                        ? selectedCommit.parents.map((p) => (
-                            <button key={p} onClick={() => selectCommit(p)}>
-                              <code>{p.slice(0, 7)}</code>
-                            </button>
-                          ))
-                        : "Root commit"}
-                    </dd>
-                    <dt>Current refs</dt>
-                    <dd>{detail?.refs.join(", ") || "No branch / tag tip"}</dd>
-                  </dl>
-                  <button
-                    className="secondary full"
-                    onClick={() => {
-                      navigator.clipboard
-                        .writeText(selected)
-                        .then(() => setToast("Full commit hash copied."))
-                        .catch(() => setError("Clipboard access unavailable."));
-                    }}
-                  >
-                    Copy full commit hash
-                  </button>
+                  )}
                 </div>
-                {renderInspectorChangedFiles()}
               </div>
             ) : (
               <p className="muted pad">Select a commit in the graph.</p>

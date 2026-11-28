@@ -12,6 +12,7 @@ import {
 import type {
   Snapshot,
   Commit,
+  CommitNote,
   Detail,
   BranchComparison,
   WorkspaceBackendKind,
@@ -1052,6 +1053,51 @@ export class Engine {
     diffs.sort((a, b) => a.path.localeCompare(b.path));
     return diffs;
   }
+  private async readNotesForCommit(oid: string): Promise<CommitNote[]> {
+    let noteRefs: string[] = [];
+    try {
+      noteRefs = await git.listRefs({ ...this.ctx, filepath: "refs/notes" });
+    } catch {
+      return [];
+    }
+    if (!noteRefs.length) return [];
+    noteRefs.sort((a, b) =>
+      a === "commits" ? -1 : b === "commits" ? 1 : a.localeCompare(b),
+    );
+    const notes: CommitNote[] = [];
+    for (const name of noteRefs) {
+      try {
+        const raw = await git.readNote({
+          ...this.ctx,
+          ref: `refs/notes/${name}`,
+          oid,
+        });
+        let text: string;
+        try {
+          text = decode(raw);
+        } catch {
+          text = "[Binary note]";
+        }
+        if (text.length > 0) {
+          notes.push({ ref: name, text });
+        }
+      } catch (e: any) {
+        if (
+          e?.code === "NotFoundError" ||
+          e?.name === "NotFoundError" ||
+          e?.code === "ENOENT"
+        ) {
+          continue;
+        }
+        log.warn("Failed to read git note", {
+          ref: `refs/notes/${name}`,
+          oid: oid.slice(0, 7),
+          error: formatError(e),
+        });
+      }
+    }
+    return notes;
+  }
   async detail(ref: string, compare?: string): Promise<Detail> {
     const totalStart = performance.now();
     const oid = await this.oid(ref);
@@ -1139,10 +1185,13 @@ export class Engine {
       }
     }
 
+    const notes = compare ? [] : await this.readNotesForCommit(oid);
+
     const result: Detail = {
       files: changed.map((c) => c.path),
       changed,
       refs,
+      notes,
     };
 
     // Keep LRU cache bounded
@@ -1561,7 +1610,7 @@ export class Engine {
   async terminal(input: string) {
     const [cmd, op, ...args] = tokenize(input);
     if (cmd === "help")
-      return 'Supported: git status, log, add <path|.>, commit -m "message", branch [name], checkout <branch>, merge <branch>, cherry-pick <oid>, tag <name>. No system shell, network, reset or push.';
+      return 'Supported: git status, log, add <path|.>, commit -m "message", branch [name], checkout <branch>, merge <branch>, cherry-pick <oid>, tag <name>, notes <show|add -m "note"|remove> [ref]. No system shell, network, reset or push.';
     if (cmd !== "git")
       throw Error("Only supported git commands are available. Type help.");
     switch (op) {
@@ -1603,6 +1652,41 @@ export class Engine {
       case "tag":
         await this.tag(args[0]);
         break;
+      case "notes": {
+        const sub = args[0] || "show";
+        if (sub === "show") {
+          const targetOid = await this.oid(args[1] || "HEAD");
+          const notes = await this.readNotesForCommit(targetOid);
+          return notes.length
+            ? notes.map((n) => n.text).join("\n\n")
+            : "No notes found for commit.";
+        }
+        if (sub === "add") {
+          if (args[1] !== "-m" || !args[2])
+            throw Error('Use git notes add -m "note" [ref]');
+          const targetOid = await this.oid(args[3] || "HEAD");
+          await git.addNote({
+            ...this.ctx,
+            oid: targetOid,
+            note: args[2],
+            force: true,
+            author,
+          });
+          this.resetCaches();
+          break;
+        }
+        if (sub === "remove") {
+          const targetOid = await this.oid(args[1] || "HEAD");
+          await git.removeNote({
+            ...this.ctx,
+            oid: targetOid,
+            author,
+          });
+          this.resetCaches();
+          break;
+        }
+        throw Error('Use git notes <show|add -m "note"|remove> [ref]');
+      }
       default:
         throw Error(
           "Unsupported command. Type help for the supported commands.",

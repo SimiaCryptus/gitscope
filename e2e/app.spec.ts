@@ -81,16 +81,36 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.getByRole("group", { name: "History mode" }).getByRole("button", { name: "All" }).click();
   await expect(page.locator(".commit-row")).toHaveCount(8);
 
+  // Verify tabbed Commit Inspector (Details / Files, Notes hidden when absent, selected tab preserved across commit selections)
+  const inspectorTabs = page.getByRole("tablist", {
+    name: "Commit inspector tabs",
+  });
+  await expect(inspectorTabs.getByRole("tab", { name: "Details" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(inspectorTabs.getByRole("tab", { name: /Notes/ })).toHaveCount(0);
+  await inspectorTabs.getByRole("tab", { name: /Files/ }).click();
+  await expect(inspectorTabs.getByRole("tab", { name: /Files/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
   // Verify Changed Files Tree/List toggle in Commit Inspector
   await page.getByRole("group", { name: "Changed files view mode" }).getByRole("button", { name: "Tree" }).click();
   await expect(page.locator(".inspector-files .changed-files-tree")).toBeVisible();
   await page.getByRole("group", { name: "Changed files view mode" }).getByRole("button", { name: "List" }).click();
 
-  // Verify selected file is preserved across commit changes (switches to File mode when unchanged in target commit)
+  // Verify selected file AND selected inspector tab are preserved across commit changes (switches to File mode when unchanged in target commit)
   const initialViewerTitle = await page.locator('[data-panel-id="diff"] h2').textContent();
   await page.locator(".commit-row", { hasText: "Make search case insensitive" }).click();
+  await expect(inspectorTabs.getByRole("tab", { name: /Files/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(page.locator('[data-panel-id="diff"] h2')).toHaveText(initialViewerTitle!);
   await expect(page.getByLabel("Read-only code")).toBeVisible();
+  await inspectorTabs.getByRole("tab", { name: "Details" }).click();
 
   // Verify graph commit nodes are directly selectable
   const secondNode = page.locator(".graph-node").nth(1);
@@ -177,9 +197,12 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.getByRole("button", { name: "Commit staged" }).click();
   await expect(page.locator('[data-panel-id="staging"] .stage-row')).toHaveCount(0);
 
-  // Terminal branch creation
+  // Terminal branch creation and git notes
   await openNavAndClick("Terminal");
   await page.getByLabel("Git command").fill("git branch release/v2");
+  await page.getByRole("button", { name: "Run command" }).click();
+  await expect(page.locator(".terminal-output")).toContainText("Done.");
+  await page.getByLabel("Git command").fill('git notes add -m "Reviewed in QA"');
   await page.getByRole("button", { name: "Run command" }).click();
   await expect(page.locator(".terminal-output")).toContainText("Done.");
 
@@ -190,8 +213,23 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await d.saveAs("artifacts/atlas.gitscope.zip");
   expect(d.suggestedFilename()).toContain(".zip");
 
-  // History + offline reload
+  // History + notes tab verification + offline reload
   await openNavAndClick("History");
+  await page.locator(".commit-row", { hasText: "Add notes" }).click();
+  const notesTab = page
+    .getByRole("tablist", { name: "Commit inspector tabs" })
+    .getByRole("tab", { name: /Notes/ });
+  await expect(notesTab).toBeVisible();
+  await notesTab.click();
+  await expect(page.locator(".inspector-note-text")).toContainText("Reviewed in QA");
+  // Selecting a commit without notes hides the Notes tab and falls back to Details
+  await page.locator(".commit-row", { hasText: "Make search case insensitive" }).click();
+  await expect(notesTab).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("tablist", { name: "Commit inspector tabs" })
+      .getByRole("tab", { name: "Details" }),
+  ).toHaveAttribute("aria-selected", "true");
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });

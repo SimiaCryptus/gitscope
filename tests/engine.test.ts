@@ -249,6 +249,42 @@ describe("real Git repository operations", () => {
     expect(missingRes.exists).toBe(false);
     expect(missingRes.content).toBe("");
   });
+  it("reads git notes across refs in commit detail and omits them for commits without notes", async () => {
+    await e.create("notes-repo");
+    await e.save("a.txt", "v1\n");
+    await e.stage(".");
+    const first = await e.commit("first commit");
+    await e.save("a.txt", "v2\n");
+    await e.stage(".");
+    const second = await e.commit("second commit");
+
+    expect((await e.detail(first.head)).notes).toEqual([]);
+    expect((await e.detail(second.head)).notes).toEqual([]);
+
+    await e.terminal(`git notes add -m "Release note for v2" ${second.head}`);
+    await git.addNote({
+      fs: e.fs,
+      dir: e.dir,
+      ref: "refs/notes/review",
+      oid: second.head,
+      note: "Approved by reviewer",
+      author: { name: "Reviewer", email: "rev@example.com" },
+    });
+    // Clear cache via refresh so newly added custom note ref is picked up
+    await e.refresh();
+
+    const secondDetail = await e.detail(second.head);
+    expect(secondDetail.notes).toEqual([
+      { ref: "commits", text: "Release note for v2" },
+      { ref: "review", text: "Approved by reviewer" },
+    ]);
+    expect((await e.detail(first.head)).notes).toEqual([]);
+    // Branch diff (compare mode) should not attach single-commit notes
+    expect((await e.detail(second.head, first.head)).notes).toEqual([]);
+    expect(await e.terminal(`git notes show ${second.head}`)).toContain(
+      "Release note for v2",
+    );
+  });
 });
 describe("merge and graph algorithms", () => {
   it("merges non-overlapping edits and flags same-line/deletion conflicts", () => {
