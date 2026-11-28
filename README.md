@@ -2,53 +2,56 @@
 
 **See the history. Understand the change.**
 
-A local-first visual Git workspace with real Git objects, an interactive commit graph, three-way conflict resolution and an offline experiment lab.
+A local-first visual Git workspace and installable PWA running real Git objects in your browser—with an interactive commit DAG, dockable workspace panels, branch comparison, Git notes, local folder access, and remote repository cloning.
 
 [Open GitScope](https://gitscope.cognotik.com/) · [Source](https://github.com/SimiaCryptus/gitscope)
 
 ![GitScope repository workspace](docs/workspace.png)
 
-## Try it in two minutes
+## Quick start
 
-1. Open the app. The **Atlas experiment lab** creates a real, isolated repository in your browser.
-2. Select a commit in **History** to inspect parents, changed files and a Monaco diff.
-3. Open **Merge lab**, select `feature/dark-mode`, and choose **Compare & merge**.
-4. Compare Base, Current and Incoming. Choose **Use incoming** or edit the result, then **Mark resolved** and **Complete merge**.
-5. Return to History: the new commit has two parents. Export a backup to keep the repository.
+1. Open GitScope. The built-in **Atlas** demo workspace initializes a real, isolated Git repository in your browser.
+2. Explore **History**: select commits on the D3 graph or list, inspect details, changed files (list or tree), and Git notes, and switch between Monaco **Diff** and **File** modes.
+3. Switch History to **Compare branches** to inspect ahead/behind commits and merge-base ancestry between any two branches, or filter the graph by file/directory path.
+4. Open the navigation menu to switch to **Working files** (directory tree, Monaco editor/diff, staging, and commits) or **Terminal** (`git status`, `log`, `branch`, `checkout`, `merge`, `cherry-pick`, `tag`, `notes`).
+5. Connect your own repositories via **Open local folder** (File System Access API), **Clone remote** (from the GitHub catalog or a URL), or **Import ZIP**.
 
-## What works
+## Features
 
-| Tool              | Behavior                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| History           | Topologically ordered commit DAG, branches, tags, HEAD and parent-to-commit diffs                             |
-| Working files     | Create, edit, delete, stage and commit text files; clean-worktree checkout guard                              |
-| Time machine      | Read-only snapshots and step-through replay of reachable commits                                              |
-| Merge lab         | Common-base three-way text merge, manual resolution, deletion resolution, abort and two-parent commits        |
-| Detective         | File history, line attribution along first-parent history and guided manual regression bisection              |
-| Terminal          | Controlled `git status`, `log`, `add`, `commit`, `branch`, `checkout`, `merge`, `cherry-pick`, `tag` commands |
-| Rewrite simulator | Visual pick, squash, drop and reorder planning; explicitly simulated, never rewrites repository history       |
-| Challenges        | Validate branch creation, a resolved dark-mode merge and the search fix against repository state              |
-| Workspaces        | Independent repositories, ZIP imports with `.git`, portable backups and IndexedDB persistence                 |
-| Offline           | Service worker caches the application after the first successful online load                                  |
+| Area | Capabilities |
+| --- | --- |
+| **History** | Topologically ordered D3 commit DAG, branches, tags, `HEAD`, **Compare branches** mode (merge-base + ahead/behind badges), and path-prefix / file-history filtering |
+| **Commit inspector & viewer** | Tabbed inspector (**Details**, **Files** in List or Tree view, and **Notes** when `refs/notes/*` exist); Monaco side-by-side **Diff** (with next/previous change navigation) and read-only **File** viewer |
+| **Dockable workspace** | Resizable split panes, drag-and-drop docking, floating windows, hideable panels (including optional **Repository stats**), layout presets (`Default`, `Columns`, `Stacked`), and `localStorage` persistence |
+| **Working files** | Dockable file tree with dirty-state badges (`U`, `M`, `S`), branch checkout, Monaco **Source** and **Diff** vs `HEAD` editing, file creation/deletion, and List/Tree staging + commits |
+| **Terminal** | Controlled Git command interface: `git status`, `log`, `add`, `commit`, `branch`, `checkout`, `merge`, `cherry-pick`, `tag`, and `notes` (`show`, `add -m`, `remove`) |
+| **Storage backends** | Browser-local **IndexedDB** (`LightningFS`) workspaces, direct **Local folder** workspaces via the Web File System Access API, and portable `.git` ZIP import/export |
+| **Remote repositories** | Shallow or full **Clone** and **Fetch** over Git Smart-HTTP via the `/git` CORS proxy (or direct CORS-enabled remotes), plus an allowlisted GitHub repository catalog |
+| **URL-driven navigation** | Shareable/bookmarkable state (`ws`, `view`, `commit`, `base`, `head`, `path`, `file`, `q`, `modal`) with browser Back/Forward and reload support |
+| **PWA & offline** | Installable Progressive Web App with Workbox caching, update prompts, and offline reload after first visit |
+| **Diagnostics** | About modal (`?modal=about`) with live console log-level controls (`?debug=1` / `?log=debug`) and one-click diagnostics export |
 
 ## Architecture
 
 ```text
-React + TypeScript + Zustand
-  ├── D3 commit graph
-  ├── Monaco file editor / diff viewer
-  └── typed request / response messages
+React 19 + TypeScript + Zustand (main thread)
+  ├── DockWorkspace (split / float / preset layout manager)
+  ├── D3 commit DAG + FileTree
+  ├── Monaco code editor & diff viewer
+  └── Typed RPC messages (with cancellation & progress)
           ↓
-      Web Worker (serialized operations + browser lock)
-          ├── isomorphic-git: objects, refs, index, commits
-          ├── node-diff3: three-way text merging
-          ├── diff: line changes and attribution
-          └── LightningFS → IndexedDB
+      Web Worker (serialized operations + Web Locks)
+          ├── isomorphic-git (objects, refs, index, commits, notes, Smart-HTTP)
+          ├── node-diff3 / diff (three-way merge & line diffs)
+          ├── fflate (ZIP backup import & export)
+          └── Storage backends:
+                ├── LightningFS → IndexedDB (browser workspaces)
+                └── File System Access API adapter (local folders)
+          ↓ (optional remote clone/fetch)
+      AWS CloudFront + Lambda Git Smart-HTTP proxy (/git, /git/catalog)
 ```
 
-Git work runs outside the UI thread. The worker flushes LightningFS before acknowledging operations, so an immediate reload retains completed writes. A browser lock serializes repository operations across tabs. Conflicts are staged in workspace metadata; comparison does not change working files. Completing a merge writes its resolved tree and a commit with both parents.
-
-The graph orders commits by ancestry rather than trusting timestamps. Backups include the actual `.git` objects and working files in a versioned ZIP envelope. Import creates a separate workspace and validates archive paths and reachable trees.
+Git operations run off the UI thread inside a Web Worker. A browser lock serializes repository writes across tabs, and `LightningFS` is flushed before operations resolve so an immediate reload preserves state. Commits are ordered topologically by ancestry rather than timestamps.
 
 ## Local development
 
@@ -65,33 +68,45 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-On Windows, the browser suite uses installed Chrome. CI uses Playwright Chromium. `playwright.config.ts` contains this selection.
+During local development, Vite proxies `/git/github.com/SimiaCryptus` to `https://github.com` (see `vite.config.ts`). You can point to a custom proxy with `VITE_GIT_PROXY_URL`. On Windows, Playwright uses installed Chrome; CI uses Playwright Chromium (`playwright.config.ts`).
 
-## Importing your repository
+## Deployment
 
-ZIP a small repository **including its hidden `.git` folder**, then use **Import ZIP**. A normal GitHub “Download ZIP” contains source files only and cannot provide history. GitScope edits the imported browser copy; it never changes the original folder on your computer. Export before clearing site data or changing devices.
+GitScope can be hosted either as a static site (e.g. GitHub Pages via `.github/workflows/pages.yml`) or on AWS with the Git Smart-HTTP proxy using the included Terraform stack:
 
-Limits: 500 reachable commits, 5,000 archive entries/files, 25 MiB uncompressed backups and 1 MiB per editable text file. Symlinks and submodules are rejected. Binary contents are retained in backups, but text editing, diffing and merging reject binary files. Merge workflows are aimed at small text repositories; this is not a replacement for every native Git operation.
+- `terraform/` provisions S3, CloudFront, ACM, Route 53, and the `git-proxy` AWS Lambda function (`terraform/lambda/git-proxy.mjs`).
+- The Lambda proxy enforces origin verification, path-traversal/SSRF checks, an allowlist of GitHub owners (`ALLOWED_GITHUB_OWNERS`, defaulting to `SimiaCryptus`), and read-only access by default (`ALLOW_GIT_PUSH=false`).
+- `scripts/deploy.sh` builds the PWA with `VITE_BASE_PATH=/`, syncs hashed assets with immutable caching and PWA entrypoints (`index.html`, `sw.js`, `manifest.webmanifest`) with `no-cache`, and invalidates CloudFront.
+
+## Repositories, backups & limits
+
+- **Local folders**: Supported in Chromium-based browsers via `showDirectoryPicker`. GitScope reads and writes directly to the selected folder with browser permission prompts and prunes common build/dependency directories (`node_modules`, `dist`, `target`, `.venv`, etc.) when walking files.
+- **ZIP import/export**: ZIP a repository **including its hidden `.git` folder** and use **Import ZIP** (a GitHub "Download ZIP" omits `.git` and has no history). Exports package `.git` objects and working files in a versioned ZIP envelope.
+- **Limits**:
+  - 500 reachable commits loaded per snapshot by default (expandable)
+  - 5,000 files walked in IndexedDB workspaces (20,000 for local folders)
+  - 25 MiB uncompressed ZIP import/export limit (5,000 archive entries)
+  - 1 MiB per editable text file
+  - Symlinks and submodules are rejected; binary files are preserved in backups but cannot be edited or diffed in text tools.
 
 ## Deliberate boundaries
 
-- No account, backend, analytics or mandatory paid API. Repository contents stay in browser storage unless you export them. Hosting still receives ordinary page/asset requests.
-- Browser storage can be cleared or evicted. **Keep exported backups.** Offline use requires the app to have loaded and cached online first.
-- No remote clone/push, shell execution, Git hooks or arbitrary test execution.
-- Rewrite tools are a **simulator**, not a native rebase implementation. They do not replay patches.
-- Time machine shows commit trees and **current** refs; Git commits do not preserve historical branch-pointer positions.
-- Line attribution follows the first-parent path and is not a complete native `git blame` implementation. Bisection relies on your good/bad assessments.
-- Multiple merge bases and advanced rename-aware merges are not supported. Conflict-marker validation does not prove that the resulting program is correct.
-- New local commits use `GitScope User <local@gitscope.invalid>`; this lab does not impersonate your GitHub identity.
+- No user accounts, hosted database, or analytics. Browser workspaces live in IndexedDB (which browsers can clear or evict—**keep exported backups**).
+- Remote proxy defaults to read-only (`git push` is disabled by default).
+- The terminal is a controlled Git command runner—no system shell, arbitrary script execution, or Git hooks.
+- New local commits use `GitScope User <local@gitscope.invalid>`.
 
 ## Verification
 
-Engine tests cover real object history, merge parents, conflict guards, cherry-pick, fast-forward, abort, staging, deletions, backup isolation, path validation and graph ordering. The browser test exercises the actual worker and Monaco editor, completes a conflict merge, reloads immediately, validates a challenge, downloads a backup, reloads offline and checks mobile overflow.
-
-Every push to `main` runs unit tests, a production build and the browser workflow before GitHub Pages deployment. GitHub Pages serves static assets; IndexedDB is local storage, not a hosted database. This architecture requires no recurring backend infrastructure; hosting is subject to GitHub’s current plan and limits.
+- **Unit & integration tests (`npm test`)**: Vitest suites in `tests/` cover the Git engine (`engine.test.ts`), File System Access adapter (`fsa-adapter.test.ts`), remote clone/fetch (`remote.test.ts`), Lambda Git proxy validation (`git-proxy.test.ts`), URL state serialization (`url-state.test.ts`), and structured logging (`logger.test.ts`).
+- **End-to-end test (`npm run test:e2e`)**: Playwright (`e2e/app.spec.ts`) exercises the real Web Worker, dockable panels and floating windows, branch comparison, path filtering, file/diff viewer modes, working-file tree and commits, terminal `git branch` and `git notes`, ZIP export, About modal & URL navigation, offline reload, and mobile overflow.
 
 ## Stack
 
-React 19 · TypeScript · Vite · Tailwind CSS · Zustand · D3 · Monaco · isomorphic-git · LightningFS · node-diff3 · Vitest · Playwright · GitHub Pages
+React 19 · TypeScript 5.9 · Vite 8 · vite-plugin-pwa · Tailwind CSS 4 · Zustand · D3 · Monaco Editor · isomorphic-git · LightningFS · fflate · node-diff3 · Vitest · Playwright · Terraform (AWS S3 / CloudFront / Lambda)
 
-MIT © 2026 Aditya Upadhyay
+## Attribution & License
+
+Maintained by **SimiaCryptus (Andrew Charneski)**. Forked from [aadi90392/gitscope](https://github.com/aadi90392/gitscope), originally built by **Aditya Upadhyay**.
+
+MIT License · Copyright © 2026 Aditya Upadhyay & contributors
