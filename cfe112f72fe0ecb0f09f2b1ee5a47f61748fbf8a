@@ -1,0 +1,1624 @@
+#!/usr/bin/env bash
+# mcs:version 1
+# mcs:base db71e070c6fa6b8a7c9848403aeae63e52c3000a
+# mcs:tip cfe112f72fe0ecb0f09f2b1ee5a47f61748fbf8a
+# mcs:base-tree d4808488b6cfd06fa164dc6611a9d41343cc65bb
+# mcs:tip-tree 235287bad8b012097a8d2cf3f7b35b6cc736fd3d
+# mcs:metric bytes
+# mcs:baseline-cost 56215
+# mcs:body-cost 84
+# mcs:residual-cost 53814
+# mcs:total-cost 53898
+# mcs:ratio 0.9588
+# mcs:tools sed
+# mcs:model anthropic::claude-haiku-5-5
+set -euo pipefail
+
+# --- MCS BODY ---
+sed -i 's/this\.dir + "\/" + \([a-z]*\)/this.joinPath(this.dir, \1)/g' src/engine.ts
+
+# --- MCS RESIDUAL ---
+git apply --binary --allow-empty - <<'__MCS_RESIDUAL_EOF__'
+diff --git a/src/engine.ts b/src/engine.ts
+index 0df5f25585737c74be33d407c66e018f57112b48..be079034ed250132fe626052a2e14e00e8ad94a1 100644
+--- a/src/engine.ts
++++ b/src/engine.ts
+@@ -2,8 +2,38 @@ import * as git from "isomorphic-git";
+ import { zipSync, unzipSync, strToU8 } from "fflate";
+ import { diffLines } from "diff";
+ import { safePath, mergeText, topo, tokenize } from "./algorithms";
+-import type { Snapshot, Commit, Pending, Conflict, Detail } from "./types";
++import { createFsaAdapter } from "./fs/fsa-adapter";
++import {
++  createDefaultRegistry,
++  type WorkspaceRecord,
++  type WorkspaceRegistry,
++} from "./fs/registry";
++import type {
++  Snapshot,
++  Commit,
++  Pending,
++  Conflict,
++  Detail,
++  WorkspaceBackendKind,
++  WorkspaceSummary,
++} from "./types";
+ const author = { name: "GitScope User", email: "local@gitscope.invalid" };
++const PRUNED_DIRS = new Set([
++  ".git",
++  "node_modules",
++  "target",
++  "build",
++  "dist",
++  ".gradle",
++  ".next",
++  ".nuxt",
++  ".venv",
++  "venv",
++  "__pycache__",
++  ".cache",
++  ".turbo",
++  ".parcel-cache",
++]);
+ const decode = (b: Uint8Array) => {
+   if (b.includes(0))
+     throw Error(
+@@ -12,17 +42,43 @@ const decode = (b: Uint8Array) => {
+   return new TextDecoder("utf-8", { fatal: true }).decode(b);
+ };
+ export class Engine {
++  idbFs: any;
+   fs: any;
++  registry: WorkspaceRegistry;
++  backend: WorkspaceBackendKind = "idb";
+   id = "";
+   dir = "";
+-  constructor(fs: any) {
++  cache: Record<string, any> = {};
++  commitLimit = 500;
++  private migratedLegacy = false;
++  constructor(fs: any, registry?: WorkspaceRegistry) {
++    this.idbFs = fs;
+     this.fs = fs;
++    this.registry = registry || createDefaultRegistry();
+   }
+   get p() {
+     return this.fs.promises;
+   }
+   get ctx() {
+-    return { fs: this.fs, dir: this.dir };
++    return { fs: this.fs, dir: this.dir, cache: this.cache };
++  }
++  async flush() {
++    await this.fs?.promises?.flush?.();
++    if (this.fs !== this.idbFs) {
++      await this.idbFs?.promises?.flush?.();
++    }
++  }
++  joinPath(base: string, child: string) {
++    const rel = child.replace(/^\/+/, "");
++    if (!base || base === "/") return "/" + rel;
++    return base.replace(/\/+$/, "") + "/" + rel;
++  }
++  relPath(full: string) {
++    if (!this.dir || this.dir === "/") return full.replace(/^\/+/, "");
++    const prefix = this.dir.endsWith("/") ? this.dir : this.dir + "/";
++    return full.startsWith(prefix)
++      ? full.slice(prefix.length)
++      : full.replace(/^\/+/, "");
+   }
+   async exists(p: string) {
+     try {
+@@ -40,53 +96,188 @@ export class Engine {
+     }
+   }
+   async write(path: string, text: string | Uint8Array) {
+-    await this.mkdir(path.slice(0, path.lastIndexOf("/")));
++    const idx = path.lastIndexOf("/");
++    if (idx > 0) await this.mkdir(path.slice(0, idx));
+     await this.p.writeFile(path, text);
+   }
+-  async meta() {
+-    return JSON.parse(
+-      await this.p.readFile("/meta-" + this.id + ".json", "utf8"),
+-    );
++  private async migrateLegacyMeta() {
++    if (this.migratedLegacy) return;
++    this.migratedLegacy = true;
++    try {
++      await this.idbFs.promises.stat("/repos");
++    } catch {
++      return;
++    }
++    try {
++      const ids: string[] = await this.idbFs.promises.readdir("/repos");
++      for (const id of ids) {
++        if (await this.registry.get(id)) continue;
++        try {
++          const raw = await this.idbFs.promises.readFile(
++            "/meta-" + id + ".json",
++            "utf8",
++          );
++          const parsed = JSON.parse(raw);
++          await this.registry.put({
++            id: parsed.id || id,
++            name: parsed.name || id,
++            backend: "idb",
++            lab: Boolean(parsed.lab),
++            pending: parsed.pending ?? null,
++          });
++        } catch {}
++      }
++    } catch {}
+   }
+-  async setMeta(meta: any) {
+-    await this.write("/meta-" + this.id + ".json", JSON.stringify(meta));
++  async meta(): Promise<WorkspaceRecord> {
++    const rec = await this.registry.get(this.id);
++    if (!rec) throw Error("Workspace metadata not found");
++    return rec;
+   }
+-  async list() {
+-    await this.mkdir("/repos");
+-    const ids = await this.p.readdir("/repos");
+-    const items = [];
+-    for (const id of ids) {
++  async setMeta(meta: WorkspaceRecord) {
++    await this.registry.put(meta);
++    if (meta.backend === "idb") {
+       try {
+-        items.push(
+-          JSON.parse(await this.p.readFile("/meta-" + id + ".json", "utf8")),
++        const { handle: _h, ...serializable } = meta;
++        await this.idbFs.promises.writeFile(
++          "/meta-" + meta.id + ".json",
++          JSON.stringify(serializable),
+         );
+       } catch {}
+     }
+-    return items;
++  }
++  async list(): Promise<WorkspaceSummary[]> {
++    await this.migrateLegacyMeta();
++    const records = await this.registry.list();
++    return records.map(({ id, name, backend, lab, permissionMode }) => ({
++      id,
++      name,
++      backend: backend || "idb",
++      lab: Boolean(lab),
++      permissionMode,
++    }));
+   }
+   async open(id: string) {
+     if (!/^[a-z0-9-]+$/.test(id)) throw Error("Invalid workspace");
++    await this.migrateLegacyMeta();
++    const record = await this.registry.get(id);
++    if (!record) throw Error("Workspace not found");
++    if (record.backend === "local-fs") {
++      if (!record.handle)
++        throw Error("Local folder handle is missing. Please open the folder again.");
++      const mode = record.permissionMode || "readwrite";
++      const h = record.handle as any;
++      if (typeof h.queryPermission === "function") {
++        const perm = await h.queryPermission({ mode });
++        if (perm !== "granted") {
++          throw Error(`PERMISSION_REQUIRED:${record.id}:${record.name}`);
++        }
++      }
++      this.id = record.id;
++      this.backend = "local-fs";
++      this.fs = createFsaAdapter(record.handle);
++      this.dir = "/";
++      this.cache = {};
++      this.commitLimit = 500;
++      await this.registry.put({ ...record, lastOpenedAt: Date.now() });
++      return this.snapshot();
++    }
++    this.id = record.id;
++    this.backend = "idb";
++    this.fs = this.idbFs;
++    this.dir = "/repos/" + record.id;
++    this.cache = {};
++    this.commitLimit = 500;
++    await this.registry.put({ ...record, lastOpenedAt: Date.now() });
++    return this.snapshot();
++  }
++  async openLocalDirectory(
++    handle: FileSystemDirectoryHandle,
++    name?: string,
++    permissionMode: "read" | "readwrite" = "readwrite",
++    initIfMissing = false,
++  ) {
++    if (!handle) throw Error("No directory handle provided.");
++    const adapter = createFsaAdapter(handle);
++    let hasGit = false;
++    try {
++      await adapter.promises.stat("/.git/HEAD");
++      hasGit = true;
++    } catch {
++      hasGit = false;
++    }
++    if (!hasGit && !initIfMissing) {
++      throw Error(
++        "NOT_A_GIT_REPO:Selected folder does not contain a .git directory.",
++      );
++    }
++    // Reuse existing workspace entry if the same directory was previously opened
++    const existing = await this.registry.list();
++    let record: WorkspaceRecord | undefined;
++    for (const item of existing) {
++      if (item.backend === "local-fs" && item.handle) {
++        try {
++          if (await item.handle.isSameEntry(handle)) {
++            record = item;
++            break;
++          }
++        } catch {}
++      }
++    }
++    const id = record?.id || crypto.randomUUID();
++    const nextRecord: WorkspaceRecord = {
++      id,
++      name: (name || handle.name || "local-repo").trim().slice(0, 80),
++      backend: "local-fs",
++      lab: false,
++      pending: record?.pending ?? null,
++      handle,
++      permissionMode,
++      lastOpenedAt: Date.now(),
++    };
+     this.id = id;
+-    this.dir = "/repos/" + id;
+-    if (!(await this.exists("/meta-" + id + ".json")))
+-      throw Error("Workspace not found");
++    this.backend = "local-fs";
++    this.fs = adapter;
++    this.dir = "/";
++    this.cache = {};
++    this.commitLimit = 500;
++    if (!hasGit && initIfMissing) {
++      await git.init({ ...this.ctx, defaultBranch: "main" });
++    }
++    await this.registry.put(nextRecord);
++    return this.snapshot();
++  }
++  async removeWorkspace(id: string) {
++    await this.registry.delete(id);
++    return this.list();
++  }
++  async refresh(commitLimit?: number) {
++    this.cache = {};
++    this.fs?.clearCache?.();
++    if (commitLimit && commitLimit > 0) this.commitLimit = commitLimit;
+     return this.snapshot();
+   }
+   async create(name: string, lab = false, seed = true) {
+     if (!name.trim()) throw Error("Name is required");
+     this.id = crypto.randomUUID();
++    this.backend = "idb";
++    this.fs = this.idbFs;
+     this.dir = "/repos/" + this.id;
++    this.cache = {};
++    this.commitLimit = 500;
+     await this.mkdir(this.dir);
+     await git.init({ ...this.ctx, defaultBranch: "main" });
+     await this.setMeta({
+       id: this.id,
+       name: name.trim().slice(0, 80),
++      backend: "idb",
+       lab,
+       pending: null,
++      lastOpenedAt: Date.now(),
+     });
+     if (seed) {
+       await this.write(
+-        this.dir + "/README.md",
++        this.joinPath(this.dir, "README.md"),
+         "# " + name + "\n\nA local-first Git workspace.\n",
+       );
+       await git.add({ ...this.ctx, filepath: "README.md" });
+@@ -99,16 +290,30 @@ export class Engine {
+     return this.snapshot();
+   }
+   async walk(dir = this.dir, includeGit = false): Promise<string[]> {
+-    let paths: string[] = [];
+-    for (const name of await this.p.readdir(dir)) {
+-      if (!includeGit && name === ".git") continue;
+-      const path = dir + "/" + name;
+-      const stat = await this.p.stat(path);
+-      if (stat.isDirectory())
+-        paths.push(...(await this.walk(path, includeGit)));
+-      else paths.push(path.slice(this.dir.length + 1));
+-      if (paths.length > 5000) throw Error("Workspace limit: 5,000 files");
+-    }
++    const limit = this.backend === "local-fs" ? 20000 : 5000;
++    const paths: string[] = [];
++    const visit = async (current: string) => {
++      for (const name of await this.p.readdir(current)) {
++        if (!includeGit && PRUNED_DIRS.has(name)) continue;
++        const full = this.joinPath(current, name);
++        let stat: any;
++        try {
++          stat = await this.p.stat(full);
++        } catch {
++          continue;
++        }
++        if (stat.isDirectory()) {
++          await visit(full);
++        } else {
++          paths.push(this.relPath(full));
++          if (paths.length >= limit) {
++            if (this.backend === "local-fs") return;
++            throw Error("Workspace limit: 5,000 files");
++          }
++        }
++      }
++    };
++    await visit(dir);
+     return paths;
+   }
+   async oid(ref = "HEAD") {
+@@ -117,7 +322,9 @@ export class Engine {
+   async clean() {
+     if ((await this.meta()).pending)
+       throw Error("Finish or abort the pending operation first.");
+-    const s = await git.statusMatrix(this.ctx);
++    const statusFilter = (filepath: string) =>
++      !PRUNED_DIRS.has(filepath.split("/")[0]);
++    const s = await git.statusMatrix({ ...this.ctx, filter: statusFilter });
+     if (s.some(([, h, w, i]) => h !== w || w !== i))
+       throw Error("Commit your working changes before switching or merging.");
+   }
+@@ -150,7 +357,8 @@ export class Engine {
+       await visit(c.tree);
+     }
+   }
+-  async snapshot(): Promise<Snapshot> {
++  async snapshot(limit?: number): Promise<Snapshot> {
++    if (limit && limit > 0) this.commitLimit = limit;
+     const meta = await this.meta();
+     const branches = [];
+     for (const name of await git.listBranches(this.ctx))
+@@ -173,25 +381,34 @@ export class Engine {
+       ...branches.map((b) => b.oid),
+       ...tags.map((t) => t.oid),
+     ].filter(Boolean);
++    let hasMoreCommits = false;
+     while (queue.length) {
+       const oid = queue.shift()!;
+       if (map.has(oid)) continue;
+-      if (map.size >= 500)
+-        throw Error(
+-          "This edition supports repositories with up to 500 reachable commits.",
+-        );
+-      const { commit: c } = await git.readCommit({ ...this.ctx, oid });
+-      map.set(oid, {
+-        oid,
+-        message: c.message.trim(),
+-        parents: c.parent,
+-        author: c.author.name,
+-        time: c.author.timestamp,
+-      });
+-      queue.push(...c.parent);
++      if (map.size >= this.commitLimit) {
++        hasMoreCommits = true;
++        break;
++      }
++      try {
++        const { commit: c } = await git.readCommit({ ...this.ctx, oid });
++        map.set(oid, {
++          oid,
++          message: c.message.trim(),
++          parents: c.parent,
++          author: c.author.name,
++          time: c.author.timestamp,
++        });
++        queue.push(...c.parent);
++      } catch {
++        // Shallow clone boundary or unreachable parent
++      }
+     }
++    const statusFilter = (filepath: string) =>
++      !PRUNED_DIRS.has(filepath.split("/")[0]);
++    const { handle: _handle, ...safeMeta } = meta;
+     return {
+-      ...meta,
++      ...safeMeta,
++      backend: meta.backend || "idb",
+       head,
+       branch:
+         (await git.currentBranch({ ...this.ctx, fullname: false })) ||
+@@ -199,10 +416,11 @@ export class Engine {
+       branches,
+       tags,
+       commits: topo([...map.values()]),
++      hasMoreCommits,
+       files: await this.walk(),
+-      status: (await git.statusMatrix(this.ctx)).map(
+-        ([path, head, work, stage]) => ({ path, head, work, stage }),
+-      ),
++      status: (
++        await git.statusMatrix({ ...this.ctx, filter: statusFilter })
++      ).map(([path, head, work, stage]) => ({ path, head, work, stage })),
+     };
+   }
+   async tree(ref: string): Promise<Record<string, Uint8Array>> {
+@@ -256,9 +474,13 @@ export class Engine {
+   async stage(path: string) {
+     if ((await this.meta()).pending)
+       throw Error("Resolve the pending operation first.");
++    const statusFilter = (filepath: string) =>
++      !PRUNED_DIRS.has(filepath.split("/")[0]);
+     const paths =
+       path === "."
+-        ? (await git.statusMatrix(this.ctx)).map((x) => x[0])
++        ? (await git.statusMatrix({ ...this.ctx, filter: statusFilter })).map(
++            (x) => x[0],
++          )
+         : [safePath(path)];
+     for (const filepath of paths) {
+       if (await this.exists(this.joinPath(this.dir, filepath)))
+@@ -415,7 +637,7 @@ export class Engine {
+   }
+   async resolve(path: string, text: string | null) {
+     const meta = await this.meta();
+-    const pending: Pending = meta.pending;
++    const pending = meta.pending;
+     if (!pending) throw Error("No pending operation.");
+     const c = pending.conflicts.find((c) => c.path === path);
+     if (!c) throw Error("Conflict not found.");
+@@ -429,7 +651,7 @@ export class Engine {
+   }
+   async finish() {
+     const meta = await this.meta();
+-    const p: Pending = meta.pending;
++    const p = meta.pending;
+     if (!p) throw Error("No pending merge.");
+     if (p.conflicts.some((c) => !c.resolved))
+       throw Error("Resolve every conflict before completing.");
+@@ -565,7 +787,10 @@ export class Engine {
+       await this.validateTrees(snap.commits);
+       return snap;
+     } catch (e) {
+-      await this.p.unlink("/meta-" + this.id + ".json");
++      await this.registry.delete(this.id);
++      try {
++        await this.idbFs.promises.unlink("/meta-" + this.id + ".json");
++      } catch {}
+       if (previous) await this.open(previous);
+       throw e;
+     }
+@@ -690,6 +915,9 @@ export class Engine {
+     const allowed = [
+       "list",
+       "open",
++      "openLocalDirectory",
++      "removeWorkspace",
++      "refresh",
+       "create",
+       "snapshot",
+       "file",
+diff --git a/src/fs/fsa-adapter.ts b/src/fs/fsa-adapter.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ca602e12c710d109cfb2532a2e428715893fa26
+--- /dev/null
++++ b/src/fs/fsa-adapter.ts
+@@ -0,0 +1,316 @@
++/**
++ * Node-style `{ promises }` filesystem adapter over the Web File System Access API
++ * (`FileSystemDirectoryHandle`), compatible with `isomorphic-git`.
++ */
++
++type PosixError = Error & { code: string };
++
++function posixError(code: string, message: string): PosixError {
++  const err = new Error(`${code}: ${message}`) as PosixError;
++  err.code = code;
++  return err;
++}
++
++function mapDomError(err: any, path: string, defaultCode = "EIO"): PosixError {
++  if (err && typeof err.code === "string") return err as PosixError;
++  const name = err?.name || "";
++  if (name === "NotFoundError") return posixError("ENOENT", `no such file or directory, '${path}'`);
++  if (name === "TypeMismatchError") return posixError("ENOTDIR", `type mismatch, '${path}'`);
++  if (name === "NotAllowedError" || name === "SecurityError")
++    return posixError("EACCES", `permission denied, '${path}'`);
++  if (name === "InvalidModificationError")
++    return posixError("ENOTEMPTY", `invalid modification, '${path}'`);
++  return posixError(defaultCode, `${err?.message || String(err)} ('${path}')`);
++}
++
++function normalizePath(p: string): string[] {
++  const cleaned = p.replace(/\\/g, "/");
++  const parts: string[] = [];
++  for (const seg of cleaned.split("/")) {
++    if (!seg || seg === ".") continue;
++    if (seg === "..") parts.pop();
++    else parts.push(seg);
++  }
++  return parts;
++}
++
++export interface FsaStat {
++  type: "file" | "dir";
++  mode: number;
++  size: number;
++  ino: number;
++  dev: number;
++  uid: number;
++  gid: number;
++  mtimeMs: number;
++  ctimeMs: number;
++  isFile(): boolean;
++  isDirectory(): boolean;
++  isSymbolicLink(): boolean;
++}
++
++function makeStat(type: "file" | "dir", size: number, mtimeMs: number): FsaStat {
++  return {
++    type,
++    mode: type === "dir" ? 0o040755 : 0o100644,
++    size,
++    ino: 0,
++    dev: 0,
++    uid: 0,
++    gid: 0,
++    mtimeMs,
++    ctimeMs: mtimeMs,
++    isFile: () => type === "file",
++    isDirectory: () => type === "dir",
++    isSymbolicLink: () => false,
++  };
++}
++
++export interface FsaAdapter {
++  promises: {
++    readFile(path: string, options?: string | { encoding?: string }): Promise<Uint8Array | string>;
++    writeFile(path: string, data: Uint8Array | string, options?: any): Promise<void>;
++    unlink(path: string): Promise<void>;
++    readdir(path: string): Promise<string[]>;
++    mkdir(path: string, options?: any): Promise<void>;
++    rmdir(path: string): Promise<void>;
++    stat(path: string): Promise<FsaStat>;
++    lstat(path: string): Promise<FsaStat>;
++    chmod(path: string, mode: number): Promise<void>;
++    readlink(path: string): Promise<string>;
++    symlink(target: string, path: string): Promise<void>;
++    flush(): Promise<void>;
++  };
++  clearCache(): void;
++}
++
++export function createFsaAdapter(root: FileSystemDirectoryHandle): FsaAdapter {
++  const dirCache = new Map<string, FileSystemDirectoryHandle>([["", root]]);
++
++  function clearCache() {
++    dirCache.clear();
++    dirCache.set("", root);
++  }
++
++  function invalidatePrefix(parts: string[]) {
++    const prefix = parts.join("/");
++    for (const key of dirCache.keys()) {
++      if (key === prefix || key.startsWith(prefix + "/")) {
++        dirCache.delete(key);
++      }
++    }
++  }
++
++  async function resolveDir(
++    parts: string[],
++    create = false,
++  ): Promise<FileSystemDirectoryHandle> {
++    const key = parts.join("/");
++    const cached = dirCache.get(key);
++    if (cached) return cached;
++
++    let current = root;
++    let currentKey = "";
++    for (const part of parts) {
++      currentKey = currentKey ? `${currentKey}/${part}` : part;
++      const hit = dirCache.get(currentKey);
++      if (hit) {
++        current = hit;
++        continue;
++      }
++      try {
++        current = await current.getDirectoryHandle(part, { create });
++        dirCache.set(currentKey, current);
++      } catch (err: any) {
++        if (err?.name === "TypeMismatchError") {
++          throw posixError("ENOTDIR", `not a directory, '${currentKey}'`);
++        }
++        throw mapDomError(err, "/" + currentKey);
++      }
++    }
++    return current;
++  }
++
++  async function resolveParent(
++    path: string,
++    createDirs = false,
++  ): Promise<{ parent: FileSystemDirectoryHandle; name: string; parts: string[] }> {
++    const parts = normalizePath(path);
++    if (!parts.length) {
++      throw posixError("EISDIR", `illegal operation on root directory, '${path}'`);
++    }
++    const name = parts[parts.length - 1];
++    const parent = await resolveDir(parts.slice(0, -1), createDirs);
++    return { parent, name, parts };
++  }
++
++  const promises: FsaAdapter["promises"] = {
++    async readFile(path, options) {
++      const { parent, name } = await resolveParent(path);
++      try {
++        const fh = await parent.getFileHandle(name);
++        const file = await fh.getFile();
++        const encoding = typeof options === "string" ? options : options?.encoding;
++        if (encoding === "utf8" || encoding === "utf-8") {
++          return await file.text();
++        }
++        return new Uint8Array(await file.arrayBuffer());
++      } catch (err: any) {
++        if (err?.name === "TypeMismatchError") {
++          throw posixError("EISDIR", `illegal operation on a directory, read '${path}'`);
++        }
++        throw mapDomError(err, path);
++      }
++    },
++
++    async writeFile(path, data) {
++      const { parent, name } = await resolveParent(path, false);
++      try {
++        const fh = await parent.getFileHandle(name, { create: true });
++        const writable = await fh.createWritable();
++        try {
++          if (typeof data === "string") {
++            await writable.write(data);
++          } else {
++            const bytes =
++              data instanceof Uint8Array
++                ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
++                : new Uint8Array(data);
++            await writable.write(bytes as unknown as BufferSource);
++          }
++          await writable.close();
++        } catch (writeErr) {
++          try {
++            await writable.abort();
++          } catch {}
++          throw writeErr;
++        }
++      } catch (err: any) {
++        if (err?.name === "TypeMismatchError") {
++          throw posixError("EISDIR", `illegal operation on a directory, write '${path}'`);
++        }
++        throw mapDomError(err, path);
++      }
++    },
++
++    async unlink(path) {
++      const { parent, name, parts } = await resolveParent(path);
++      try {
++        await parent.removeEntry(name, { recursive: false });
++        invalidatePrefix(parts);
++      } catch (err: any) {
++        throw mapDomError(err, path);
++      }
++    },
++
++    async readdir(path) {
++      const parts = normalizePath(path);
++      const dir = await resolveDir(parts);
++      const names: string[] = [];
++      try {
++        for await (const [name] of (dir as any).entries()) {
++          names.push(name);
++        }
++        return names;
++      } catch (err: any) {
++        throw mapDomError(err, path);
++      }
++    },
++
++    async mkdir(path, options) {
++      const parts = normalizePath(path);
++      if (!parts.length) return;
++      const recursive = Boolean(options?.recursive);
++      if (recursive) {
++        await resolveDir(parts, true);
++        return;
++      }
++      const parent = await resolveDir(parts.slice(0, -1), false);
++      const name = parts[parts.length - 1];
++      // Check if entry already exists
++      try {
++        await parent.getDirectoryHandle(name);
++        throw posixError("EEXIST", `file already exists, mkdir '${path}'`);
++      } catch (err: any) {
++        if (err?.code === "EEXIST") throw err;
++        if (err?.name === "TypeMismatchError") {
++          throw posixError("EEXIST", `file already exists, mkdir '${path}'`);
++        }
++        if (err?.name !== "NotFoundError") {
++          throw mapDomError(err, path);
++        }
++      }
++      try {
++        const created = await parent.getDirectoryHandle(name, { create: true });
++        dirCache.set(parts.join("/"), created);
++      } catch (err: any) {
++        throw mapDomError(err, path);
++      }
++    },
++
++    async rmdir(path) {
++      const { parent, name, parts } = await resolveParent(path);
++      try {
++        // Ensure it is an empty directory
++        const dir = await parent.getDirectoryHandle(name);
++        for await (const _ of (dir as any).entries()) {
++          throw posixError("ENOTEMPTY", `directory not empty, rmdir '${path}'`);
++        }
++        await parent.removeEntry(name, { recursive: false });
++        invalidatePrefix(parts);
++      } catch (err: any) {
++        throw mapDomError(err, path);
++      }
++    },
++
++    async stat(path) {
++      const parts = normalizePath(path);
++      if (!parts.length) {
++        return makeStat("dir", 0, Date.now());
++      }
++      const parent = await resolveDir(parts.slice(0, -1));
++      const name = parts[parts.length - 1];
++      try {
++        const fh = await parent.getFileHandle(name);
++        const file = await fh.getFile();
++        return makeStat("file", file.size, file.lastModified);
++      } catch (err: any) {
++        if (err?.name === "TypeMismatchError") {
++          try {
++            const dh = await parent.getDirectoryHandle(name);
++            dirCache.set(parts.join("/"), dh);
++            return makeStat("dir", 0, 0);
++          } catch (dirErr: any) {
++            throw mapDomError(dirErr, path);
++          }
++        }
++        if (err?.name === "NotFoundError") {
++          throw posixError("ENOENT", `no such file or directory, stat '${path}'`);
++        }
++        throw mapDomError(err, path);
++      }
++    },
++
++    async lstat(path) {
++      return promises.stat(path);
++    },
++
++    async chmod() {
++      // File System Access API does not expose POSIX mode bits.
++    },
++
++    async readlink(path) {
++      throw posixError("ENOENT", `symbolic links not supported in browser FSA, '${path}'`);
++    },
++
++    async symlink(_target, path) {
++      throw posixError("ENOSYS", `symbolic links not supported in browser FSA, '${path}'`);
++    },
++
++    async flush() {
++      // Writes complete atomically on FileSystemWritableFileStream.close().
++    },
++  };
++
++  return { promises, clearCache };
++}
+diff --git a/src/fs/registry.ts b/src/fs/registry.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..73c2aa1d3e847cc8f4306b98d3d5a2b061f29407
+--- /dev/null
++++ b/src/fs/registry.ts
+@@ -0,0 +1,134 @@
++import type { Pending, WorkspaceBackendKind } from "../types";
++
++export type WorkspaceRecord = {
++  id: string;
++  name: string;
++  backend: WorkspaceBackendKind;
++  lab: boolean;
++  pending: Pending | null;
++  handle?: FileSystemDirectoryHandle;
++  permissionMode?: "read" | "readwrite";
++  lastOpenedAt?: number;
++};
++
++export interface WorkspaceRegistry {
++  list(): Promise<WorkspaceRecord[]>;
++  get(id: string): Promise<WorkspaceRecord | undefined>;
++  put(record: WorkspaceRecord): Promise<void>;
++  delete(id: string): Promise<void>;
++}
++
++const DB_NAME = "gitscope-workspaces-v1";
++const STORE_NAME = "workspaces";
++
++function openDb(): Promise<IDBDatabase> {
++  return new Promise((resolve, reject) => {
++    const req = indexedDB.open(DB_NAME, 1);
++    req.onupgradeneeded = () => {
++      const db = req.result;
++      if (!db.objectStoreNames.contains(STORE_NAME)) {
++        db.createObjectStore(STORE_NAME, { keyPath: "id" });
++      }
++    };
++    req.onsuccess = () => resolve(req.result);
++    req.onerror = () => reject(req.error || new Error("Failed to open workspace registry"));
++  });
++}
++
++export class IndexedDBWorkspaceRegistry implements WorkspaceRegistry {
++  private dbPromise: Promise<IDBDatabase> | null = null;
++
++  private db() {
++    if (!this.dbPromise) this.dbPromise = openDb();
++    return this.dbPromise;
++  }
++
++  async list(): Promise<WorkspaceRecord[]> {
++    const db = await this.db();
++    return new Promise((resolve, reject) => {
++      const tx = db.transaction(STORE_NAME, "readonly");
++      const req = tx.objectStore(STORE_NAME).getAll();
++      req.onsuccess = () => resolve((req.result as WorkspaceRecord[]) || []);
++      req.onerror = () => reject(req.error);
++    });
++  }
++
++  async get(id: string): Promise<WorkspaceRecord | undefined> {
++    const db = await this.db();
++    return new Promise((resolve, reject) => {
++      const tx = db.transaction(STORE_NAME, "readonly");
++      const req = tx.objectStore(STORE_NAME).get(id);
++      req.onsuccess = () => resolve(req.result as WorkspaceRecord | undefined);
++      req.onerror = () => reject(req.error);
++    });
++  }
++
++  async put(record: WorkspaceRecord): Promise<void> {
++    const db = await this.db();
++    return new Promise((resolve, reject) => {
++      const tx = db.transaction(STORE_NAME, "readwrite");
++      tx.objectStore(STORE_NAME).put(record);
++      tx.oncomplete = () => resolve();
++      tx.onerror = () => reject(tx.error);
++    });
++  }
++
++  async delete(id: string): Promise<void> {
++    const db = await this.db();
++    return new Promise((resolve, reject) => {
++      const tx = db.transaction(STORE_NAME, "readwrite");
++      tx.objectStore(STORE_NAME).delete(id);
++      tx.oncomplete = () => resolve();
++      tx.onerror = () => reject(tx.error);
++    });
++  }
++}
++
++export class MemoryWorkspaceRegistry implements WorkspaceRegistry {
++  private map = new Map<string, WorkspaceRecord>();
++
++  async list(): Promise<WorkspaceRecord[]> {
++    return [...this.map.values()];
++  }
++
++  async get(id: string): Promise<WorkspaceRecord | undefined> {
++    return this.map.get(id);
++  }
++
++  async put(record: WorkspaceRecord): Promise<void> {
++    this.map.set(record.id, { ...record });
++  }
++
++  async delete(id: string): Promise<void> {
++    this.map.delete(id);
++  }
++}
++
++export function createDefaultRegistry(): WorkspaceRegistry {
++  if (typeof indexedDB !== "undefined") {
++    return new IndexedDBWorkspaceRegistry();
++  }
++  return new MemoryWorkspaceRegistry();
++}
++
++/**
++ * Main-thread helper: requests permission for a persisted FileSystemDirectoryHandle
++ * inside a user gesture before asking the Web Worker to open it.
++ */
++export async function requestLocalWorkspacePermission(
++  id: string,
++  mode: "read" | "readwrite" = "readwrite",
++): Promise<"granted" | "denied" | "prompt"> {
++  const registry = createDefaultRegistry();
++  const record = await registry.get(id);
++  if (!record?.handle) throw new Error("Local folder handle not found.");
++  const handle = record.handle as any;
++  if (typeof handle.queryPermission === "function") {
++    const current = await handle.queryPermission({ mode });
++    if (current === "granted") return "granted";
++  }
++  if (typeof handle.requestPermission === "function") {
++    return await handle.requestPermission({ mode });
++  }
++  return "granted";
++}
+diff --git a/src/git.worker.ts b/src/git.worker.ts
+index 8f8aa90ceeaacc26dbca0f53d4820fcb740893de..482518d9d331e582b28c28c0fb2b9656629f0990 100644
+--- a/src/git.worker.ts
++++ b/src/git.worker.ts
+@@ -1,7 +1,8 @@
+ import "./polyfills";
+ import FS from "@isomorphic-git/lightning-fs";
+ import { Engine } from "./engine";
+-const engine = new Engine(new FS("gitscope-v1"));
++import { createDefaultRegistry } from "./fs/registry";
++const engine = new Engine(new FS("gitscope-v1"), createDefaultRegistry());
+ let chain = Promise.resolve();
+ self.onmessage = ({
+   data,
+@@ -16,7 +17,7 @@ self.onmessage = ({
+           try {
+             return await engine.run(data.method, data.args);
+           } finally {
+-            await engine.p.flush();
++            await engine.flush();
+           }
+         },
+       );
+diff --git a/src/main.tsx b/src/main.tsx
+index 26ecd86e3724e88e92075bf37b1bb2b32cee5294..bb4d05a5066734b280758441983a5ccaf8b8d87a 100644
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -10,6 +10,7 @@ import {
+   FlaskConical,
+   RotateCcw,
+   FolderGit2,
++  FolderOpen,
+   ChevronDown,
+   Plus,
+   ArrowRight,
+@@ -33,12 +34,13 @@ import {
+ } from "lucide-react";
+ import { registerSW } from "virtual:pwa-register";
+ import { rpc, useStore } from "./store";
++import { requestLocalWorkspacePermission } from "./fs/registry";
++import type { Snapshot, Detail, WorkspaceSummary } from "./types";
+ 
+ interface BeforeInstallPromptEvent extends Event {
+   prompt(): Promise<void>;
+   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+ }
+-import type { Snapshot, Detail } from "./types";
+ import Graph from "./Graph";
+ import { Diff } from "./Editor";
+ import {
+@@ -70,7 +72,7 @@ function App() {
+     select,
+     setView,
+   } = useStore();
+-  const [workspaces, setWorkspaces] = useState<any[]>([]),
++  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]),
+     [busy, setBusy] = useState(true),
+     [error, setError] = useState(""),
+     [toast, setToast] = useState(""),
+@@ -82,6 +84,9 @@ function App() {
+     [name, setName] = useState(""),
+     [mobile, setMobile] = useState(false),
+     [offline, setOffline] = useState(!navigator.onLine),
++    [reconnect, setReconnect] = useState<{ id: string; name: string } | null>(
++      null,
++    ),
+     [installPrompt, setInstallPrompt] =
+       useState<BeforeInstallPromptEvent | null>(null),
+     [installed, setInstalled] = useState(
+@@ -90,6 +95,8 @@ function App() {
+         Boolean((navigator as any).standalone),
+     ),
+     [updateSW, setUpdateSW] = useState<(() => Promise<void>) | null>(null);
++  const supportsLocalFs =
++    typeof window !== "undefined" && "showDirectoryPicker" in window;
+   const upload = useRef<HTMLInputElement>(null);
+   const mounted = useRef(false);
+   const selectedCommit = s?.commits.find((c) => c.oid === selected);
+@@ -107,8 +114,13 @@ function App() {
+       const result = await rpc(method, ...args);
+       const snap = result?.commits ? result : await refresh();
+       if (result?.commits) setSnapshot(result);
+-      if (["open", "create", "demo", "import"].includes(method)) {
++      if (
++        ["open", "openLocalDirectory", "create", "demo", "import"].includes(
++          method,
++        )
++      ) {
+         localStorage.setItem("gitscope-active", snap.id);
++        setReconnect(null);
+         select(snap.head);
+         setCompare("");
+         setView("History");
+@@ -121,12 +133,97 @@ function App() {
+         setView("Merge lab");
+       return result;
+     } catch (e: any) {
+-      setError(e.message);
++      const msg = e?.message || String(e);
++      if (msg.startsWith("PERMISSION_REQUIRED:")) {
++        const [, recId, ...rest] = msg.split(":");
++        setReconnect({ id: recId, name: rest.join(":") || "local folder" });
++      } else {
++        setError(msg);
++      }
+       return undefined;
+     } finally {
+       setBusy(false);
+     }
+   }
++  async function openLocalFolder() {
++    if (!supportsLocalFs) {
++      setError(
++        "Direct local folder access requires a Chromium browser (Chrome, Edge, or Brave).",
++      );
++      return;
++    }
++    try {
++      const handle = await (window as any).showDirectoryPicker({
++        mode: "readwrite",
++      });
++      setBusy(true);
++      setError("");
++      try {
++        const snap = await rpc<Snapshot>(
++          "openLocalDirectory",
++          handle,
++          handle.name,
++          "readwrite",
++          false,
++        );
++        setSnapshot(snap);
++        localStorage.setItem("gitscope-active", snap.id);
++        setReconnect(null);
++        select(snap.head);
++        setCompare("");
++        setView("History");
++        setWorkspaces(await rpc("list"));
++        setToast(`Opened "${snap.name}" directly from disk.`);
++      } catch (err: any) {
++        if (err?.message?.startsWith("NOT_A_GIT_REPO:")) {
++          if (
++            confirm(
++              `"${handle.name}" does not contain a .git folder yet. Initialize a new Git repository here?`,
++            )
++          ) {
++            const snap = await rpc<Snapshot>(
++              "openLocalDirectory",
++              handle,
++              handle.name,
++              "readwrite",
++              true,
++            );
++            setSnapshot(snap);
++            localStorage.setItem("gitscope-active", snap.id);
++            setReconnect(null);
++            select(snap.head);
++            setCompare("");
++            setView("History");
++            setWorkspaces(await rpc("list"));
++            setToast(`Initialized Git repository in "${snap.name}".`);
++          }
++        } else {
++          setError(err?.message || String(err));
++        }
++      } finally {
++        setBusy(false);
++      }
++    } catch (e: any) {
++      if (e?.name !== "AbortError") setError(e?.message || String(e));
++    }
++  }
++  async function reconnectLocalFolder() {
++    if (!reconnect) return;
++    try {
++      const perm = await requestLocalWorkspacePermission(
++        reconnect.id,
++        "readwrite",
++      );
++      if (perm === "granted") {
++        const res = await run("open", reconnect.id);
++        if (res) setToast(`Reconnected to "${reconnect.name}".`);
++      } else {
++        setError(`Permission to access "${reconnect.name}" was not granted.`);
++      }
++    } catch (e: any) {
++      setError(e?.message || String(e));
++    }
++  }
+   useEffect(() => {
+     if (mounted.current) return;
+     mounted.current = true;
+@@ -191,6 +288,18 @@ function App() {
+       valid = false;
+     };
+   }, [selected, s?.id, compare, s?.head]);
++  useEffect(() => {
++    if (s?.backend !== "local-fs") return;
++    const onFocus = () => {
++      if (document.visibilityState === "visible" && !busy) {
++        rpc<Snapshot>("refresh")
++          .then((snap) => setSnapshot(snap))
++          .catch(() => {});
++      }
++    };
++    document.addEventListener("visibilitychange", onFocus);
++    return () => document.removeEventListener("visibilitychange", onFocus);
++  }, [s?.id, s?.backend, busy]);
+   useEffect(() => {
+     if (!toast) return;
+     const t = setTimeout(() => setToast(""), 5000);
+@@ -262,7 +371,7 @@ function App() {
+               {workspaces.map((w) => (
+                 <option value={w.id} key={w.id}>
+                   {w.name}
+-                  {w.lab ? " · lab" : ""}
++                  {w.lab ? " · lab" : w.backend === "local-fs" ? " · folder" : ""}
+                 </option>
+               ))}
+             </select>
+@@ -359,8 +468,17 @@ function App() {
+             <span>Workspaces</span>
+             <ChevronRight size={13} />
+             <b>{s?.name || "Opening workspace"}</b>
+-            <span className={"mode-badge " + (s?.lab ? "lab" : "")}>
+-              {s?.lab ? "EXPERIMENT LAB" : "LOCAL REPOSITORY"}
++            <span
++              className={
++                "mode-badge " +
++                (s?.lab ? "lab" : s?.backend === "local-fs" ? "local-fs" : "")
++              }
++            >
++              {s?.lab
++                ? "EXPERIMENT LAB"
++                : s?.backend === "local-fs"
++                  ? "LOCAL FOLDER"
++                  : "BROWSER WORKSPACE"}
+             </span>
+           </div>
+           <div className="top-actions">
+@@ -424,6 +542,30 @@ function App() {
+                   e.target.value = "";
+                 }}
+               />
++              <button
++                className="secondary"
++                disabled={busy || !supportsLocalFs}
++                title={
++                  supportsLocalFs
++                    ? "Open a local Git repository directly from disk"
++                    : "Direct local folder access requires Chrome, Edge, or Brave"
++                }
++                onClick={openLocalFolder}
++              >
++                <FolderOpen size={15} />
++                Open Folder
++              </button>
++              {s?.backend === "local-fs" && (
++                <button
++                  className="secondary"
++                  disabled={busy}
++                  title="Reload repository state from disk"
++                  onClick={() => run("refresh")}
++                >
++                  <RefreshCw size={15} />
++                  Refresh
++                </button>
++              )}
+               <button
+                 className="secondary"
+                 disabled={busy}
+@@ -459,6 +601,23 @@ function App() {
+               </button>
+             </div>
+           )}
++          {reconnect && (
++            <div className="lab-banner reconnect-banner">
++              <span className="lab-icon">
++                <FolderOpen size={20} />
++              </span>
++              <div>
++                <b>Reconnect local folder “{reconnect.name}”</b>
++                <p>
++                  Browsers require a click to re-grant disk access after
++                  reloading. Your files stay on your machine.
++                </p>
++              </div>
++              <button disabled={busy} onClick={reconnectLocalFolder}>
++                Reconnect folder <ArrowRight size={16} />
++              </button>
++            </div>
++          )}
+           {error && (
+             <div role="alert" className="alert">
+               <span>{error}</span>
+@@ -606,13 +765,25 @@ function App() {
+                         </div>
+                         <div className="graph-bottom">
+                           <span>
+-                            <Check size={13} /> {s.commits.length} commits •
+-                            topological order
++                            <Check size={13} /> {s.commits.length} commits
++                            {s.hasMoreCommits ? "+" : ""} • topological order
+                           </span>
+-                          <button onClick={() => go("Time machine")}>
+-                            <Clock size={13} />
+-                            Replay history
+-                          </button>
++                          <div className="graph-bottom-actions">
++                            {s.hasMoreCommits && (
++                              <button
++                                disabled={busy}
++                                onClick={() =>
++                                  run("refresh", s.commits.length + 500)
++                                }
++                              >
++                                Load older commits
++                              </button>
++                            )}
++                            <button onClick={() => go("Time machine")}>
++                              <Clock size={13} />
++                              Replay history
++                            </button>
++                          </div>
+                         </div>
+                       </section>
+                       <aside className="inspector">
+@@ -833,7 +1004,11 @@ function App() {
+             )}
+           </span>
+           <span className="status-right">
+-            {s?.pending ? "Merge resolution pending" : "IndexedDB persistence"}{" "}
++            {s?.pending
++              ? "Merge resolution pending"
++              : s?.backend === "local-fs"
++                ? "Local disk · File System Access API"
++                : "IndexedDB persistence"}{" "}
+             <span className="dot green" />
+           </span>
+         </div>
+diff --git a/src/style.css b/src/style.css
+index ade86b984c84b86ee2ddffa8f77c7dd1d8a1d36b..7266bdd2a75f908bfeb779cb8e5ec56fb4f6cba7 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -350,6 +350,16 @@ svg {
+   border-color: #443b5b;
+   background: #252033;
+ }
++.mode-badge.local-fs {
++  color: #c9f6a1;
++  border-color: #496535;
++  background: #22301b;
++}
++.graph-bottom-actions {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++}
+ .top-actions {
+   gap: 22px;
+ }
+diff --git a/src/types.ts b/src/types.ts
+index 4089c91680a36e1535cd7e817baaf9274a41f6b8..ecb7d13e5f7ad7256155c91f8973543237f1a81d 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -1,3 +1,11 @@
++export type WorkspaceBackendKind = "idb" | "local-fs";
++export type WorkspaceSummary = {
++  id: string;
++  name: string;
++  backend: WorkspaceBackendKind;
++  lab: boolean;
++  permissionMode?: "read" | "readwrite";
++};
+ export type Commit = {
+   oid: string;
+   message: string;
+@@ -27,12 +35,15 @@ export type Pending = {
+ export type Snapshot = {
+   id: string;
+   name: string;
++  backend: WorkspaceBackendKind;
++  permissionMode?: "read" | "readwrite";
+   lab: boolean;
+   head: string;
+   branch: string;
+   branches: { name: string; oid: string }[];
+   tags: { name: string; oid: string }[];
+   commits: Commit[];
++  hasMoreCommits?: boolean;
+   status: Entry[];
+   files: string[];
+   pending: Pending | null;
+diff --git a/tests/fsa-adapter.test.ts b/tests/fsa-adapter.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd0fcc8bde6080c9298ca0c37fa9e49967b51c6a
+--- /dev/null
++++ b/tests/fsa-adapter.test.ts
+@@ -0,0 +1,262 @@
++import { describe, it, expect } from "vitest";
++import { createFsaAdapter } from "../src/fs/fsa-adapter";
++import { MemoryWorkspaceRegistry } from "../src/fs/registry";
++import { Engine } from "../src/engine";
++
++/**
++ * In-memory mock implementing the Web File System Access API spec
++ * (`FileSystemDirectoryHandle` / `FileSystemFileHandle` / `FileSystemWritableFileStream`)
++ * including spec-accurate DOMException names.
++ */
++class MockFileHandle {
++  readonly kind = "file" as const;
++  private data: Uint8Array;
++  private modified: number;
++  constructor(
++    public readonly name: string,
++    initial: Uint8Array = new Uint8Array(),
++  ) {
++    this.data = initial;
++    this.modified = Date.now();
++  }
++  async getFile() {
++    const bytes = this.data;
++    const lastModified = this.modified;
++    return {
++      size: bytes.byteLength,
++      lastModified,
++      async arrayBuffer() {
++        return bytes.slice().buffer;
++      },
++      async text() {
++        return new TextDecoder().decode(bytes);
++      },
++    };
++  }
++  async createWritable() {
++    let chunks: Uint8Array[] = [];
++    const self = this;
++    return {
++      async write(chunk: string | ArrayBuffer | ArrayBufferView) {
++        if (typeof chunk === "string") {
++          chunks.push(new TextEncoder().encode(chunk));
++        } else if (ArrayBuffer.isView(chunk)) {
++          chunks.push(
++            new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength).slice(),
++          );
++        } else {
++          chunks.push(new Uint8Array(chunk).slice());
++        }
++      },
++      async close() {
++        const total = chunks.reduce((n, c) => n + c.byteLength, 0);
++        const merged = new Uint8Array(total);
++        let offset = 0;
++        for (const c of chunks) {
++          merged.set(c, offset);
++          offset += c.byteLength;
++        }
++        self.data = merged;
++        self.modified = Date.now();
++      },
++      async abort() {
++        chunks = [];
++      },
++    };
++  }
++  async isSameEntry(other: any) {
++    return other === this;
++  }
++}
++
++class MockDirectoryHandle {
++  readonly kind = "directory" as const;
++  readonly children = new Map<string, MockDirectoryHandle | MockFileHandle>();
++  permission: "granted" | "prompt" | "denied" = "granted";
++
++  constructor(public readonly name: string) {}
++
++  async queryPermission() {
++    return this.permission;
++  }
++  async requestPermission() {
++    this.permission = "granted";
++    return "granted";
++  }
++  async isSameEntry(other: any) {
++    return other === this;
++  }
++  async getDirectoryHandle(name: string, opts?: { create?: boolean }) {
++    const existing = this.children.get(name);
++    if (existing) {
++      if (existing.kind !== "directory") {
++        throw new DOMException("Path is a file", "TypeMismatchError");
++      }
++      return existing;
++    }
++    if (!opts?.create) {
++      throw new DOMException("Not found", "NotFoundError");
++    }
++    const created = new MockDirectoryHandle(name);
++    this.children.set(name, created);
++    return created;
++  }
++  async getFileHandle(name: string, opts?: { create?: boolean }) {
++    const existing = this.children.get(name);
++    if (existing) {
++      if (existing.kind !== "file") {
++        throw new DOMException("Path is a directory", "TypeMismatchError");
++      }
++      return existing;
++    }
++    if (!opts?.create) {
++      throw new DOMException("Not found", "NotFoundError");
++    }
++    const created = new MockFileHandle(name);
++    this.children.set(name, created);
++    return created;
++  }
++  async removeEntry(name: string, opts?: { recursive?: boolean }) {
++    const existing = this.children.get(name);
++    if (!existing) {
++      throw new DOMException("Not found", "NotFoundError");
++    }
++    if (
++      existing.kind === "directory" &&
++      existing.children.size > 0 &&
++      !opts?.recursive
++    ) {
++      throw new DOMException("Directory not empty", "InvalidModificationError");
++    }
++    this.children.delete(name);
++  }
++  async *entries(): AsyncIterableIterator<[string, MockDirectoryHandle | MockFileHandle]> {
++    for (const entry of this.children.entries()) {
++      yield entry;
++    }
++  }
++}
++
++describe("File System Access API adapter", () => {
++  it("translates DOMExceptions to POSIX error codes and supports nested IO", async () => {
++    const root = new MockDirectoryHandle("project");
++    const adapter = createFsaAdapter(root as unknown as FileSystemDirectoryHandle);
++
++    await expect(adapter.promises.stat("/missing.txt")).rejects.toMatchObject({
++      code: "ENOENT",
++    });
++
++    await adapter.promises.mkdir("/src/nested", { recursive: true });
++    await adapter.promises.writeFile("/src/nested/hello.txt", "hello world");
++
++    const text = await adapter.promises.readFile("/src/nested/hello.txt", "utf8");
++    expect(text).toBe("hello world");
++
++    const raw = (await adapter.promises.readFile("/src/nested/hello.txt")) as Uint8Array;
++    expect(new TextDecoder().decode(raw)).toBe("hello world");
++
++    const st = await adapter.promises.stat("/src/nested/hello.txt");
++    expect(st.isFile()).toBe(true);
++    expect(st.isDirectory()).toBe(false);
++    expect(st.size).toBe(11);
++
++    const dirSt = await adapter.promises.stat("/src/nested");
++    expect(dirSt.isDirectory()).toBe(true);
++
++    expect(await adapter.promises.readdir("/src/nested")).toEqual(["hello.txt"]);
++
++    await expect(adapter.promises.rmdir("/src/nested")).rejects.toMatchObject({
++      code: "ENOTEMPTY",
++    });
++
++    await adapter.promises.unlink("/src/nested/hello.txt");
++    await expect(adapter.promises.stat("/src/nested/hello.txt")).rejects.toMatchObject({
++      code: "ENOENT",
++    });
++
++    await adapter.promises.rmdir("/src/nested");
++    expect(await adapter.promises.readdir("/src")).toEqual([]);
++  });
++});
++
++describe("LocalDirectoryWorkspace via Engine", () => {
++  it("runs real Git workflows directly on a local folder without writing metadata files into it", async () => {
++    const idbMock = createFsaAdapter(
++      new MockDirectoryHandle("idb-root") as unknown as FileSystemDirectoryHandle,
++    );
++    const registry = new MemoryWorkspaceRegistry();
++    const engine = new Engine(idbMock, registry);
++
++    const localDir = new MockDirectoryHandle("my-local-repo");
++
++    // Rejects non-git folder unless initIfMissing=true
++    await expect(
++      engine.openLocalDirectory(
++        localDir as unknown as FileSystemDirectoryHandle,
++        "my-local-repo",
++        "readwrite",
++        false,
++      ),
++    ).rejects.toThrow("NOT_A_GIT_REPO");
++
++    // Initialize and open directly
++    const initial = await engine.openLocalDirectory(
++      localDir as unknown as FileSystemDirectoryHandle,
++      "my-local-repo",
++      "readwrite",
++      true,
++    );
++    expect(initial.backend).toBe("local-fs");
++    expect(initial.name).toBe("my-local-repo");
++
++    // Save, stage, commit directly into the local folder
++    await engine.save("README.md", "# Local Repo\n");
++    await engine.stage(".");
++    const first = await engine.commit("Initial local commit");
++    expect(first.commits).toHaveLength(1);
++    expect(await engine.file("README.md")).toBe("# Local Repo\n");
++
++    // Branch, edit, merge conflict & resolve
++    await engine.branch("feature/update");
++    await engine.checkout("feature/update");
++    await engine.save("README.md", "# Local Repo\nFeature line\n");
++    await engine.stage(".");
++    await engine.commit("Feature change");
++
++    await engine.checkout("main");
++    await engine.save("README.md", "# Local Repo\nMain line\n");
++    await engine.stage(".");
++    await engine.commit("Main change");
++
++    const conflicting = await engine.merge("feature/update");
++    expect(conflicting.pending?.conflicts).toHaveLength(1);
++
++    // Ensure ZERO GitScope metadata files were polluted into the user's local folder
++    expect([...localDir.children.keys()].some((k) => k.startsWith("meta-"))).toBe(
++      false,
++    );
++
++    await engine.resolve("README.md", "# Local Repo\nResolved line\n");
++    const merged = await engine.finish();
++    expect(merged.pending).toBeNull();
++    expect(merged.commits.find((c) => c.oid === merged.head)?.parents).toHaveLength(2);
++
++    // Prunes heavy directories like node_modules from working tree walk
++    const nm = await localDir.getDirectoryHandle("node_modules", { create: true });
++    const pkg = await nm.getFileHandle("huge.js", { create: true });
++    const w = await pkg.createWritable();
++    await w.write("console.log('ignored');");
++    await w.close();
++
++    const refreshed = await engine.refresh();
++    expect(refreshed.files).toContain("README.md");
++    expect(refreshed.files.some((f) => f.startsWith("node_modules"))).toBe(false);
++
++    // Permission check on reload
++    localDir.permission = "prompt";
++    await expect(engine.open(merged.id)).rejects.toThrow("PERMISSION_REQUIRED:");
++    localDir.permission = "granted";
++    const reopened = await engine.open(merged.id);
++    expect(reopened.head).toBe(merged.head);
++  });
++});
+__MCS_RESIDUAL_EOF__
