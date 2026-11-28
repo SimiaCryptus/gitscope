@@ -6,35 +6,29 @@ resource "aws_cloudfront_origin_access_control" "website" {
   signing_behavior                  = "always"
   signing_protocol                  = "sigv4"
 }
-# CloudFront Function to rewrite subdirectory requests to index.html
+
+# CloudFront Function to rewrite SPA navigation routes to /index.html
 resource "aws_cloudfront_function" "rewrite_index" {
   name    = "${replace(var.domain_name, ".", "-")}-rewrite-index"
   runtime = "cloudfront-js-2.0"
-  comment = "Append index.html to directory requests"
+  comment = "Rewrite extensionless SPA routes to /index.html"
   publish = true
   code    = <<-EOT
-   function handler(event) {
-     var request = event.request;
-     var uri = request.uri;
-     // If the URI ends with a slash, append index.html
-     if (uri.endsWith('/')) {
-       request.uri += 'index.html';
-     }
-     // If the URI has no file extension, treat it as a directory
-     else if (!uri.includes('.')) {
-       request.uri += '/index.html';
-     }
-     return request;
-   }
- EOT
+    function handler(event) {
+      var request = event.request;
+      var uri = request.uri;
+      if (uri.startsWith('/git/')) {
+        return request;
+      }
+      if (uri === '/' || uri.endsWith('/') || !uri.includes('.')) {
+        request.uri = '/index.html';
+      }
+      return request;
+    }
+  EOT
 }
-# Sandboxed frames (code editor, diagrams) have an opaque origin ("null"), so
-# their module scripts, styles and fonts are CORS requests with `Origin: null`.
-# A response headers policy only answers CORS when it matches the request's
-# Origin; this function adds the header to every response unconditionally,
-# cache hits included. Everything here is public and served without
-# credentials, so `*` is safe and grants the frames nothing beyond reading
-# public files.
+
+# Allow opaque-origin sandbox frames and workers to load public static assets
 resource "aws_cloudfront_function" "cors" {
   name    = "${replace(var.domain_name, ".", "-")}-cors"
   runtime = "cloudfront-js-2.0"
@@ -48,7 +42,6 @@ resource "aws_cloudfront_function" "cors" {
     }
   EOT
 }
-
 
 resource "aws_cloudfront_distribution" "website" {
   enabled             = true
@@ -64,47 +57,54 @@ resource "aws_cloudfront_distribution" "website" {
     origin_access_control_id = aws_cloudfront_origin_access_control.website.id
   }
 
+  origin {
+    domain_name = replace(replace(aws_lambda_function_url.git_proxy.function_url, "https://", ""), "/", "")
+    origin_id   = "git-proxy-lambda"
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+      origin_read_timeout    = 60
+    }
+
+    custom_header {
+      name  = "X-Origin-Verify"
+      value = random_password.origin_verify.result
+    }
+  }
+
+  # Org-scoped Git Smart-HTTP streaming proxy & repository catalog
+  ordered_cache_behavior {
+    path_pattern             = "/git/*"
+    allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods           = ["GET", "HEAD"]
+    target_origin_id         = "git-proxy-lambda"
+    viewer_protocol_policy   = "redirect-to-https"
+    compress                 = false
+    cache_policy_id          = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # Managed-CachingDisabled
+    origin_request_policy_id = "b689b0a8-53d0-40ab-baf2-68738e2966ac" # Managed-AllViewerExceptHostHeader
+  }
+
   default_cache_behavior {
     allowed_methods        = ["GET", "HEAD", "OPTIONS"]
     cached_methods         = ["GET", "HEAD"]
     target_origin_id       = "s3-${aws_s3_bucket.website.id}"
     viewer_protocol_policy = "redirect-to-https"
     compress               = true
+    cache_policy_id        = "658327ea-f89d-4fab-a63d-7e88639e58f6" # Managed-CachingOptimized
+
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.rewrite_index.arn
     }
+
     function_association {
       event_type   = "viewer-response"
       function_arn = aws_cloudfront_function.cors.arn
     }
-
-
-    forwarded_values {
-      query_string = false
-      cookies {
-        forward = "none"
-      }
-    }
-
-    min_ttl     = 0
-    default_ttl = 3600
-    max_ttl     = 86400
   }
-
-  custom_error_response {
-    error_code            = 404
-    response_code         = 404
-    response_page_path    = "/error.html"
-    error_caching_min_ttl = 300
-  }
-  custom_error_response {
-    error_code            = 403
-    response_code         = 404
-    response_page_path    = "/error.html"
-    error_caching_min_ttl = 300
-  }
-
 
   restrictions {
     geo_restriction {
