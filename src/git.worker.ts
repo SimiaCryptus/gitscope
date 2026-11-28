@@ -42,7 +42,10 @@ const READ_ONLY_METHODS = new Set([
   "catalog",
   "detail",
   "file",
+  "fileAtCommit",
   "snapshot",
+  "filterCommitsByPath",
+  "compareBranches",
 ]);
 
 interface QueuedTask {

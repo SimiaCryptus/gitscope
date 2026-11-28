@@ -163,7 +163,7 @@ export function AboutModal({
             </a>
             {" · "}
             <a
-              href="https://gitscope.cognotik.com"
+              href="https://gitscope.cognotik.com/"
               target="_blank"
               rel="noreferrer"
             >

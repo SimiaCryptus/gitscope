@@ -74,6 +74,59 @@ export function layout(commits: Commit[]) {
   });
   return nodes;
 }
+export function filterCommitGraph(
+  commits: Commit[],
+  matchingOids: Set<string>,
+): Commit[] {
+  const byOid = new Map(commits.map((c) => [c.oid, c]));
+  const memo = new Map<string, string[]>();
+
+  const nearestMatching = (oid: string): string[] => {
+    const cached = memo.get(oid);
+    if (cached) return cached;
+    if (matchingOids.has(oid)) {
+      const res = [oid];
+      memo.set(oid, res);
+      return res;
+    }
+    const commit = byOid.get(oid);
+    if (!commit) {
+      memo.set(oid, []);
+      return [];
+    }
+    // Guard against cycles with a placeholder
+    memo.set(oid, []);
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const p of commit.parents) {
+      for (const hit of nearestMatching(p)) {
+        if (!seen.has(hit)) {
+          seen.add(hit);
+          out.push(hit);
+        }
+      }
+    }
+    memo.set(oid, out);
+    return out;
+  };
+
+  const result: Commit[] = [];
+  for (const c of commits) {
+    if (!matchingOids.has(c.oid)) continue;
+    const parents: string[] = [];
+    const seen = new Set<string>();
+    for (const p of c.parents) {
+      for (const hit of nearestMatching(p)) {
+        if (hit !== c.oid && !seen.has(hit)) {
+          seen.add(hit);
+          parents.push(hit);
+        }
+      }
+    }
+    result.push({ ...c, parents });
+  }
+  return result;
+}
 export function tokenize(input: string) {
   const parts = input.match(/"[^"\n]*"|'[^'\n]*'|[^\s]+/g) || [];
   if (parts.join("").split('"').length % 2 === 0) throw Error("Unclosed quote");

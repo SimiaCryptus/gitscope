@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import {
   GitBranch,
   GitCommitHorizontal,
+  GitCompareArrows,
   Search,
   TerminalSquare,
   FlaskConical,
@@ -12,12 +13,16 @@ import {
   Plus,
   ArrowRight,
   ArrowUpRight,
+  ArrowUp,
+  ArrowDown,
+  ArrowLeftRight,
   Download,
   Upload,
   HardDrive,
   Check,
   X,
   FileCode2,
+  FileText,
   BarChart3,
   Tag,
   LoaderCircle,
@@ -25,9 +30,12 @@ import {
   CloudDownload,
   Info,
   Copy,
+  Filter,
+  History,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
 import { rpc, rpcCancelable, useStore } from "./store";
+import { filterCommitGraph } from "./algorithms";
 import { requestLocalWorkspacePermission } from "./fs/registry";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { AboutModal } from "./AboutModal";
@@ -49,12 +57,14 @@ import {
 import type {
   Snapshot,
   Detail,
+  BranchComparison,
   WorkspaceSummary,
   CatalogRepo,
 } from "./types";
 import Graph from "./Graph";
-import { Diff } from "./Editor";
+import { Code, Diff, type DiffHandle } from "./Editor";
 import { Changes, Terminal } from "./Panels";
+import { ChangedFilesTree } from "./FileTree";
 import "./style.css";
 
 const log = createLogger("ui");
@@ -86,11 +96,32 @@ function App() {
     [error, setError] = useState(""),
     [toast, setToast] = useState(""),
     [query, setQuery] = useState(""),
+    [pathFilter, setPathFilter] = useState(""),
+    [pathMatchedOids, setPathMatchedOids] = useState<Set<string> | null>(null),
+    [pathFilterLoading, setPathFilterLoading] = useState(false),
+    [historyMode, setHistoryMode] = useState<"all" | "compare">("all"),
+    [baseBranch, setBaseBranch] = useState(""),
+    [compareBranch, setCompareBranch] = useState(""),
+    [branchComparison, setBranchComparison] = useState<BranchComparison | null>(
+      null,
+    ),
+    [compareLoading, setCompareLoading] = useState(false),
+    [branchDiffActive, setBranchDiffActive] = useState(false),
+    [viewerMode, setViewerMode] = useState<"diff" | "file">("diff"),
+    [inspectorFilesView, setInspectorFilesView] = useState<"list" | "tree">(
+      "list",
+    ),
+    [unchangedFile, setUnchangedFile] = useState<{
+      path: string;
+      content: string;
+    } | null>(null),
+    [diffChanges, setDiffChanges] = useState<{ count: number; current: number }>(
+      { count: 0, current: 0 },
+    ),
     [detail, setDetail] = useState<Detail | null>(null),
     [detailLoading, setDetailLoading] = useState(false),
     [diffPath, setDiffPath] = useState(""),
     [panelFile, setPanelFile] = useState(""),
-    [compare, setCompare] = useState(""),
     [modal, setModal] = useState(""),
     [name, setName] = useState(""),
     [navOpen, setNavOpen] = useState(false),
@@ -116,17 +147,70 @@ function App() {
     typeof window !== "undefined" && "showDirectoryPicker" in window;
   const proxyBase = (import.meta as any).env?.VITE_GIT_PROXY_URL || "/git";
   const upload = useRef<HTMLInputElement>(null);
+  const diffRef = useRef<DiffHandle>(null);
   const navMenuRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
   const hydrated = useRef(false);
   const applyingPopstate = useRef(false);
   const snapRef = useRef<Snapshot | null>(null);
   const workspacesRef = useRef<WorkspaceSummary[]>([]);
+  const diffPathRef = useRef(diffPath);
   snapRef.current = s;
   workspacesRef.current = workspaces;
-  const selectedCommit = s?.commits.find((c) => c.oid === selected);
-  const changed =
-    detail?.changed.find((f) => f.path === diffPath) || detail?.changed[0];
+  diffPathRef.current = diffPath;
+
+  const sourceCommits = useMemo(() => {
+    if (historyMode === "compare" && branchComparison) {
+      return branchComparison.commits;
+    }
+    return s?.commits || [];
+  }, [historyMode, branchComparison, s?.commits]);
+
+  const displayedCommits = useMemo(() => {
+    if (pathFilter.trim() && pathMatchedOids !== null) {
+      return filterCommitGraph(sourceCommits, pathMatchedOids);
+    }
+    return sourceCommits;
+  }, [sourceCommits, pathFilter, pathMatchedOids]);
+
+  const compareBadges = useMemo(() => {
+    if (historyMode !== "compare" || !branchComparison) return undefined;
+    const map = new Map<
+      string,
+      { label: string; kind: "ahead" | "behind" | "base" }
+    >();
+    for (const oid of branchComparison.aheadOids) {
+      map.set(oid, { label: branchComparison.compare, kind: "ahead" });
+    }
+    for (const oid of branchComparison.behindOids) {
+      map.set(oid, { label: branchComparison.base, kind: "behind" });
+    }
+    if (branchComparison.mergeBase) {
+      map.set(branchComparison.mergeBase, {
+        label: "merge-base",
+        kind: "base",
+      });
+    }
+    return map;
+  }, [historyMode, branchComparison]);
+
+  const selectedCommit =
+    sourceCommits.find((c) => c.oid === selected) ||
+    s?.commits.find((c) => c.oid === selected);
+  const matchedChanged = detail?.changed.find((f) => f.path === diffPath);
+  const activeFile = matchedChanged
+    ? { ...matchedChanged, hasDiff: true }
+    : unchangedFile && unchangedFile.path === diffPath
+      ? {
+          path: unchangedFile.path,
+          before: unchangedFile.content,
+          after: unchangedFile.content,
+          hasDiff: false,
+        }
+      : detail?.changed[0]
+        ? { ...detail.changed[0], hasDiff: true }
+        : null;
+  const changed = activeFile;
 
   useEffect(() => {
     if (!navOpen) return;
@@ -164,11 +248,23 @@ function App() {
         : nextView === "History"
           ? selected || undefined
           : undefined;
-    const nextCompare =
-      "compare" in overrides
-        ? overrides.compare
+    const nextBase =
+      "base" in overrides
+        ? overrides.base
+        : nextView === "History" && historyMode === "compare"
+          ? baseBranch || undefined
+          : undefined;
+    const nextHead =
+      "head" in overrides
+        ? overrides.head
+        : nextView === "History" && historyMode === "compare"
+          ? compareBranch || undefined
+          : undefined;
+    const nextPath =
+      "path" in overrides
+        ? overrides.path
         : nextView === "History"
-          ? compare || undefined
+          ? pathFilter.trim() || undefined
           : undefined;
     const nextFile =
       "file" in overrides
@@ -188,7 +284,9 @@ function App() {
       ws: nextWs,
       view: nextView,
       commit: nextCommit,
-      compare: nextCompare,
+      base: nextBase,
+      head: nextHead,
+      path: nextPath,
       file: nextFile,
       q: nextQ,
       modal: nextModal,
@@ -211,22 +309,37 @@ function App() {
     const nextView: ViewName = urlState.view || "History";
     const resolvedCommit =
       resolveCommitOid(snap.commits, urlState.commit) || snap.head;
-    const resolvedCompare =
-      resolveCommitOid(snap.commits, urlState.compare) || "";
+    const branchNames = new Set(snap.branches.map((b) => b.name));
+    const hasCompare =
+      nextView === "History" &&
+      Boolean(
+        urlState.base &&
+          urlState.head &&
+          branchNames.has(urlState.base) &&
+          branchNames.has(urlState.head),
+      );
+    const resolvedBase = hasCompare ? urlState.base! : "";
+    const resolvedHead = hasCompare ? urlState.head! : "";
+    const resolvedPath = nextView === "History" ? urlState.path || "" : "";
 
     setView(nextView);
     setModal(urlState.modal || "");
     setQuery(nextView === "History" ? urlState.q || "" : "");
+    setPathFilter(resolvedPath);
+    setHistoryMode(hasCompare ? "compare" : "all");
+    setBaseBranch(resolvedBase);
+    setCompareBranch(resolvedHead);
+    setBranchDiffActive(false);
     select(resolvedCommit);
-    setCompare(nextView === "History" ? resolvedCompare : "");
     setDiffPath(nextView === "History" ? urlState.file || "" : "");
     setPanelFile(nextView === "Working files" ? urlState.file || "" : "");
     return {
       ws: snap.id,
       view: nextView,
       commit: nextView === "History" ? resolvedCommit || undefined : undefined,
-      compare:
-        nextView === "History" ? resolvedCompare || undefined : undefined,
+      base: hasCompare ? resolvedBase : undefined,
+      head: hasCompare ? resolvedHead : undefined,
+      path: resolvedPath || undefined,
       file:
         nextView === "History" || nextView === "Working files"
           ? urlState.file || undefined
@@ -309,7 +422,13 @@ function App() {
           }
         } else {
           select(snap.head);
-          setCompare("");
+          setHistoryMode("all");
+          setBaseBranch("");
+          setCompareBranch("");
+          setBranchComparison(null);
+          setBranchDiffActive(false);
+          setPathFilter("");
+          setPathMatchedOids(null);
           setDiffPath("");
           setPanelFile("");
           setQuery("");
@@ -319,7 +438,9 @@ function App() {
               ws: snap.id,
               view: "History",
               commit: snap.head || undefined,
-              compare: undefined,
+              base: undefined,
+              head: undefined,
+              path: undefined,
               file: undefined,
               q: undefined,
               modal: undefined,
@@ -381,7 +502,13 @@ function App() {
         localStorage.setItem("gitscope-active", snap.id);
         setReconnect(null);
         select(snap.head);
-        setCompare("");
+        setHistoryMode("all");
+        setBaseBranch("");
+        setCompareBranch("");
+        setBranchComparison(null);
+        setBranchDiffActive(false);
+        setPathFilter("");
+        setPathMatchedOids(null);
         setDiffPath("");
         setPanelFile("");
         setQuery("");
@@ -392,7 +519,9 @@ function App() {
             ws: snap.id,
             view: "History",
             commit: snap.head || undefined,
-            compare: undefined,
+            base: undefined,
+            head: undefined,
+            path: undefined,
             file: undefined,
             q: undefined,
             modal: undefined,
@@ -422,7 +551,13 @@ function App() {
             localStorage.setItem("gitscope-active", snap.id);
             setReconnect(null);
             select(snap.head);
-            setCompare("");
+            setHistoryMode("all");
+            setBaseBranch("");
+            setCompareBranch("");
+            setBranchComparison(null);
+            setBranchDiffActive(false);
+            setPathFilter("");
+            setPathMatchedOids(null);
             setDiffPath("");
             setPanelFile("");
             setQuery("");
@@ -433,7 +568,9 @@ function App() {
                 ws: snap.id,
                 view: "History",
                 commit: snap.head || undefined,
-                compare: undefined,
+                base: undefined,
+                head: undefined,
+                path: undefined,
                 file: undefined,
                 q: undefined,
                 modal: undefined,
@@ -641,39 +778,146 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    if (!selected || !s) {
+    if (historyMode !== "compare" || !s || !baseBranch || !compareBranch) {
+      setBranchComparison(null);
+      setCompareLoading(false);
+      return;
+    }
+    let valid = true;
+    setCompareLoading(true);
+    const req = rpcCancelable<BranchComparison>(
+      "compareBranches",
+      baseBranch,
+      compareBranch,
+    );
+    req.promise
+      .then((res) => {
+        if (!valid) return;
+        setBranchComparison(res);
+        setCompareLoading(false);
+        if (
+          res.commits.length &&
+          !res.commits.some((c) => c.oid === selected)
+        ) {
+          select(res.aheadOids[0] || res.commits[0].oid);
+        }
+      })
+      .catch((e) => {
+        if (!valid) return;
+        setCompareLoading(false);
+        setError(e.message);
+      });
+    return () => {
+      valid = false;
+      req.cancel();
+    };
+  }, [historyMode, baseBranch, compareBranch, s?.id, s?.head]);
+
+  useEffect(() => {
+    const trimmed = pathFilter.trim();
+    if (!trimmed || !s) {
+      setPathMatchedOids(null);
+      setPathFilterLoading(false);
+      return;
+    }
+    let valid = true;
+    setPathFilterLoading(true);
+    const oids = sourceCommits.map((c) => c.oid);
+    const req = rpcCancelable<string[]>("filterCommitsByPath", trimmed, oids);
+    req.promise
+      .then((matched) => {
+        if (!valid) return;
+        const set = new Set(matched);
+        setPathMatchedOids(set);
+        setPathFilterLoading(false);
+        if (matched.length && !set.has(selected)) {
+          select(matched[0]);
+        }
+      })
+      .catch((e) => {
+        if (!valid) return;
+        setPathFilterLoading(false);
+        setError(e.message);
+      });
+    return () => {
+      valid = false;
+      req.cancel();
+    };
+  }, [pathFilter, sourceCommits, s?.id]);
+
+  useEffect(() => {
+    if (!s) {
+      setDetailLoading(false);
+      return;
+    }
+    const useBranchDiff =
+      branchDiffActive && historyMode === "compare" && branchComparison;
+    const targetOid = useBranchDiff ? branchComparison.compareOid : selected;
+    const compareAgainst = useBranchDiff
+      ? branchComparison.mergeBase || branchComparison.baseOid
+      : undefined;
+    if (!targetOid) {
       setDetailLoading(false);
       return;
     }
     let valid = true;
+    let fileReq: { cancel: () => void } | null = null;
     const started = performance.now();
     setDetail(null);
+    setUnchangedFile(null);
     setDetailLoading(true);
-    const req = rpcCancelable<Detail>("detail", selected, compare || undefined);
+    const req = rpcCancelable<Detail>("detail", targetOid, compareAgainst);
     req.promise
       .then((d) => {
-        if (valid) {
-          setDetail(d);
+        if (!valid) return;
+        setDetail(d);
+        const curPath = diffPathRef.current;
+        if (curPath && d.changed.some((f) => f.path === curPath)) {
+          setUnchangedFile(null);
           setDetailLoading(false);
-          setDiffPath((cur) =>
-            cur && d.changed.some((f) => f.path === cur)
-              ? cur
-              : d.changed[0]?.path || "",
+        } else if (curPath) {
+          const check = rpcCancelable<{ exists: boolean; content: string }>(
+            "fileAtCommit",
+            curPath,
+            targetOid,
           );
-          const elapsedMs = Math.round(performance.now() - started);
-          if (elapsedMs > 500) {
-            log.info("Commit detail loaded in UI", {
-              selected: selected.slice(0, 7),
-              changed: d.changed.length,
-              elapsedMs,
+          fileReq = check;
+          check.promise
+            .then((res) => {
+              if (!valid) return;
+              if (res.exists) {
+                setUnchangedFile({ path: curPath, content: res.content });
+                setViewerMode("file");
+              } else {
+                setUnchangedFile(null);
+                setDiffPath(d.changed[0]?.path || "");
+              }
+              setDetailLoading(false);
+            })
+            .catch(() => {
+              if (!valid) return;
+              setUnchangedFile(null);
+              setDiffPath(d.changed[0]?.path || "");
+              setDetailLoading(false);
             });
-          }
+        } else {
+          setUnchangedFile(null);
+          setDiffPath(d.changed[0]?.path || "");
+          setDetailLoading(false);
+        }
+        const elapsedMs = Math.round(performance.now() - started);
+        if (elapsedMs > 500) {
+          log.info("Commit detail loaded in UI", {
+            selected: targetOid.slice(0, 7),
+            changed: d.changed.length,
+            elapsedMs,
+          });
         }
       })
       .catch((e) => {
         log.error("Failed to load commit detail", {
-          selected,
-          compare,
+          selected: targetOid,
+          compareAgainst,
           error: formatError(e),
         });
         if (valid) {
@@ -684,8 +928,16 @@ function App() {
     return () => {
       valid = false;
       req.cancel();
+      fileReq?.cancel();
     };
-  }, [selected, s?.id, compare, s?.head]);
+  }, [
+    selected,
+    s?.id,
+    s?.head,
+    branchDiffActive,
+    historyMode,
+    branchComparison,
+  ]);
   useEffect(() => {
     if (s?.backend !== "local-fs") return;
     const onFocus = () => {
@@ -749,7 +1001,15 @@ function App() {
       {
         view: v as ViewName,
         commit: v === "History" ? selected || undefined : undefined,
-        compare: v === "History" ? compare || undefined : undefined,
+        base:
+          v === "History" && historyMode === "compare"
+            ? baseBranch || undefined
+            : undefined,
+        head:
+          v === "History" && historyMode === "compare"
+            ? compareBranch || undefined
+            : undefined,
+        path: v === "History" ? pathFilter.trim() || undefined : undefined,
         file: v === "History" ? diffPath || undefined : undefined,
         q: v === "History" ? query || undefined : undefined,
         modal: undefined,
@@ -758,22 +1018,169 @@ function App() {
     );
   }
   function selectCommit(oid: string) {
+    setBranchDiffActive(false);
     select(oid);
-    setDiffPath("");
-    commitUrl({ view: "History", commit: oid, file: undefined }, "push");
+    commitUrl({ view: "History", commit: oid }, "push");
+  }
+  function focusFileHistory(filePath: string) {
+    const clean = filePath.trim();
+    if (!clean) return;
+    setView("History");
+    setModal("");
+    setNavOpen(false);
+    setBranchDiffActive(false);
+    setPathFilter(clean);
+    setDiffPath(clean);
+    commitUrl(
+      {
+        view: "History",
+        path: clean,
+        file: clean,
+        modal: undefined,
+      },
+      "push",
+    );
+  }
+  function switchHistoryMode(nextMode: "all" | "compare") {
+    if (!s) return;
+    if (nextMode === "all") {
+      setHistoryMode("all");
+      setBranchDiffActive(false);
+      commitUrl({ base: undefined, head: undefined }, "push");
+      return;
+    }
+    const defaultBase =
+      baseBranch && s.branches.some((b) => b.name === baseBranch)
+        ? baseBranch
+        : s.branches.find((b) => b.name === s.branch)?.name ||
+          s.branches[0]?.name ||
+          "";
+    const defaultCompare =
+      compareBranch && s.branches.some((b) => b.name === compareBranch)
+        ? compareBranch
+        : s.branches.find((b) => b.name !== defaultBase)?.name || defaultBase;
+    setHistoryMode("compare");
+    setBaseBranch(defaultBase);
+    setCompareBranch(defaultCompare);
+    setBranchDiffActive(false);
+    commitUrl(
+      {
+        base: defaultBase || undefined,
+        head: defaultCompare || undefined,
+      },
+      "push",
+    );
   }
   const changes =
     s?.status.filter((x) => x.head !== x.work || x.work !== x.stage).length ||
     0;
 
+  const renderInspectorChangedFiles = () => {
+    const items = detail?.changed || [];
+    const onPickFile = (f: { path: string }) => {
+      setUnchangedFile(null);
+      setDiffPath(f.path);
+      if (activeFile && !activeFile.hasDiff) {
+        setViewerMode("diff");
+      }
+      commitUrl({ file: f.path }, "push");
+    };
+    return (
+      <div className="inspector-files">
+        <div className="inspector-files-header">
+          <h4>
+            CHANGED FILES{" "}
+            <span>{detailLoading ? "…" : items.length}</span>
+          </h4>
+          <div
+            className="segmented-toggle"
+            role="group"
+            aria-label="Changed files view mode"
+          >
+            <button
+              type="button"
+              className={inspectorFilesView === "list" ? "active" : ""}
+              onClick={() => setInspectorFilesView("list")}
+            >
+              List
+            </button>
+            <button
+              type="button"
+              className={inspectorFilesView === "tree" ? "active" : ""}
+              onClick={() => setInspectorFilesView("tree")}
+            >
+              Tree
+            </button>
+          </div>
+        </div>
+        {detailLoading ? (
+          <div className="panel-loading compact">
+            <LoaderCircle size={14} className="spin" />
+            <span>Loading changed files…</span>
+          </div>
+        ) : inspectorFilesView === "tree" ? (
+          <ChangedFilesTree
+            items={items}
+            activePath={changed?.path}
+            onSelect={onPickFile}
+            renderMeta={(f) => (
+              <span className="changed-status-badge">
+                {!f.before ? "A" : !f.after ? "D" : "M"}
+              </span>
+            )}
+          />
+        ) : (
+          items.map((f) => (
+            <button
+              className={changed?.path === f.path ? "active" : ""}
+              onClick={() => onPickFile(f)}
+              key={f.path}
+            >
+              <FileCode2 size={13} />
+              {f.path}
+              <span>{!f.before ? "A" : !f.after ? "D" : "M"}</span>
+            </button>
+          ))
+        )}
+      </div>
+    );
+  };
+
   const historyPanels: DockPanelConfig[] = s
     ? [
         {
           id: "graph",
-          title: "Commit graph",
-          icon: <GitBranch size={15} />,
+          title:
+            historyMode === "compare" ? "Branch comparison" : "Commit graph",
+          icon:
+            historyMode === "compare" ? (
+              <GitCompareArrows size={15} />
+            ) : (
+              <GitBranch size={15} />
+            ),
           headerExtra: (
             <div className="toolbar">
+              <div
+                className="segmented-toggle"
+                role="group"
+                aria-label="History mode"
+              >
+                <button
+                  type="button"
+                  className={historyMode === "all" ? "active" : ""}
+                  onClick={() => switchHistoryMode("all")}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  className={historyMode === "compare" ? "active" : ""}
+                  disabled={s.branches.length < 1}
+                  onClick={() => switchHistoryMode("compare")}
+                >
+                  Compare branches
+                </button>
+              </div>
               <label className="search-box">
                 <Search size={14} />
                 <input
@@ -786,6 +1193,33 @@ function App() {
                     commitUrl({ q: v || undefined }, "replace");
                   }}
                 />
+              </label>
+              <label className="search-box path-filter-box">
+                <Filter size={13} />
+                <input
+                  aria-label="Filter history by path prefix"
+                  placeholder="Path prefix (e.g. src/)"
+                  value={pathFilter}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setPathFilter(v);
+                    commitUrl({ path: v.trim() || undefined }, "replace");
+                  }}
+                />
+                {pathFilter && (
+                  <button
+                    type="button"
+                    className="filter-clear-btn"
+                    aria-label="Clear path filter"
+                    title="Clear path filter"
+                    onClick={() => {
+                      setPathFilter("");
+                      commitUrl({ path: undefined }, "push");
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
               </label>
               <button
                 className="secondary small"
@@ -802,6 +1236,112 @@ function App() {
           ),
           content: (
             <div className="dock-graph-content">
+              {historyMode === "compare" && (
+                <div className="branch-compare-bar">
+                  <label className="branch-select-label">
+                    <span>Base</span>
+                    <select
+                      aria-label="Base branch"
+                      value={baseBranch}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setBaseBranch(v);
+                        setBranchDiffActive(false);
+                        commitUrl({ base: v || undefined }, "push");
+                      }}
+                    >
+                      {s.branches.map((b) => (
+                        <option key={b.name} value={b.name}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="dock-ctrl-btn"
+                    title="Swap base and compare branches"
+                    aria-label="Swap branches"
+                    onClick={() => {
+                      const nextBase = compareBranch;
+                      const nextCompare = baseBranch;
+                      setBaseBranch(nextBase);
+                      setCompareBranch(nextCompare);
+                      setBranchDiffActive(false);
+                      commitUrl(
+                        {
+                          base: nextBase || undefined,
+                          head: nextCompare || undefined,
+                        },
+                        "push",
+                      );
+                    }}
+                  >
+                    <ArrowLeftRight size={13} />
+                  </button>
+                  <label className="branch-select-label">
+                    <span>Compare</span>
+                    <select
+                      aria-label="Compare branch"
+                      value={compareBranch}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setCompareBranch(v);
+                        setBranchDiffActive(false);
+                        commitUrl({ head: v || undefined }, "push");
+                      }}
+                    >
+                      {s.branches.map((b) => (
+                        <option key={b.name} value={b.name}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {branchComparison && (
+                    <span className="compare-summary">
+                      <strong>{branchComparison.aheadOids.length}</strong> ahead
+                      · <strong>{branchComparison.behindOids.length}</strong>{" "}
+                      behind
+                    </span>
+                  )}
+                  {branchComparison && (
+                    <button
+                      type="button"
+                      className={
+                        "secondary small " +
+                        (branchDiffActive ? "active-filter-btn" : "")
+                      }
+                      onClick={() => setBranchDiffActive((cur) => !cur)}
+                    >
+                      {branchDiffActive
+                        ? "Viewing combined diff"
+                        : "Combined diff"}
+                    </button>
+                  )}
+                </div>
+              )}
+              {pathFilter.trim() && (
+                <div className="path-filter-banner">
+                  <Filter size={12} />
+                  <span>
+                    Subtree filter: <code>{pathFilter.trim()}</code>
+                    {pathFilterLoading
+                      ? " (filtering…)"
+                      : ` (${displayedCommits.length} ${displayedCommits.length === 1 ? "commit" : "commits"})`}
+                  </span>
+                  <button
+                    type="button"
+                    className="filter-clear-link"
+                    onClick={() => {
+                      setPathFilter("");
+                      commitUrl({ path: undefined }, "push");
+                    }}
+                  >
+                    Clear filter
+                  </button>
+                </div>
+              )}
               <div className="graph-legend">
                 <span>
                   <i className="dot green" />
@@ -819,13 +1359,51 @@ function App() {
                 <span>SHA</span>
               </div>
               <div className="graph-scroll">
-                {s.commits.length ? (
+                {compareLoading || pathFilterLoading ? (
+                  <div className="panel-loading">
+                    <LoaderCircle size={16} className="spin" />
+                    <span>
+                      {compareLoading
+                        ? "Comparing branches…"
+                        : "Filtering commit history…"}
+                    </span>
+                  </div>
+                ) : displayedCommits.length ? (
                   <Graph
                     snapshot={s}
+                    commits={displayedCommits}
+                    badges={compareBadges}
                     selected={selected}
                     onSelect={selectCommit}
                     query={query}
                   />
+                ) : pathFilter.trim() ? (
+                  <div className="empty">
+                    <Filter />
+                    <h3>No commits match “{pathFilter.trim()}”.</h3>
+                    <p>
+                      Try a broader folder prefix or clear the path filter to
+                      see all commits.
+                    </p>
+                    <button
+                      className="secondary"
+                      onClick={() => {
+                        setPathFilter("");
+                        commitUrl({ path: undefined }, "push");
+                      }}
+                    >
+                      Clear path filter
+                    </button>
+                  </div>
+                ) : historyMode === "compare" ? (
+                  <div className="empty">
+                    <GitCompareArrows />
+                    <h3>Branches are identical.</h3>
+                    <p>
+                      No diverging commits between {baseBranch} and{" "}
+                      {compareBranch}.
+                    </p>
+                  </div>
                 ) : (
                   <div className="empty">
                     <GitCommitHorizontal />
@@ -844,10 +1422,18 @@ function App() {
               </div>
               <div className="graph-bottom">
                 <span>
-                  <Check size={13} /> {s.commits.length} commits
-                  {s.hasMoreCommits ? "+" : ""} • topological order
+                  <Check size={13} /> {displayedCommits.length} commits
+                  {historyMode === "all" &&
+                  !pathFilter.trim() &&
+                  s.hasMoreCommits
+                    ? "+"
+                    : ""}{" "}
+                  •{" "}
+                  {historyMode === "compare"
+                    ? `${baseBranch} … ${compareBranch}`
+                    : "topological order"}
                 </span>
-                {s.hasMoreCommits && (
+                {historyMode === "all" && s.hasMoreCommits && (
                   <div className="graph-bottom-actions">
                     <button
                       disabled={busy}
@@ -863,132 +1449,251 @@ function App() {
         },
         {
           id: "inspector",
-          title: "Commit inspector",
-          icon: <GitCommitHorizontal size={15} />,
-          content: selectedCommit ? (
-            <div className="inspector-scroll">
-              <div className="inspector-body">
-                <span className="pill hash">{selected.slice(0, 7)}</span>
-                {selected === s.head && <span className="pill">HEAD</span>}
-                <h3>{selectedCommit.message}</h3>
-                <div className="author-line">
-                  <span className="avatar">
-                    {selectedCommit.author.slice(0, 2).toUpperCase()}
+          title:
+            branchDiffActive && historyMode === "compare"
+              ? "Branch diff inspector"
+              : "Commit inspector",
+          icon:
+            branchDiffActive && historyMode === "compare" ? (
+              <GitCompareArrows size={15} />
+            ) : (
+              <GitCommitHorizontal size={15} />
+            ),
+          content:
+            branchDiffActive && historyMode === "compare" && branchComparison ? (
+              <div className="inspector-scroll">
+                <div className="inspector-body">
+                  <span className="pill hash">
+                    {branchComparison.base} … {branchComparison.compare}
                   </span>
-                  <div>
-                    {selectedCommit.author}
-                    <small>
-                      {new Date(selectedCommit.time * 1000).toLocaleString()}
-                    </small>
-                  </div>
+                  <h3>
+                    Combined branch diff ({branchComparison.aheadOids.length}{" "}
+                    ahead, {branchComparison.behindOids.length} behind)
+                  </h3>
+                  <dl>
+                    <dt>Base</dt>
+                    <dd>
+                      {branchComparison.base} (
+                      <code>{branchComparison.baseOid.slice(0, 7)}</code>)
+                    </dd>
+                    <dt>Compare</dt>
+                    <dd>
+                      {branchComparison.compare} (
+                      <code>{branchComparison.compareOid.slice(0, 7)}</code>)
+                    </dd>
+                    <dt>Merge base</dt>
+                    <dd>
+                      {branchComparison.mergeBase ? (
+                        <code>{branchComparison.mergeBase.slice(0, 7)}</code>
+                      ) : (
+                        "None"
+                      )}
+                    </dd>
+                  </dl>
                 </div>
-                <dl>
-                  <dt>Parents</dt>
-                  <dd>
-                    {selectedCommit.parents.length
-                      ? selectedCommit.parents.map((p) => (
-                          <button key={p} onClick={() => selectCommit(p)}>
-                            <code>{p.slice(0, 7)}</code>
-                          </button>
-                        ))
-                      : "Root commit"}
-                  </dd>
-                  <dt>Current refs</dt>
-                  <dd>{detail?.refs.join(", ") || "No branch / tag tip"}</dd>
-                </dl>
-                <button
-                  className="secondary full"
-                  onClick={() => {
-                    navigator.clipboard
-                      .writeText(selected)
-                      .then(() => setToast("Full commit hash copied."))
-                      .catch(() => setError("Clipboard access unavailable."));
-                  }}
-                >
-                  Copy full commit hash
-                </button>
+                {renderInspectorChangedFiles()}
               </div>
-              <div className="inspector-files">
-                <h4>
-                  CHANGED FILES{" "}
-                  <span>
-                    {detailLoading ? "…" : (detail?.changed.length ?? 0)}
-                  </span>
-                </h4>
-                {detailLoading ? (
-                  <div className="panel-loading compact">
-                    <LoaderCircle size={14} className="spin" />
-                    <span>Loading changed files…</span>
+            ) : selectedCommit ? (
+              <div className="inspector-scroll">
+                <div className="inspector-body">
+                  <span className="pill hash">{selected.slice(0, 7)}</span>
+                  {selected === s.head && <span className="pill">HEAD</span>}
+                  <h3>{selectedCommit.message}</h3>
+                  <div className="author-line">
+                    <span className="avatar">
+                      {selectedCommit.author.slice(0, 2).toUpperCase()}
+                    </span>
+                    <div>
+                      {selectedCommit.author}
+                      <small>
+                        {new Date(selectedCommit.time * 1000).toLocaleString()}
+                      </small>
+                    </div>
                   </div>
-                ) : (
-                  detail?.changed.map((f) => (
-                    <button
-                      className={changed?.path === f.path ? "active" : ""}
-                      onClick={() => {
-                        setDiffPath(f.path);
-                        commitUrl({ file: f.path }, "push");
-                      }}
-                      key={f.path}
-                    >
-                      <FileCode2 size={13} />
-                      {f.path}
-                      <span>{!f.before ? "A" : !f.after ? "D" : "M"}</span>
-                    </button>
-                  ))
-                )}
+                  <dl>
+                    <dt>Parents</dt>
+                    <dd>
+                      {selectedCommit.parents.length
+                        ? selectedCommit.parents.map((p) => (
+                            <button key={p} onClick={() => selectCommit(p)}>
+                              <code>{p.slice(0, 7)}</code>
+                            </button>
+                          ))
+                        : "Root commit"}
+                    </dd>
+                    <dt>Current refs</dt>
+                    <dd>{detail?.refs.join(", ") || "No branch / tag tip"}</dd>
+                  </dl>
+                  <button
+                    className="secondary full"
+                    onClick={() => {
+                      navigator.clipboard
+                        .writeText(selected)
+                        .then(() => setToast("Full commit hash copied."))
+                        .catch(() => setError("Clipboard access unavailable."));
+                    }}
+                  >
+                    Copy full commit hash
+                  </button>
+                </div>
+                {renderInspectorChangedFiles()}
               </div>
-            </div>
-          ) : (
-            <p className="muted pad">Select a commit in the graph.</p>
-          ),
+            ) : (
+              <p className="muted pad">Select a commit in the graph.</p>
+            ),
         },
         {
           id: "diff",
-          title: changed?.path || "Commit diff",
-          icon: <FileCode2 size={15} />,
-          headerExtra: selectedCommit ? (
-            <label className="compare-label">
-              Compare against
-              <select
-                aria-label="Compare commit against"
-                value={compare}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setCompare(v);
-                  commitUrl({ compare: v || undefined }, "push");
-                }}
-              >
-                <option value="">First parent</option>
-                {s.commits
-                  .filter((c) => c.oid !== selected)
-                  .map((c) => (
-                    <option value={c.oid} key={c.oid}>
-                      {c.oid.slice(0, 7)} · {c.message}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          ) : undefined,
+          title: changed?.path || "File viewer",
+          icon:
+            viewerMode === "file" ? (
+              <FileText size={15} />
+            ) : (
+              <FileCode2 size={15} />
+            ),
+          headerExtra:
+            selectedCommit || (branchDiffActive && branchComparison) ? (
+              <div className="toolbar file-viewer-controls">
+                <div
+                  className="segmented-toggle"
+                  role="group"
+                  aria-label="File viewer mode"
+                >
+                  <button
+                    type="button"
+                    className={
+                      viewerMode === "diff" && activeFile?.hasDiff
+                        ? "active"
+                        : ""
+                    }
+                    disabled={Boolean(activeFile && !activeFile.hasDiff)}
+                    title={
+                      activeFile && !activeFile.hasDiff
+                        ? "File was not modified in this commit"
+                        : "Show commit diff"
+                    }
+                    onClick={() => setViewerMode("diff")}
+                  >
+                    Diff
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      viewerMode === "file" ||
+                      Boolean(activeFile && !activeFile.hasDiff)
+                        ? "active"
+                        : ""
+                    }
+                    onClick={() => setViewerMode("file")}
+                  >
+                    File
+                  </button>
+                </div>
+                {viewerMode === "diff" && activeFile?.hasDiff && (
+                  <div
+                    className="diff-nav-group"
+                    role="group"
+                    aria-label="Diff change navigation"
+                  >
+                    <button
+                      type="button"
+                      className="dock-ctrl-btn"
+                      title="Previous change"
+                      aria-label="Previous change"
+                      disabled={diffChanges.count === 0}
+                      onClick={() => diffRef.current?.prevChange()}
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <span className="diff-nav-count">
+                      {diffChanges.count > 0
+                        ? diffChanges.current > 0
+                          ? `${diffChanges.current}/${diffChanges.count}`
+                          : `${diffChanges.count}`
+                        : "0"}
+                    </span>
+                    <button
+                      type="button"
+                      className="dock-ctrl-btn"
+                      title="Next change"
+                      aria-label="Next change"
+                      disabled={diffChanges.count === 0}
+                      onClick={() => diffRef.current?.nextChange()}
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                  </div>
+                )}
+                {changed?.path && (
+                  <button
+                    type="button"
+                    className={
+                      "secondary small " +
+                      (pathFilter.trim() === changed.path
+                        ? "active-filter-btn"
+                        : "")
+                    }
+                    title={
+                      pathFilter.trim() === changed.path
+                        ? "Clear file history filter"
+                        : `Focus history on ${changed.path}`
+                    }
+                    aria-label="Focus file history"
+                    onClick={() => {
+                      if (pathFilter.trim() === changed.path) {
+                        setPathFilter("");
+                        commitUrl({ path: undefined }, "push");
+                      } else {
+                        focusFileHistory(changed.path);
+                      }
+                    }}
+                  >
+                    <History size={13} />
+                    File history
+                  </button>
+                )}
+              </div>
+            ) : undefined,
           content:
-            selectedCommit && detailLoading ? (
+            (selectedCommit || (branchDiffActive && branchComparison)) &&
+            detailLoading ? (
               <div className="panel-loading">
                 <LoaderCircle size={18} className="spin" />
-                <span>Loading commit diff…</span>
+                <span>Loading file viewer…</span>
               </div>
-            ) : selectedCommit && changed ? (
-              <div className="dock-diff-body">
-                <Diff
-                  before={changed.before}
-                  after={changed.after}
-                  path={changed.path}
-                  height="100%"
-                />
-              </div>
+            ) : (selectedCommit || (branchDiffActive && branchComparison)) &&
+              changed ? (
+              viewerMode === "diff" && changed.hasDiff ? (
+                <div className="dock-diff-body">
+                  <Diff
+                    ref={diffRef}
+                    before={changed.before}
+                    after={changed.after}
+                    path={changed.path}
+                    height="100%"
+                    onChangesUpdate={setDiffChanges}
+                  />
+                </div>
+              ) : changed.hasDiff && !changed.after && changed.before ? (
+                <p className="muted pad">
+                  This file was deleted in this commit. Switch to Diff to view
+                  the removed content.
+                </p>
+              ) : (
+                <div className="dock-diff-body">
+                  <Code
+                    value={changed.after}
+                    path={changed.path}
+                    readOnly
+                    height="100%"
+                  />
+                </div>
+              )
             ) : (
               <p className="muted pad">
-                {selectedCommit
+                {selectedCommit || (branchDiffActive && branchComparison)
                   ? "No changed files in this comparison."
-                  : "Select a commit to inspect its diff."}
+                  : "Select a commit to inspect its files."}
               </p>
             ),
         },
@@ -1369,6 +2074,7 @@ function App() {
                       setPanelFile(p);
                       commitUrl({ file: p }, "push");
                     }}
+                    onFocusHistory={focusFileHistory}
                   />
                 )}
                 {view === "Terminal" && (

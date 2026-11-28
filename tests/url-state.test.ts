@@ -76,5 +76,26 @@ describe("urlState", () => {
     expect(
       urlStatesEqual({ ws: "a", view: "History" }, { ws: "a", view: "Terminal" }),
     ).toBe(false);
+    expect(
+      urlStatesEqual(
+        { ws: "a", view: "History", path: "src/", base: "main", head: "dev" },
+        { ws: "a", view: "History", path: "src/", base: "main", head: "dev" },
+      ),
+    ).toBe(true);
+  });
+
+  it("parses and serializes path filter and branch comparison params", () => {
+    const parsed = parseUrlState(
+      "?ws=demo&base=main&head=feature%2Fdark-mode&path=src%2Fconfig.ts",
+    );
+    expect(parsed).toEqual({
+      ws: "demo",
+      base: "main",
+      head: "feature/dark-mode",
+      path: "src/config.ts",
+    });
+    expect(serializeUrlState(parsed, "/", "")).toBe(
+      "/?ws=demo&base=main&head=feature%2Fdark-mode&path=src%2Fconfig.ts",
+    );
   });
 });

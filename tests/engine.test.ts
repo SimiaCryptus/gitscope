@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import * as git from "isomorphic-git";
 import { Engine } from "../src/engine";
-import { mergeText, topo, layout, safePath } from "../src/algorithms";
+import { mergeText, topo, layout, safePath, filterCommitGraph } from "../src/algorithms";
 import { zipSync, strToU8 } from "fflate";
 let root: string, e: Engine;
 beforeEach(async () => {
@@ -208,6 +208,47 @@ describe("real Git repository operations", () => {
       "dirB/two.txt",
     ]);
   });
+  it("filters commits by subtree and file path prefix", async () => {
+    const s = await e.demo();
+    const oids = s.commits.map((c) => c.oid);
+
+    const docsOnly = await e.filterCommitsByPath("docs", oids);
+    expect(docsOnly).toHaveLength(1);
+    const docsCommit = s.commits.find((c) => c.oid === docsOnly[0]);
+    expect(docsCommit?.message).toContain("getting started");
+
+    const searchFile = await e.filterCommitsByPath("src/search.ts", oids);
+    expect(searchFile).toHaveLength(2);
+
+    const srcSubtree = await e.filterCommitsByPath("src/", oids);
+    expect(srcSubtree.length).toBeGreaterThanOrEqual(5);
+    expect(srcSubtree).not.toContain(docsOnly[0]);
+
+    const none = await e.filterCommitsByPath("nonexistent/path", oids);
+    expect(none).toEqual([]);
+  });
+  it("compares two branches with ahead, behind, and merge base commits", async () => {
+    await e.demo();
+    const cmp = await e.compareBranches("main", "feature/dark-mode");
+    expect(cmp.base).toBe("main");
+    expect(cmp.compare).toBe("feature/dark-mode");
+    expect(cmp.mergeBase).toBeTruthy();
+    expect(cmp.aheadOids).toHaveLength(2);
+    expect(cmp.behindOids).toHaveLength(1);
+    expect(cmp.commits.map((c) => c.oid)).toContain(cmp.mergeBase);
+    expect(cmp.commits).toHaveLength(4);
+  });
+  it("checks file existence and content at a specific commit with fileAtCommit", async () => {
+    const s = await e.demo();
+    const headRes = await e.fileAtCommit("src/config.ts", s.head);
+    expect(headRes.exists).toBe(true);
+    expect(headRes.content).toContain('"light"');
+
+    const rootCommit = s.commits[s.commits.length - 1];
+    const missingRes = await e.fileAtCommit("src/config.ts", rootCommit.oid);
+    expect(missingRes.exists).toBe(false);
+    expect(missingRes.content).toBe("");
+  });
 });
 describe("merge and graph algorithms", () => {
   it("merges non-overlapping edits and flags same-line/deletion conflicts", () => {
@@ -239,5 +280,17 @@ describe("merge and graph algorithms", () => {
     for (const p of ["../x", "/a", ".git/config", "src/../x", "src\\a"])
       expect(() => safePath(p)).toThrow();
     expect(safePath("src/a.ts")).toBe("src/a.ts");
+  });
+  it("reconnects filtered commit graph parents to nearest matching ancestors", () => {
+    const commits = [
+      { oid: "c4", parents: ["c3"], time: 4, message: "4", author: "u" },
+      { oid: "c3", parents: ["c2"], time: 3, message: "3", author: "u" },
+      { oid: "c2", parents: ["c1"], time: 2, message: "2", author: "u" },
+      { oid: "c1", parents: [], time: 1, message: "1", author: "u" },
+    ];
+    const filtered = filterCommitGraph(commits, new Set(["c4", "c1"]));
+    expect(filtered.map((c) => c.oid)).toEqual(["c4", "c1"]);
+    expect(filtered[0].parents).toEqual(["c1"]);
+    expect(filtered[1].parents).toEqual([]);
   });
 });

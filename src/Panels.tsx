@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   GitBranch,
+  GitCommitHorizontal,
   LoaderCircle,
   TerminalSquare,
   FileCode2,
@@ -9,93 +10,108 @@ import {
   ChevronRight,
   ChevronDown,
   Plus,
+  History,
+  PanelLeft,
+  Columns3,
+  Rows3,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import { rpcCancelable } from "./store";
-import { Code } from "./Editor";
+import { Code, Diff, type DiffHandle } from "./Editor";
+import {
+  DockWorkspace,
+  type DockPanelConfig,
+  type DockLayoutPreset,
+  type LayoutNode,
+} from "./DockWorkspace";
+import {
+  buildFileTree,
+  collectAllDirPaths,
+  ancestorDirs,
+  ChangedFilesTree,
+  type FileTreeNode,
+} from "./FileTree";
 import { createLogger, formatError } from "./logger";
 import type { Snapshot } from "./types";
 
+function createDefaultWorkingLayout(): LayoutNode {
+  return {
+    type: "split",
+    id: "wf-root-row",
+    direction: "row",
+    ratio: 0.25,
+    a: { type: "panel", id: "files" },
+    b: {
+      type: "split",
+      id: "wf-right-col",
+      direction: "column",
+      ratio: 0.62,
+      a: { type: "panel", id: "editor" },
+      b: { type: "panel", id: "staging" },
+    },
+  };
+}
+
+function createColumnsWorkingLayout(): LayoutNode {
+  return {
+    type: "split",
+    id: "wf-cols-outer",
+    direction: "row",
+    ratio: 0.24,
+    a: { type: "panel", id: "files" },
+    b: {
+      type: "split",
+      id: "wf-cols-inner",
+      direction: "row",
+      ratio: 0.62,
+      a: { type: "panel", id: "editor" },
+      b: { type: "panel", id: "staging" },
+    },
+  };
+}
+
+function createStackedWorkingLayout(): LayoutNode {
+  return {
+    type: "split",
+    id: "wf-stack-outer",
+    direction: "column",
+    ratio: 0.3,
+    a: { type: "panel", id: "files" },
+    b: {
+      type: "split",
+      id: "wf-stack-inner",
+      direction: "column",
+      ratio: 0.58,
+      a: { type: "panel", id: "editor" },
+      b: { type: "panel", id: "staging" },
+    },
+  };
+}
+
+const workingPresets: DockLayoutPreset[] = [
+  {
+    label: "Default",
+    title: "Sidebar + editor & staging",
+    icon: <PanelLeft size={13} />,
+    layout: createDefaultWorkingLayout,
+  },
+  {
+    label: "Columns",
+    title: "Three-column layout",
+    icon: <Columns3 size={13} />,
+    layout: createColumnsWorkingLayout,
+  },
+  {
+    label: "Stacked",
+    title: "Stacked layout",
+    icon: <Rows3 size={13} />,
+    layout: createStackedWorkingLayout,
+  },
+];
+
 const log = createLogger("panels");
 type Run = (method: string, ...args: any[]) => Promise<any>;
-
-type FileTreeNode =
-  | { kind: "dir"; name: string; path: string; children: FileTreeNode[] }
-  | { kind: "file"; name: string; path: string };
-
-function buildFileTree(files: string[]): FileTreeNode[] {
-  type DirMap = Map<
-    string,
-    { kind: "dir"; name: string; path: string; map: DirMap; files: FileTreeNode[] }
-  >;
-  const rootMap: DirMap = new Map();
-  const rootFiles: FileTreeNode[] = [];
-
-  for (const fullPath of files) {
-    const parts = fullPath.split("/").filter(Boolean);
-    if (!parts.length) continue;
-    let currentMap = rootMap;
-    let currentFiles = rootFiles;
-    let prefix = "";
-
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i];
-      prefix = prefix ? `${prefix}/${part}` : part;
-      if (i === parts.length - 1) {
-        currentFiles.push({ kind: "file", name: part, path: fullPath });
-      } else {
-        let dir = currentMap.get(part);
-        if (!dir) {
-          dir = {
-            kind: "dir",
-            name: part,
-            path: prefix,
-            map: new Map(),
-            files: [],
-          };
-          currentMap.set(part, dir);
-        }
-        currentMap = dir.map;
-        currentFiles = dir.files;
-      }
-    }
-  }
-
-  const toSortedNodes = (map: DirMap, fileNodes: FileTreeNode[]): FileTreeNode[] => {
-    const dirs: FileTreeNode[] = [...map.values()]
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
-      .map((d) => ({
-        kind: "dir",
-        name: d.name,
-        path: d.path,
-        children: toSortedNodes(d.map, d.files),
-      }));
-    const sortedFiles = [...fileNodes].sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-    );
-    return [...dirs, ...sortedFiles];
-  };
-
-  return toSortedNodes(rootMap, rootFiles);
-}
-
-function collectAllDirPaths(nodes: FileTreeNode[], out: string[] = []): string[] {
-  for (const node of nodes) {
-    if (node.kind === "dir") {
-      out.push(node.path);
-      collectAllDirPaths(node.children, out);
-    }
-  }
-  return out;
-}
-
-function ancestorDirs(filePath: string): string[] {
-  const parts = filePath.split("/").filter(Boolean);
-  const dirs: string[] = [];
-  for (let i = 0; i < parts.length - 1; i++) {
-    dirs.push(parts.slice(0, i + 1).join("/"));
-  }
-  return dirs;
-}
 
 export function Changes({
   snapshot,
@@ -103,12 +119,14 @@ export function Changes({
   busy,
   initialFile,
   onFileChange,
+  onFocusHistory,
 }: {
   snapshot: Snapshot;
   run: Run;
   busy: boolean;
   initialFile?: string;
   onFileChange?: (path: string) => void;
+  onFocusHistory?: (path: string) => void;
 }) {
   const [path, setPath] = useState(
       () =>
@@ -118,10 +136,17 @@ export function Changes({
     ),
     [text, setText] = useState(""),
     [original, setOriginal] = useState(""),
+    [headText, setHeadText] = useState(""),
+    [editorMode, setEditorMode] = useState<"source" | "diff">("source"),
+    [stagingView, setStagingView] = useState<"list" | "tree">("list"),
+    [diffChanges, setDiffChanges] = useState<{ count: number; current: number }>(
+      { count: 0, current: 0 },
+    ),
     [fileLoading, setFileLoading] = useState(true),
     [message, setMessage] = useState(""),
     [newPath, setNewPath] = useState(""),
     [error, setError] = useState("");
+  const diffRef = useRef<DiffHandle>(null);
 
   const tree = useMemo(() => buildFileTree(snapshot.files), [snapshot.files]);
   const allDirPaths = useMemo(() => collectAllDirPaths(tree), [tree]);
@@ -187,12 +212,19 @@ export function Changes({
     const started = performance.now();
     setFileLoading(true);
     setError("");
-    const req = rpcCancelable<string>("file", path);
-    req.promise
-      .then((t) => {
+    const workReq = rpcCancelable<string>("file", path);
+    const headReq = snapshot.head
+      ? rpcCancelable<string>("file", path, "HEAD")
+      : null;
+    Promise.all([
+      workReq.promise,
+      headReq ? headReq.promise.catch(() => "") : Promise.resolve(""),
+    ])
+      .then(([t, h]) => {
         if (active) {
           setText(t);
           setOriginal(t);
+          setHeadText(h);
           setError("");
           setFileLoading(false);
           const elapsedMs = Math.round(performance.now() - started);
@@ -213,14 +245,17 @@ export function Changes({
       });
     return () => {
       active = false;
-      req.cancel();
+      workReq.cancel();
+      headReq?.cancel();
     };
-  }, [path, snapshot.id]);
+  }, [path, snapshot.id, snapshot.head]);
 
   const dirty = text !== original;
-  const choose = (p: string) => {
-    if (dirty && !confirm("Discard unsaved editor changes?")) return;
+  const choose = (p: string, mode?: "source" | "diff") => {
+    if (p !== path && dirty && !confirm("Discard unsaved editor changes?"))
+      return;
     setPath(p);
+    if (mode) setEditorMode(mode);
     onFileChange?.(p);
   };
 
@@ -276,7 +311,7 @@ export function Changes({
           className={"tree-row tree-file " + (node.path === path ? "active" : "")}
           style={{ paddingLeft: 24 + depth * 14 }}
           title={node.path}
-          onClick={() => choose(node.path)}
+          onClick={() => choose(node.path, "source")}
         >
           <FileCode2 size={14} />
           <span className="tree-name">{node.name}</span>
@@ -285,149 +320,298 @@ export function Changes({
       );
     });
 
-  return (
-    <div className="changes-grid">
-      <aside className="file-sidebar">
-        <label className="working-branch-bar">
-          <GitBranch size={13} />
-          <select
-            aria-label="Check out branch"
-            value={snapshot.branch}
-            disabled={busy}
-            onChange={(e) => run("checkout", e.target.value)}
+  const changedStatusEntries = useMemo(
+    () =>
+      snapshot.status.filter(
+        (s) => s.head !== s.work || s.work !== s.stage,
+      ),
+    [snapshot.status],
+  );
+
+  const workingPanels: DockPanelConfig[] = [
+    {
+      id: "files",
+      title: `Working files (${snapshot.files.length})`,
+      icon: <FolderOpen size={15} />,
+      headerExtra:
+        allDirPaths.length > 0 ? (
+          <button
+            type="button"
+            className="tree-toggle-all"
+            title={allExpanded ? "Collapse all folders" : "Expand all folders"}
+            onClick={() =>
+              setExpandedDirs(allExpanded ? new Set() : new Set(allDirPaths))
+            }
           >
-            {snapshot.branch === "detached" && <option>detached</option>}
-            {snapshot.branches.map((b) => (
-              <option key={b.name}>{b.name}</option>
-            ))}
-          </select>
-        </label>
-        <div className="file-sidebar-header">
-          <h3>
-            Working files <span>{snapshot.files.length}</span>
-          </h3>
-          {allDirPaths.length > 0 && (
+            {allExpanded ? "Collapse" : "Expand"}
+          </button>
+        ) : undefined,
+      content: (
+        <aside className="file-sidebar dock-file-sidebar">
+          <label className="working-branch-bar">
+            <GitBranch size={13} />
+            <select
+              aria-label="Check out branch"
+              value={snapshot.branch}
+              disabled={busy}
+              onChange={(e) => run("checkout", e.target.value)}
+            >
+              {snapshot.branch === "detached" && <option>detached</option>}
+              {snapshot.branches.map((b) => (
+                <option key={b.name}>{b.name}</option>
+              ))}
+            </select>
+          </label>
+          <div className="file-tree" role="tree" aria-label="Working directory">
+            {renderNodes(tree)}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newPath) return;
+              if (snapshot.files.includes(newPath)) {
+                choose(newPath);
+                return;
+              }
+              run("save", newPath, "").then((s) => {
+                if (s) {
+                  setPath(newPath);
+                  onFileChange?.(newPath);
+                  setNewPath("");
+                }
+              });
+            }}
+          >
+            <input
+              aria-label="New file path"
+              placeholder="src/new-file.ts"
+              value={newPath}
+              onChange={(e) => setNewPath(e.target.value)}
+            />
+            <button disabled={busy} className="secondary">
+              <Plus size={14} />
+              New file
+            </button>
+          </form>
+          <div className="note">
+            Files stay in this browser. Export a ZIP backup before clearing site
+            data.
+          </div>
+        </aside>
+      ),
+    },
+    {
+      id: "editor",
+      title: `${path || "File viewer"}${dirty ? " • unsaved" : ""}`,
+      icon: <FileCode2 size={15} />,
+      headerExtra: (
+        <div className="toolbar file-viewer-controls">
+          <div
+            className="segmented-toggle"
+            role="group"
+            aria-label="Working file viewer mode"
+          >
             <button
               type="button"
-              className="tree-toggle-all"
-              title={allExpanded ? "Collapse all folders" : "Expand all folders"}
-              onClick={() =>
-                setExpandedDirs(allExpanded ? new Set() : new Set(allDirPaths))
-              }
+              className={editorMode === "source" ? "active" : ""}
+              onClick={() => setEditorMode("source")}
             >
-              {allExpanded ? "Collapse" : "Expand"}
+              File
+            </button>
+            <button
+              type="button"
+              className={editorMode === "diff" ? "active" : ""}
+              onClick={() => setEditorMode("diff")}
+            >
+              Diff
+            </button>
+          </div>
+          {editorMode === "diff" && !fileLoading && !error && (
+            <div
+              className="diff-nav-group"
+              role="group"
+              aria-label="Working diff change navigation"
+            >
+              <button
+                type="button"
+                className="dock-ctrl-btn"
+                title="Previous change"
+                aria-label="Previous change"
+                disabled={diffChanges.count === 0}
+                onClick={() => diffRef.current?.prevChange()}
+              >
+                <ArrowUp size={13} />
+              </button>
+              <span className="diff-nav-count">
+                {diffChanges.count > 0
+                  ? diffChanges.current > 0
+                    ? `${diffChanges.current}/${diffChanges.count}`
+                    : `${diffChanges.count}`
+                  : "0"}
+              </span>
+              <button
+                type="button"
+                className="dock-ctrl-btn"
+                title="Next change"
+                aria-label="Next change"
+                disabled={diffChanges.count === 0}
+                onClick={() => diffRef.current?.nextChange()}
+              >
+                <ArrowDown size={13} />
+              </button>
+            </div>
+          )}
+          {onFocusHistory && path && (
+            <button
+              type="button"
+              className="secondary small"
+              title={`Focus History on ${path}`}
+              onClick={() => onFocusHistory(path)}
+            >
+              <History size={13} />
+              History
             </button>
           )}
-        </div>
-        <div className="file-tree" role="tree" aria-label="Working directory">
-          {renderNodes(tree)}
-        </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!newPath) return;
-            if (snapshot.files.includes(newPath)) {
-              choose(newPath);
-              return;
-            }
-            run("save", newPath, "").then((s) => {
-              if (s) {
-                setPath(newPath);
-                onFileChange?.(newPath);
-                setNewPath("");
-              }
-            });
-          }}
-        >
-          <input
-            aria-label="New file path"
-            placeholder="src/new-file.ts"
-            value={newPath}
-            onChange={(e) => setNewPath(e.target.value)}
-          />
-          <button disabled={busy} className="secondary">
-            <Plus size={14} />
-            New file
+          <button
+            disabled={busy || fileLoading || !path || !!error}
+            onClick={async () => {
+              if (await run("save", path, text)) setOriginal(text);
+            }}
+            className="primary small"
+          >
+            Save file
           </button>
-        </form>
-        <div className="note">
-          Files stay in this browser. Export a ZIP backup before clearing site
-          data.
+          <button
+            className="secondary small"
+            disabled={busy || fileLoading || !snapshot.files.includes(path)}
+            onClick={() =>
+              confirm("Delete " + path + " from the working tree?") &&
+              run("remove", path)
+            }
+          >
+            Delete
+          </button>
         </div>
-      </aside>
-      <section className="working-editor">
-        <div className="panel-heading">
-          <span>
-            <FileCode2 size={15} />
-            {path}
-            {dirty && " • unsaved"}
-          </span>
-          <div>
-            <button
-              disabled={busy || fileLoading || !path || !!error}
-              onClick={async () => {
-                if (await run("save", path, text)) setOriginal(text);
-              }}
-              className="primary"
-            >
-              Save file
-            </button>
-            <button
-              className="secondary"
-              disabled={busy || fileLoading || !snapshot.files.includes(path)}
-              onClick={() =>
-                confirm("Delete " + path + " from the working tree?") &&
-                run("remove", path)
-              }
-            >
-              Delete
-            </button>
-          </div>
+      ),
+      content: error ? (
+        <p className="error-inline">{error}</p>
+      ) : fileLoading ? (
+        <div className="panel-loading working-editor-loading">
+          <LoaderCircle size={18} className="spin" />
+          <span>Loading {path}…</span>
         </div>
-        {error ? (
-          <p className="error-inline">{error}</p>
-        ) : fileLoading ? (
-          <div className="panel-loading working-editor-loading">
-            <LoaderCircle size={18} className="spin" />
-            <span>Loading {path}…</span>
-          </div>
-        ) : (
-          <Code value={text} onChange={setText} path={path} height="350px" />
-        )}
-        <div className="staging">
-          <div className="panel-heading">
-            <h3>Changes to commit</h3>
+      ) : editorMode === "diff" ? (
+        <div className="dock-diff-body">
+          <Diff
+            ref={diffRef}
+            before={headText}
+            after={text}
+            path={path}
+            height="100%"
+            onChangesUpdate={setDiffChanges}
+          />
+        </div>
+      ) : (
+        <div className="dock-diff-body">
+          <Code value={text} onChange={setText} path={path} height="100%" />
+        </div>
+      ),
+    },
+    {
+      id: "staging",
+      title: `Changes to commit (${changedStatusEntries.length})`,
+      icon: <GitCommitHorizontal size={15} />,
+      headerExtra: (
+        <div className="toolbar">
+          <div
+            className="segmented-toggle"
+            role="group"
+            aria-label="Changes to commit view mode"
+          >
             <button
-              className="secondary"
-              disabled={busy}
-              onClick={() => run("stage", ".")}
+              type="button"
+              className={stagingView === "list" ? "active" : ""}
+              onClick={() => setStagingView("list")}
             >
-              Stage all
+              List
+            </button>
+            <button
+              type="button"
+              className={stagingView === "tree" ? "active" : ""}
+              onClick={() => setStagingView("tree")}
+            >
+              Tree
             </button>
           </div>
-          {snapshot.status
-            .filter((s) => s.head !== s.work || s.work !== s.stage)
-            .map((s) => (
-              <div className="stage-row" key={s.path}>
-                <code>{s.path}</code>
-                <span className="pill">
-                  {s.head !== s.stage ? "Staged" : "Unstaged"}
-                  {s.work !== s.stage && s.head !== s.stage
-                    ? " + new edits"
-                    : ""}
-                </span>
-                <button disabled={busy} onClick={() => run("stage", s.path)}>
-                  Stage
-                </button>
-              </div>
-            ))}
-          {!snapshot.status.some(
-            (s) => s.head !== s.work || s.work !== s.stage,
-          ) && (
-            <p className="muted">
-              Your working tree is clean. Save a file edit to begin.
-            </p>
-          )}
+          <button
+            className="secondary small"
+            disabled={busy}
+            onClick={() => run("stage", ".")}
+          >
+            Stage all
+          </button>
+        </div>
+      ),
+      content: (
+        <div className="staging dock-staging">
+          <div className="staging-list">
+            {changedStatusEntries.length === 0 ? (
+              <p className="muted">
+                Your working tree is clean. Save a file edit to begin.
+              </p>
+            ) : stagingView === "tree" ? (
+              <ChangedFilesTree
+                items={changedStatusEntries}
+                activePath={path}
+                onSelect={(entry) => choose(entry.path, "diff")}
+                renderMeta={(entry) => (
+                  <>
+                    <span className="pill">
+                      {entry.head !== entry.stage ? "Staged" : "Unstaged"}
+                      {entry.work !== entry.stage && entry.head !== entry.stage
+                        ? " + new edits"
+                        : ""}
+                    </span>
+                    <button
+                      type="button"
+                      className="stage-action-btn"
+                      disabled={busy}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        run("stage", entry.path);
+                      }}
+                    >
+                      Stage
+                    </button>
+                  </>
+                )}
+              />
+            ) : (
+              changedStatusEntries.map((s) => (
+                <div
+                  className={"stage-row " + (s.path === path ? "active" : "")}
+                  key={s.path}
+                >
+                  <button
+                    type="button"
+                    className="stage-file-link"
+                    onClick={() => choose(s.path, "diff")}
+                  >
+                    <code>{s.path}</code>
+                  </button>
+                  <span className="pill">
+                    {s.head !== s.stage ? "Staged" : "Unstaged"}
+                    {s.work !== s.stage && s.head !== s.stage
+                      ? " + new edits"
+                      : ""}
+                  </span>
+                  <button disabled={busy} onClick={() => run("stage", s.path)}>
+                    Stage
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
           <form
             className="commit-form"
             onSubmit={async (e) => {
@@ -447,8 +631,17 @@ export function Changes({
             </button>
           </form>
         </div>
-      </section>
-    </div>
+      ),
+    },
+  ];
+
+  return (
+    <DockWorkspace
+      panels={workingPanels}
+      storageKey="gitscope-working-dock-v1"
+      defaultLayout={createDefaultWorkingLayout}
+      presets={workingPresets}
+    />
   );
 }
 

@@ -28,6 +28,13 @@ export interface DockPanelConfig {
   defaultHidden?: boolean;
 }
 
+export interface DockLayoutPreset {
+  label: string;
+  title: string;
+  icon: ReactNode;
+  layout: () => LayoutNode;
+}
+
 export type LayoutNode =
   | { type: "panel"; id: string }
   | {
@@ -227,9 +234,13 @@ function loadPersistedLayout(
 export function DockWorkspace({
   panels,
   storageKey = "gitscope-history-dock-v2",
+  defaultLayout = createDefaultHistoryLayout,
+  presets,
 }: {
   panels: DockPanelConfig[];
   storageKey?: string;
+  defaultLayout?: () => LayoutNode;
+  presets?: DockLayoutPreset[];
 }) {
   const panelMap = new Map(panels.map((p) => [p.id, p]));
   const expectedIds = panels.map((p) => p.id);
@@ -239,7 +250,7 @@ export function DockWorkspace({
 
   const [root, setRoot] = useState<LayoutNode | null>(() => {
     const saved = loadPersistedLayout(storageKey, expectedIds);
-    return saved ? saved.root : createDefaultHistoryLayout();
+    return saved ? saved.root : defaultLayout();
   });
   const [floating, setFloating] = useState<FloatingWindow[]>(() => {
     const saved = loadPersistedLayout(storageKey, expectedIds);
@@ -751,38 +762,44 @@ export function DockWorkspace({
               </button>
             );
           })}
-          <button
-            type="button"
-            className="dock-preset-btn"
-            title="Default layout"
-            onClick={() => applyPreset(createDefaultHistoryLayout())}
-          >
-            <PanelBottom size={13} />
-            Default
-          </button>
-          <button
-            type="button"
-            className="dock-preset-btn"
-            title="Three-column layout"
-            onClick={() => applyPreset(createColumnsLayout())}
-          >
-            <Columns3 size={13} />
-            Columns
-          </button>
-          <button
-            type="button"
-            className="dock-preset-btn"
-            title="Stacked layout"
-            onClick={() => applyPreset(createStackedLayout())}
-          >
-            <Rows3 size={13} />
-            Stacked
-          </button>
+          {(
+            presets || [
+              {
+                label: "Default",
+                title: "Default layout",
+                icon: <PanelBottom size={13} />,
+                layout: defaultLayout,
+              },
+              {
+                label: "Columns",
+                title: "Three-column layout",
+                icon: <Columns3 size={13} />,
+                layout: createColumnsLayout,
+              },
+              {
+                label: "Stacked",
+                title: "Stacked layout",
+                icon: <Rows3 size={13} />,
+                layout: createStackedLayout,
+              },
+            ]
+          ).map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className="dock-preset-btn"
+              title={preset.title}
+              onClick={() => applyPreset(preset.layout())}
+            >
+              {preset.icon}
+              {preset.label}
+            </button>
+          ))}
           <button
             type="button"
             className="dock-preset-btn"
             title="Reset layout"
-            onClick={() => applyPreset(createDefaultHistoryLayout())}
+            onClick={() => applyPreset(defaultLayout())}
           >
             <RotateCcw size={12} />
             Reset
@@ -801,7 +818,7 @@ export function DockWorkspace({
             <button
               type="button"
               className="secondary small"
-              onClick={() => applyPreset(createDefaultHistoryLayout())}
+              onClick={() => applyPreset(defaultLayout())}
             >
               Dock all panels
             </button>

@@ -58,3 +58,13 @@ export type Detail = {
   changed: { path: string; before: string; after: string }[];
   refs: string[];
 };
+export type BranchComparison = {
+  base: string;
+  compare: string;
+  baseOid: string;
+  compareOid: string;
+  mergeBase: string | null;
+  aheadOids: string[];
+  behindOids: string[];
+  commits: Commit[];
+};

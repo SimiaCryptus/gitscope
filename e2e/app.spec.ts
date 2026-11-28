@@ -53,6 +53,45 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.getByRole("button", { name: "Dock Commit inspector" }).first().click();
   await expect(page.locator(".dock-floating-window")).toHaveCount(0);
 
+  // Verify Commit Diff "Compare against" selector is removed, File Viewer supports Diff/File toggle + next/prev change + File history
+  await expect(page.getByLabel("Compare commit against")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Next change" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Previous change" })).toBeVisible();
+  await page.getByRole("button", { name: "Next change" }).click();
+  await page.getByRole("group", { name: "File viewer mode" }).getByRole("button", { name: "File" }).click();
+  await expect(page.getByLabel("Read-only code")).toBeVisible();
+  await page.getByRole("group", { name: "File viewer mode" }).getByRole("button", { name: "Diff" }).click();
+  await expect(page.locator(".monaco-diff-editor")).toBeVisible();
+
+  // Verify path prefix filter and File history focus button
+  await page.getByRole("button", { name: "Focus file history" }).click();
+  await expect(page.locator(".path-filter-banner")).toBeVisible();
+  await expect(page.locator(".path-filter-banner")).not.toContainText("filtering");
+  const filteredCount = await page.locator(".commit-row").count();
+  expect(filteredCount).toBeGreaterThan(0);
+  expect(filteredCount).toBeLessThan(8);
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  await expect(page.locator(".commit-row")).toHaveCount(8);
+
+  // Verify Compare branches mode shares History UI
+  await page.getByRole("group", { name: "History mode" }).getByRole("button", { name: "Compare branches" }).click();
+  await expect(page.getByLabel("Base branch")).toBeVisible();
+  await expect(page.getByLabel("Compare branch")).toBeVisible();
+  await expect(page.locator(".compare-summary")).toBeVisible();
+  await page.getByRole("group", { name: "History mode" }).getByRole("button", { name: "All" }).click();
+  await expect(page.locator(".commit-row")).toHaveCount(8);
+
+  // Verify Changed Files Tree/List toggle in Commit Inspector
+  await page.getByRole("group", { name: "Changed files view mode" }).getByRole("button", { name: "Tree" }).click();
+  await expect(page.locator(".inspector-files .changed-files-tree")).toBeVisible();
+  await page.getByRole("group", { name: "Changed files view mode" }).getByRole("button", { name: "List" }).click();
+
+  // Verify selected file is preserved across commit changes (switches to File mode when unchanged in target commit)
+  const initialViewerTitle = await page.locator('[data-panel-id="diff"] h2').textContent();
+  await page.locator(".commit-row", { hasText: "Make search case insensitive" }).click();
+  await expect(page.locator('[data-panel-id="diff"] h2')).toHaveText(initialViewerTitle!);
+  await expect(page.getByLabel("Read-only code")).toBeVisible();
+
   // Verify graph commit nodes are directly selectable
   const secondNode = page.locator(".graph-node").nth(1);
   const secondOid = await secondNode.getAttribute("data-oid");
@@ -97,9 +136,10 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   mkdirSync("artifacts", { recursive: true });
   await page.screenshot({ path: "artifacts/history.png", fullPage: true });
 
-  // Switch to Working files and verify directory tree and branch selector
+  // Switch to Working files and verify movable dock panels, directory tree, and branch selector
   await openNavAndClick("Working files");
   await expect(page).toHaveURL(/view=files/);
+  await expect(page.locator(".dock-panel")).toHaveCount(3);
   await expect(page.locator(".file-sidebar").getByLabel("Check out branch")).toBeVisible();
   await expect(page.locator(".file-tree")).toBeVisible();
   const srcDir = page.locator(".tree-dir", { hasText: "src" });
@@ -121,6 +161,22 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.reload();
   await expect(page).toHaveURL(/view=files/);
 
+  // Verify Working files Diff/Source modes, Changes to commit Tree/List toggle, and non-blank diff selection
+  await page.getByLabel("New file path").fill("src/notes.txt");
+  await page.getByRole("button", { name: "New file" }).click();
+  await expect(page.locator('[data-panel-id="staging"] .stage-row')).toHaveCount(1);
+  await page.getByRole("group", { name: "Changes to commit view mode" }).getByRole("button", { name: "Tree" }).click();
+  await expect(page.locator('[data-panel-id="staging"] .changed-files-tree')).toBeVisible();
+  await page.getByRole("group", { name: "Changes to commit view mode" }).getByRole("button", { name: "List" }).click();
+  await page.locator(".stage-file-link").first().click();
+  await expect(page.locator('[data-panel-id="editor"] .monaco-diff-editor')).toBeVisible();
+  await page.locator(".tree-file", { hasText: "README.md" }).click();
+  await expect(page.locator('[data-panel-id="editor"] [aria-label="Code editor"]')).toBeVisible();
+  await page.getByRole("button", { name: "Stage all" }).click();
+  await page.getByLabel("Commit message").fill("Add notes");
+  await page.getByRole("button", { name: "Commit staged" }).click();
+  await expect(page.locator('[data-panel-id="staging"] .stage-row')).toHaveCount(0);
+
   // Terminal branch creation
   await openNavAndClick("Terminal");
   await page.getByLabel("Git command").fill("git branch release/v2");
@@ -140,10 +196,10 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
     await navigator.serviceWorker.ready;
   });
   await page.reload();
-  await expect(page.locator(".commit-row")).toHaveCount(8);
+  await expect(page.locator(".commit-row")).toHaveCount(9);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator(".commit-row")).toHaveCount(8);
+  await expect(page.locator(".commit-row")).toHaveCount(9);
   await context.setOffline(false);
 
   // Mobile layout check

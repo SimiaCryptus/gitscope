@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { linkVertical } from "d3";
 import { layout } from "./algorithms";
-import type { Snapshot } from "./types";
+import type { Commit, Snapshot } from "./types";
 
 const colors = ["#b5f477", "#b69bff", "#70c6ff", "#ffb580", "#fb92bc"];
 const ROW_HEIGHT = 62;
@@ -11,18 +11,23 @@ const LABEL_GAP = 16;
 
 export default function Graph({
   snapshot,
+  commits,
+  badges,
   selected,
   onSelect,
   query,
 }: {
   snapshot: Snapshot;
+  commits?: Commit[];
+  badges?: Map<string, { label: string; kind: "ahead" | "behind" | "base" }>;
   selected: string;
   onSelect: (oid: string) => void;
   query: string;
 }) {
+  const sourceCommits = commits ?? snapshot.commits;
   const { nodes, edges, graphWidth, minTableWidth, totalHeight } =
     useMemo(() => {
-      const laidOut = layout(snapshot.commits);
+      const laidOut = layout(sourceCommits);
       const map = new Map(laidOut.map((n) => [n.oid, n]));
       const link = linkVertical<
         { source: { x: number; y: number }; target: { x: number; y: number } },
@@ -67,7 +72,7 @@ export default function Graph({
         minTableWidth: minWidth,
         totalHeight: laidOut.length * ROW_HEIGHT,
       };
-    }, [snapshot.commits]);
+    }, [sourceCommits]);
 
   const branchesByOid = useMemo(() => {
     const map = new Map<string, Snapshot["branches"]>();
@@ -125,6 +130,7 @@ export default function Graph({
               .includes(normalizedQuery);
           const nodeBranches = branchesByOid.get(n.oid) || [];
           const nodeTags = tagsByOid.get(n.oid) || [];
+          const badge = badges?.get(n.oid);
 
           return (
             <button
@@ -141,8 +147,14 @@ export default function Graph({
                   <b title={n.message}>{n.message}</b>
                   {(nodeBranches.length > 0 ||
                     nodeTags.length > 0 ||
-                    snapshot.head === n.oid) && (
+                    snapshot.head === n.oid ||
+                    badge) && (
                     <span className="ref-list">
+                      {badge && (
+                        <em className={`ref compare-${badge.kind}`}>
+                          {badge.label}
+                        </em>
+                      )}
                       {nodeBranches.map((b) => (
                         <em
                           className={

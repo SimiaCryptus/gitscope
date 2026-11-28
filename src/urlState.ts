@@ -18,7 +18,9 @@ export interface UrlState {
   ws?: string;
   view?: ViewName;
   commit?: string;
-  compare?: string;
+  base?: string;
+  head?: string;
+  path?: string;
   file?: string;
   q?: string;
   modal?: LinkableModal;
@@ -50,8 +52,14 @@ export function parseUrlState(search: string): UrlState {
   const commit = params.get("commit")?.trim();
   if (commit) state.commit = commit;
 
-  const compare = params.get("compare")?.trim();
-  if (compare) state.compare = compare;
+  const base = params.get("base")?.trim();
+  if (base) state.base = base;
+
+  const head = params.get("head")?.trim();
+  if (head) state.head = head;
+
+  const path = params.get("path")?.trim();
+  if (path) state.path = path;
 
   const file = params.get("file")?.trim();
   if (file) state.file = file;
@@ -84,8 +92,14 @@ export function serializeUrlState(
   const slug = state.view ? viewToSlug(state.view) : undefined;
   if (slug && slug !== "history") params.set("view", slug);
   if (state.commit) params.set("commit", state.commit);
-  if (state.compare && (!state.view || state.view === "History")) {
-    params.set("compare", state.compare);
+  if (state.base && (!state.view || state.view === "History")) {
+    params.set("base", state.base);
+  }
+  if (state.head && (!state.view || state.view === "History")) {
+    params.set("head", state.head);
+  }
+  if (state.path && (!state.view || state.view === "History")) {
+    params.set("path", state.path);
   }
   if (state.file) params.set("file", state.file);
   if (state.q && (!state.view || state.view === "History")) {
@@ -104,7 +118,9 @@ export function urlStatesEqual(a: UrlState, b: UrlState): boolean {
     (a.ws || "") === (b.ws || "") &&
     (a.view || "History") === (b.view || "History") &&
     (a.commit || "") === (b.commit || "") &&
-    (a.compare || "") === (b.compare || "") &&
+    (a.base || "") === (b.base || "") &&
+    (a.head || "") === (b.head || "") &&
+    (a.path || "") === (b.path || "") &&
     (a.file || "") === (b.file || "") &&
     (a.q || "") === (b.q || "") &&
     (a.modal || "") === (b.modal || "")

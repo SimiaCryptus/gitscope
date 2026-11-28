@@ -4,7 +4,7 @@
 
 A local-first visual Git workspace with real Git objects, an interactive commit graph, three-way conflict resolution and an offline experiment lab.
 
-[Open GitScope](https://aadi90392.github.io/gitscope/) · [Checks](https://github.com/aadi90392/gitscope/actions)
+[Open GitScope](https://gitscope.cognotik.com/) · [Source](https://github.com/SimiaCryptus/gitscope)
 
 ![GitScope repository workspace](docs/workspace.png)
 
@@ -57,7 +57,7 @@ Requires Node.js 24 and npm.
 ```sh
 npm ci
 npm run dev
-# http://127.0.0.1:5175/gitscope/
+# http://127.0.0.1:5175/
 
 npm test
 npm run build

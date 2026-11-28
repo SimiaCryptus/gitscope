@@ -13,6 +13,7 @@ import type {
   Snapshot,
   Commit,
   Detail,
+  BranchComparison,
   WorkspaceBackendKind,
   WorkspaceSummary,
   CatalogRepo,
@@ -877,6 +878,34 @@ export class Engine {
       throw e;
     }
   }
+  async fileAtCommit(
+    path: string,
+    ref: string,
+  ): Promise<{ exists: boolean; content: string }> {
+    safePath(path);
+    try {
+      const oid = await this.oid(ref);
+      const { blob } = await git.readBlob({
+        ...this.ctx,
+        oid,
+        filepath: path,
+      });
+      try {
+        return { exists: true, content: decode(blob) };
+      } catch {
+        return { exists: true, content: "[Binary file — export to inspect]" };
+      }
+    } catch (e: any) {
+      if (
+        e?.code === "NotFoundError" ||
+        e?.name === "NotFoundError" ||
+        e?.code === "ENOENT"
+      ) {
+        return { exists: false, content: "" };
+      }
+      throw e;
+    }
+  }
   async save(path: string, text: string) {
     safePath(path);
     if (new TextEncoder().encode(text).length > 1024 * 1024)
@@ -1139,6 +1168,180 @@ export class Engine {
       log.debug("Commit detail performance breakdown", perfData);
     }
     return result;
+  }
+  async filterCommitsByPath(prefix: string, oids?: string[]): Promise<string[]> {
+    const normalized = (prefix || "").trim().replace(/^\/+|\/+$/g, "");
+    const targetOids = oids && oids.length ? oids : (await this.snapshot()).commits.map((c) => c.oid);
+    if (!normalized) return targetOids;
+
+    const parts = normalized.split("/").filter(Boolean);
+    if (!parts.length) return targetOids;
+
+    const commitCache = new Map<string, { tree: string; parent: string[] } | null>();
+    const treeCache = new Map<string, { path: string; oid: string; mode: string; type: string }[]>();
+    const sigCache = new Map<string, string | null>();
+
+    const getCommit = async (oid: string) => {
+      if (commitCache.has(oid)) return commitCache.get(oid)!;
+      try {
+        const { commit } = await git.readCommit({ ...this.ctx, oid });
+        const info = { tree: commit.tree, parent: commit.parent };
+        commitCache.set(oid, info);
+        return info;
+      } catch {
+        commitCache.set(oid, null);
+        return null;
+      }
+    };
+
+    const getTree = async (oid: string) => {
+      if (!oid) return [];
+      const cached = treeCache.get(oid);
+      if (cached) return cached;
+      try {
+        const { tree } = await git.readTree({ ...this.ctx, oid });
+        treeCache.set(oid, tree);
+        return tree;
+      } catch {
+        treeCache.set(oid, []);
+        return [];
+      }
+    };
+
+    const resolveSignature = async (rootTreeOid: string): Promise<string | null> => {
+      if (!rootTreeOid) return null;
+      if (sigCache.has(rootTreeOid)) return sigCache.get(rootTreeOid)!;
+      let currentTreeOid = rootTreeOid;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const entries = await getTree(currentTreeOid);
+        const next = entries.find((e) => e.path === parts[i] && e.type === "tree");
+        if (!next) {
+          sigCache.set(rootTreeOid, null);
+          return null;
+        }
+        currentTreeOid = next.oid;
+      }
+      const last = parts[parts.length - 1];
+      const entries = await getTree(currentTreeOid);
+      const exact = entries.find((e) => e.path === last);
+      if (exact) {
+        const sig = `${exact.type}:${exact.oid}`;
+        sigCache.set(rootTreeOid, sig);
+        return sig;
+      }
+      const partial = entries
+        .filter((e) => e.path.startsWith(last))
+        .sort((a, b) => a.path.localeCompare(b.path));
+      if (!partial.length) {
+        sigCache.set(rootTreeOid, null);
+        return null;
+      }
+      const sig = partial.map((e) => `${e.path}:${e.type}:${e.oid}`).join("|");
+      sigCache.set(rootTreeOid, sig);
+      return sig;
+    };
+
+    const matched: string[] = [];
+    for (const oid of targetOids) {
+      const info = await getCommit(oid);
+      if (!info) continue;
+      const curSig = await resolveSignature(info.tree);
+      if (!info.parent.length) {
+        if (curSig !== null) matched.push(oid);
+        continue;
+      }
+      const parentSigs = await Promise.all(
+        info.parent.map(async (pOid) => {
+          const pInfo = await getCommit(pOid);
+          return pInfo ? resolveSignature(pInfo.tree) : null;
+        }),
+      );
+      // Git TREESAME semantics: include if signature differs from all parents
+      if (parentSigs.every((pSig) => pSig !== curSig)) {
+        matched.push(oid);
+      }
+    }
+    return matched;
+  }
+  async compareBranches(
+    baseBranch: string,
+    compareBranch: string,
+  ): Promise<BranchComparison> {
+    const baseOid = await this.oid(baseBranch);
+    const compareOid = await this.oid(compareBranch);
+    let mergeBase: string | null = null;
+    try {
+      const bases = await git.findMergeBase({
+        ...this.ctx,
+        oids: [baseOid, compareOid],
+      });
+      mergeBase = bases[0] || null;
+    } catch {
+      mergeBase = null;
+    }
+
+    const walkReachable = async (startOid: string) => {
+      const visited = new Map<string, Commit>();
+      const queue = [startOid];
+      while (queue.length && visited.size < this.commitLimit) {
+        const oid = queue.shift()!;
+        if (visited.has(oid)) continue;
+        try {
+          const { commit: c } = await git.readCommit({ ...this.ctx, oid });
+          visited.set(oid, {
+            oid,
+            message: c.message.trim(),
+            parents: c.parent,
+            author: c.author.name,
+            time: c.author.timestamp,
+          });
+          queue.push(...c.parent);
+        } catch {
+          // Shallow boundary
+        }
+      }
+      return visited;
+    };
+
+    const [baseMap, compareMap] = await Promise.all([
+      walkReachable(baseOid),
+      walkReachable(compareOid),
+    ]);
+
+    const aheadOids: string[] = [];
+    const behindOids: string[] = [];
+    const combined = new Map<string, Commit>();
+
+    for (const [oid, commit] of compareMap) {
+      if (!baseMap.has(oid)) {
+        aheadOids.push(oid);
+        combined.set(oid, commit);
+      }
+    }
+    for (const [oid, commit] of baseMap) {
+      if (!compareMap.has(oid)) {
+        behindOids.push(oid);
+        combined.set(oid, commit);
+      }
+    }
+    if (mergeBase) {
+      const mbCommit = baseMap.get(mergeBase) || compareMap.get(mergeBase);
+      if (mbCommit) combined.set(mergeBase, mbCommit);
+    } else if (baseOid === compareOid) {
+      const sameCommit = baseMap.get(baseOid);
+      if (sameCommit) combined.set(baseOid, sameCommit);
+    }
+
+    return {
+      base: baseBranch,
+      compare: compareBranch,
+      baseOid,
+      compareOid,
+      mergeBase,
+      aheadOids,
+      behindOids,
+      commits: topo([...combined.values()]),
+    };
   }
   async merge(target: string, kind: "merge" | "cherry-pick" = "merge") {
     await this.clean();
@@ -1420,6 +1623,7 @@ export class Engine {
       "create",
       "snapshot",
       "file",
+      "fileAtCommit",
       "save",
       "remove",
       "stage",
@@ -1428,6 +1632,8 @@ export class Engine {
       "checkout",
       "tag",
       "detail",
+      "filterCommitsByPath",
+      "compareBranches",
       "merge",
       "export",
       "import",

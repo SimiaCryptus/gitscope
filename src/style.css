@@ -758,8 +758,14 @@ main {
 .dock-diff-body {
   flex: 1;
   min-height: 220px;
+  height: 100%;
   width: 100%;
   display: flex;
+  flex-direction: column;
+}
+.dock-diff-body > div {
+  flex: 1;
+  min-height: 0;
 }
 .dock-drop-overlay {
   position: absolute;
@@ -1244,6 +1250,234 @@ main {
   padding: 4px 8px;
   max-width: 220px;
   font-size: 9px;
+}
+
+/* ── Segmented toggles, path filter, branch compare & diff navigation ── */
+.segmented-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: #10141b;
+  border: 1px solid #2b3440;
+  border-radius: 5px;
+  padding: 2px;
+  gap: 2px;
+}
+.segmented-toggle button {
+  padding: 3px 8px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 500;
+  color: #8a97aa;
+  white-space: nowrap;
+}
+.segmented-toggle button:hover:not(:disabled) {
+  color: #e6ecf5;
+}
+.segmented-toggle button.active {
+  background: #25331d;
+  color: #c8f39d;
+  box-shadow: inset 0 0 0 1px #425d31;
+}
+.path-filter-box input {
+  width: 140px;
+}
+.filter-clear-btn {
+  padding: 2px;
+  border-radius: 3px;
+  color: #8594aa;
+}
+.filter-clear-btn:hover {
+  background: #232a36;
+  color: #ffffff;
+}
+.path-filter-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  background: #1b2419;
+  border-bottom: 1px solid #304429;
+  color: #c3e6a3;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.path-filter-banner code {
+  background: #24331e;
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: #dcf8bf;
+}
+.filter-clear-link {
+  margin-left: auto;
+  font-size: 10px;
+  color: #9ec57f;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.branch-compare-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  background: #141923;
+  border-bottom: 1px solid #28303e;
+  flex-shrink: 0;
+}
+.branch-select-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: #8a97ab;
+}
+.branch-select-label select {
+  padding: 4px 8px;
+  font-size: 10px;
+  max-width: 180px;
+}
+.compare-summary {
+  font-size: 10px;
+  color: #96a4b8;
+  margin-left: auto;
+}
+.compare-summary strong {
+  color: #d6e4cc;
+}
+.active-filter-btn {
+  background: #25331d;
+  border-color: #4a6837;
+  color: #ccf5a4;
+}
+.ref.compare-ahead {
+  background: #22351d;
+  border-color: #3f6332;
+  color: #bdf08f;
+}
+.ref.compare-behind {
+  background: #36252c;
+  border-color: #5b3b49;
+  color: #eeb0c4;
+}
+.ref.compare-base {
+  background: #212e3d;
+  border-color: #39506b;
+  color: #9ec9f8;
+}
+.file-viewer-controls {
+  gap: 6px;
+}
+.diff-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: #10141b;
+  border: 1px solid #2b3440;
+  border-radius: 5px;
+  padding: 1px 4px;
+}
+.diff-nav-count {
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+  color: #95a3b8;
+  min-width: 24px;
+  text-align: center;
+}
+.dock-file-sidebar {
+  border-right: 0;
+  background: transparent;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px;
+}
+.dock-file-sidebar .file-tree {
+  max-height: none;
+  flex: 1;
+  min-height: 0;
+}
+.dock-staging {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px 14px;
+  overflow: auto;
+}
+.staging-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.stage-file-link {
+  color: #c9d5e6;
+  padding: 0;
+  font-size: 11px;
+}
+.stage-file-link:hover {
+  color: var(--green);
+  text-decoration: underline;
+}
+.stage-row.active .stage-file-link {
+  color: var(--green);
+}
+.inspector-files-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 8px;
+}
+.inspector-files-header h4 {
+  padding: 0;
+  gap: 6px;
+}
+.changed-files-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.changed-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 4px;
+  padding: 3px 6px 3px 0;
+  min-width: 0;
+}
+.changed-tree-row:hover {
+  background: #202734;
+}
+.changed-tree-row.active {
+  background: #222b30;
+}
+.changed-tree-row.active .changed-tree-file-btn {
+  color: #bad39f;
+}
+.changed-tree-file-btn {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  padding: 4px 4px;
+  font-size: 11px;
+  color: #97a5b9;
+  text-align: left;
+}
+.changed-tree-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.changed-status-badge {
+  color: #b5dc8d;
+  font-size: 9px;
+}
+.stage-action-btn {
+  color: #b4d594;
+  font-size: 11px;
+  padding: 2px 6px;
 }
 
 /* ── Working Files directory tree ── */
