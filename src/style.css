@@ -368,6 +368,19 @@ svg {
   padding: 7px;
   border-radius: 5px;
 }
+.install-button {
+  border: 1px solid #496535;
+  background: #22301b;
+  color: #c9f6a1;
+  padding: 5px 10px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.install-button:hover:not(:disabled) {
+  background: #2b3d22;
+  color: #e2fcc8;
+}
 main {
   padding: 32px 30px 20px;
   max-width: 1800px;
@@ -993,6 +1006,21 @@ footer > span {
   z-index: 100;
   font-size: 12px;
   max-width: 90vw;
+}
+.update-toast {
+  bottom: 95px;
+}
+.toast-action {
+  background: #b5f477;
+  color: #101319;
+  padding: 5px 10px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 11px;
+}
+.toast-action:hover:not(:disabled) {
+  background: #cbf89d;
+  color: #101319;
 }
 .empty {
   padding: 55px 25px;

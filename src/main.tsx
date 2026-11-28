@@ -29,9 +29,15 @@ import {
   ChevronRight,
   LoaderCircle,
   WifiOff,
+  RefreshCw,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
 import { rpc, useStore } from "./store";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
 import type { Snapshot, Detail } from "./types";
 import Graph from "./Graph";
 import { Diff } from "./Editor";
@@ -75,7 +81,15 @@ function App() {
     [modal, setModal] = useState(""),
     [name, setName] = useState(""),
     [mobile, setMobile] = useState(false),
-    [offline, setOffline] = useState(!navigator.onLine);
+    [offline, setOffline] = useState(!navigator.onLine),
+    [installPrompt, setInstallPrompt] =
+      useState<BeforeInstallPromptEvent | null>(null),
+    [installed, setInstalled] = useState(
+      () =>
+        window.matchMedia?.("(display-mode: standalone)").matches ||
+        Boolean((navigator as any).standalone),
+    ),
+    [updateSW, setUpdateSW] = useState<(() => Promise<void>) | null>(null);
   const upload = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
   const selectedCommit = s?.commits.find((c) => c.oid === selected);
@@ -133,11 +147,32 @@ function App() {
       }
     })();
     const update = () => setOffline(!navigator.onLine);
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setInstallPrompt(null);
+      setInstalled(true);
+      setToast("GitScope installed on this device.");
+    };
+    const applyUpdate = registerSW({
+      onNeedRefresh() {
+        setUpdateSW(() => () => applyUpdate(true));
+      },
+      onOfflineReady() {
+        console.info("GitScope is ready offline.");
+      },
+    });
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onAppInstalled);
     return () => {
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onAppInstalled);
     };
   }, []);
   useEffect(() => {
@@ -329,6 +364,19 @@ function App() {
             </span>
           </div>
           <div className="top-actions">
+            {installPrompt && !installed && (
+              <button
+                className="install-button"
+                onClick={async () => {
+                  await installPrompt.prompt();
+                  const { outcome } = await installPrompt.userChoice;
+                  if (outcome === "accepted") setInstallPrompt(null);
+                }}
+              >
+                <Download size={13} />
+                Install app
+              </button>
+            )}
             <span className="connection">
               <span className="dot green" />
               {offline ? "Offline workspace" : "Local-first"}
@@ -796,6 +844,21 @@ function App() {
           {toast}
         </div>
       )}
+      {updateSW && (
+        <div className="toast update-toast" role="status">
+          <RefreshCw size={16} />
+          <span>A new version of GitScope is ready.</span>
+          <button className="toast-action" onClick={() => updateSW()}>
+            Reload to update
+          </button>
+          <button
+            aria-label="Dismiss update"
+            onClick={() => setUpdateSW(null)}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
       {modal && (
         <div
           className="modal-backdrop"
@@ -943,9 +1006,4 @@ function App() {
 function CheckCircle2Fallback() {
   return <Check size={18} />;
 }
-registerSW({
-  onOfflineReady() {
-    console.info("GitScope is ready offline.");
-  },
-});
 createRoot(document.getElementById("root")!).render(<App />);
