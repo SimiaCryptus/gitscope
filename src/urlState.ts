@@ -1,11 +1,7 @@
 export const VIEW_SLUGS = {
   History: "history",
   "Working files": "files",
-  "Time machine": "timeline",
-  "Merge lab": "merge",
-  Detective: "detective",
   "Rewrite simulator": "simulator",
-  Challenges: "challenges",
   Terminal: "terminal",
 } as const;
 

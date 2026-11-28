@@ -52,6 +52,7 @@ export function topo(commits: Commit[]) {
   return result;
 }
 export function layout(commits: Commit[]) {
+  const present = new Set(commits.map((c) => c.oid));
   const lanes: string[] = [];
   const nodes = commits.map((c, index) => {
     let lane = lanes.indexOf(c.oid);
@@ -62,6 +63,7 @@ export function layout(commits: Commit[]) {
     }
     lanes[lane] = "";
     c.parents.forEach((p, i) => {
+      if (!present.has(p)) return;
       if (!lanes.includes(p)) {
         let target = i === 0 ? lane : lanes.indexOf("");
         if (target < 0) target = lanes.length;

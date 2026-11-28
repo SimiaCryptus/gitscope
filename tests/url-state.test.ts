@@ -12,25 +12,27 @@ describe("urlState", () => {
   it("maps views and slugs round-trip", () => {
     expect(viewToSlug("History")).toBe("history");
     expect(viewToSlug("Working files")).toBe("files");
-    expect(viewToSlug("Time machine")).toBe("timeline");
-    expect(viewToSlug("Merge lab")).toBe("merge");
-    expect(viewToSlug("Detective")).toBe("detective");
     expect(viewToSlug("Rewrite simulator")).toBe("simulator");
-    expect(viewToSlug("Challenges")).toBe("challenges");
     expect(viewToSlug("Terminal")).toBe("terminal");
 
-    expect(slugToView("merge")).toBe("Merge lab");
+    expect(slugToView("files")).toBe("Working files");
     expect(slugToView("FILES")).toBe("Working files");
+    expect(slugToView("simulator")).toBe("Rewrite simulator");
+    expect(slugToView("terminal")).toBe("Terminal");
+    expect(slugToView("merge")).toBeUndefined();
+    expect(slugToView("timeline")).toBeUndefined();
+    expect(slugToView("detective")).toBeUndefined();
+    expect(slugToView("challenges")).toBeUndefined();
     expect(slugToView("unknown")).toBeUndefined();
   });
 
   it("parses and serializes URL state cleanly", () => {
     const parsed = parseUrlState(
-      "?ws=abc-123&view=merge&commit=deadbeef&file=src%2Fapp.ts&modal=about",
+      "?ws=abc-123&view=files&commit=deadbeef&file=src%2Fapp.ts&modal=about",
     );
     expect(parsed).toEqual({
       ws: "abc-123",
-      view: "Merge lab",
+      view: "Working files",
       commit: "deadbeef",
       file: "src/app.ts",
       modal: "about",
@@ -38,7 +40,7 @@ describe("urlState", () => {
 
     const url = serializeUrlState(parsed, "/gitscope/", "");
     expect(url).toBe(
-      "/gitscope/?ws=abc-123&view=merge&commit=deadbeef&file=src%2Fapp.ts&modal=about",
+      "/gitscope/?ws=abc-123&view=files&commit=deadbeef&file=src%2Fapp.ts&modal=about",
     );
   });
 

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import * as git from "isomorphic-git";
 import { Engine } from "../src/engine";
 import { mergeText, topo, layout, safePath } from "../src/algorithms";
 import { zipSync, strToU8 } from "fflate";
@@ -32,29 +33,15 @@ afterEach(async () => {
   await fs.promises.rm(root, { recursive: true, force: true });
 });
 describe("real Git repository operations", () => {
-  it("builds divergent demo history with actual objects and safe merges", async () => {
+  it("builds divergent demo history with actual objects and rejects conflicting merges cleanly", async () => {
     const s = await e.demo();
     expect(s.commits).toHaveLength(8);
     expect(s.branches).toHaveLength(4);
     expect(s.tags[0].name).toBe("v1.0.0");
     const head = s.head;
-    const merged = await e.merge("feature/dark-mode");
-    expect(merged.pending?.conflicts).toHaveLength(1);
-    expect(merged.head).toBe(head);
+    await expect(e.merge("feature/dark-mode")).rejects.toThrow("conflicts");
+    expect((await e.snapshot()).head).toBe(head);
     expect(await e.file("src/config.ts")).toContain('"light"');
-    await expect(e.finish()).rejects.toThrow("Resolve every");
-    const conflict = merged.pending!.conflicts[0];
-    await expect(e.resolve(conflict.path, "<<<<<<< current")).rejects.toThrow(
-      "markers",
-    );
-    await e.resolve(conflict.path, conflict.theirs);
-    const done = await e.finish();
-    expect(done.pending).toBeNull();
-    expect(done.commits.find((c) => c.oid === done.head)?.parents).toHaveLength(
-      2,
-    );
-    expect(await e.file("src/config.ts")).toContain('"dark"');
-    expect(await e.file("src/theme.css")).toContain("color-scheme");
   });
   it("rejects branch checkout with uncommitted files", async () => {
     await e.create("real");
@@ -93,14 +80,6 @@ describe("real Git repository operations", () => {
     expect(await e.file("docs/guide.md")).toContain("Getting started");
     expect(await e.file("src/search.ts")).toContain("toLowerCase");
   });
-  it("aborts without modifying worktree or head", async () => {
-    const s = await e.demo();
-    await e.merge("feature/dark-mode");
-    const result = await e.abort();
-    expect(result.head).toBe(s.head);
-    expect(result.pending).toBeNull();
-    expect(await e.file("src/config.ts")).toContain("light");
-  });
   it("exports and imports complete Git history into isolated workspace", async () => {
     const s = await e.demo();
     const bytes = await e.export();
@@ -128,16 +107,14 @@ describe("real Git repository operations", () => {
       ),
     ).rejects.toThrow("Unsafe");
   });
-  it("retains staged deletions and line attribution", async () => {
+  it("retains staged deletions cleanly", async () => {
     await e.create("repo");
     await e.save("a.txt", "one\ntwo\n");
     await e.stage(".");
-    const first = await e.commit("first");
+    await e.commit("first");
     await e.save("a.txt", "one\nchanged\n");
     await e.stage(".");
-    const second = await e.commit("second");
-    const blame = await e.blame("a.txt");
-    expect(blame.map((l) => l.oid)).toEqual([first.head, second.head]);
+    await e.commit("second");
     await e.remove("a.txt");
     await e.stage(".");
     await e.commit("delete");
@@ -149,6 +126,58 @@ describe("real Git repository operations", () => {
     await expect(e.terminal("git push")).rejects.toThrow("Unsupported");
     await e.terminal("git branch feature/test");
     expect(await e.terminal("git branch")).toContain("feature/test");
+  });
+  it("loads commit detail cleanly when tree contains submodules or missing shallow parents", async () => {
+    await e.create("repo-sub");
+    const blobOid = await git.writeBlob({
+      ...e.ctx,
+      blob: new TextEncoder().encode("hello\n"),
+    });
+    const submoduleOid = "e3f6581dd1cc6b69780be29226764cdc22e7d717";
+    const missingParentOid = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const subTreeOid = await git.writeTree({
+      ...e.ctx,
+      tree: [
+        {
+          mode: "160000",
+          path: "sub",
+          oid: submoduleOid,
+          type: "commit",
+        },
+      ],
+    });
+    const treeOid = await git.writeTree({
+      ...e.ctx,
+      tree: [
+        { mode: "100644", path: "README.md", oid: blobOid, type: "blob" },
+        { mode: "040000", path: "libs", oid: subTreeOid, type: "tree" },
+      ],
+    });
+    const commitOid = await git.writeCommit({
+      ...e.ctx,
+      commit: {
+        message: "Commit with submodule and shallow parent\n",
+        tree: treeOid,
+        parent: [missingParentOid],
+        author: {
+          name: "Tester",
+          email: "t@example.com",
+          timestamp: 1700000000,
+          timezoneOffset: 0,
+        },
+        committer: {
+          name: "Tester",
+          email: "t@example.com",
+          timestamp: 1700000000,
+          timezoneOffset: 0,
+        },
+      },
+    });
+    const detail = await e.detail(commitOid);
+    expect(detail.files).toContain("README.md");
+    expect(detail.files).toContain("libs/sub");
+    const subDiff = detail.changed.find((c) => c.path === "libs/sub");
+    expect(subDiff?.after).toContain(submoduleOid);
   });
 });
 describe("merge and graph algorithms", () => {
@@ -167,6 +196,15 @@ describe("merge and graph algorithms", () => {
     ];
     expect(topo(commits).map((c) => c.oid)).toEqual(["b", "a"]);
     expect(layout(topo(commits)).map((n) => n.index)).toEqual([0, 1]);
+  });
+  it("does not leak lanes for parents outside the loaded commit window", () => {
+    const commits = [
+      { oid: "c1", parents: ["missing1"], time: 3, message: "1", author: "u" },
+      { oid: "c2", parents: ["missing2"], time: 2, message: "2", author: "u" },
+      { oid: "c3", parents: ["missing3"], time: 1, message: "3", author: "u" },
+    ];
+    const laidOut = layout(commits);
+    expect(Math.max(...laidOut.map((n) => n.lane))).toBe(0);
   });
   it("rejects unsafe working paths", () => {
     for (const p of ["../x", "/a", ".git/config", "src/../x", "src\\a"])

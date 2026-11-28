@@ -1,27 +1,104 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
-  GitMerge,
-  Check,
-  ArrowRight,
   ArrowUp,
   ArrowDown,
   RotateCcw,
-  Search,
   FlaskConical,
-  CheckCircle2,
   TerminalSquare,
-  Play,
-  Pause,
-  Clock,
   FileCode2,
+  Folder,
+  FolderOpen,
+  ChevronRight,
+  ChevronDown,
   Plus,
 } from "lucide-react";
 import { rpc } from "./store";
-import { Code, Diff } from "./Editor";
+import { Code } from "./Editor";
 import { createLogger, formatError } from "./logger";
-import type { Snapshot, Detail } from "./types";
+import type { Snapshot } from "./types";
+
 const log = createLogger("panels");
 type Run = (method: string, ...args: any[]) => Promise<any>;
+
+type FileTreeNode =
+  | { kind: "dir"; name: string; path: string; children: FileTreeNode[] }
+  | { kind: "file"; name: string; path: string };
+
+function buildFileTree(files: string[]): FileTreeNode[] {
+  type DirMap = Map<
+    string,
+    { kind: "dir"; name: string; path: string; map: DirMap; files: FileTreeNode[] }
+  >;
+  const rootMap: DirMap = new Map();
+  const rootFiles: FileTreeNode[] = [];
+
+  for (const fullPath of files) {
+    const parts = fullPath.split("/").filter(Boolean);
+    if (!parts.length) continue;
+    let currentMap = rootMap;
+    let currentFiles = rootFiles;
+    let prefix = "";
+
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      prefix = prefix ? `${prefix}/${part}` : part;
+      if (i === parts.length - 1) {
+        currentFiles.push({ kind: "file", name: part, path: fullPath });
+      } else {
+        let dir = currentMap.get(part);
+        if (!dir) {
+          dir = {
+            kind: "dir",
+            name: part,
+            path: prefix,
+            map: new Map(),
+            files: [],
+          };
+          currentMap.set(part, dir);
+        }
+        currentMap = dir.map;
+        currentFiles = dir.files;
+      }
+    }
+  }
+
+  const toSortedNodes = (map: DirMap, fileNodes: FileTreeNode[]): FileTreeNode[] => {
+    const dirs: FileTreeNode[] = [...map.values()]
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+      .map((d) => ({
+        kind: "dir",
+        name: d.name,
+        path: d.path,
+        children: toSortedNodes(d.map, d.files),
+      }));
+    const sortedFiles = [...fileNodes].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+    );
+    return [...dirs, ...sortedFiles];
+  };
+
+  return toSortedNodes(rootMap, rootFiles);
+}
+
+function collectAllDirPaths(nodes: FileTreeNode[], out: string[] = []): string[] {
+  for (const node of nodes) {
+    if (node.kind === "dir") {
+      out.push(node.path);
+      collectAllDirPaths(node.children, out);
+    }
+  }
+  return out;
+}
+
+function ancestorDirs(filePath: string): string[] {
+  const parts = filePath.split("/").filter(Boolean);
+  const dirs: string[] = [];
+  for (let i = 0; i < parts.length - 1; i++) {
+    dirs.push(parts.slice(0, i + 1).join("/"));
+  }
+  return dirs;
+}
+
 export function Changes({
   snapshot,
   run,
@@ -46,11 +123,66 @@ export function Changes({
     [message, setMessage] = useState(""),
     [newPath, setNewPath] = useState(""),
     [error, setError] = useState("");
+
+  const tree = useMemo(() => buildFileTree(snapshot.files), [snapshot.files]);
+  const allDirPaths = useMemo(() => collectAllDirPaths(tree), [tree]);
+
+  const [expandedDirs, setExpandedDirs] = useState<Set<string>>(() => {
+    if (snapshot.files.length <= 60) {
+      return new Set(allDirPaths);
+    }
+    const initial = new Set<string>(ancestorDirs(path));
+    for (const node of tree) {
+      if (node.kind === "dir") initial.add(node.path);
+    }
+    return initial;
+  });
+
   useEffect(() => {
-    if (initialFile && snapshot.files.includes(initialFile) && initialFile !== path) {
+    const ancestors = ancestorDirs(path);
+    if (!ancestors.length) return;
+    setExpandedDirs((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const dir of ancestors) {
+        if (!next.has(dir)) {
+          next.add(dir);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [path]);
+
+  const { statusByPath, dirtyDirs } = useMemo(() => {
+    const map = new Map<string, string>();
+    const dirs = new Set<string>();
+    for (const entry of snapshot.status) {
+      if (entry.head === entry.work && entry.work === entry.stage) continue;
+      const badge =
+        entry.head === 0 && entry.stage === 0
+          ? "U"
+          : entry.head !== entry.stage && entry.work === entry.stage
+            ? "S"
+            : "M";
+      map.set(entry.path, badge);
+      for (const dir of ancestorDirs(entry.path)) {
+        dirs.add(dir);
+      }
+    }
+    return { statusByPath: map, dirtyDirs: dirs };
+  }, [snapshot.status]);
+
+  useEffect(() => {
+    if (
+      initialFile &&
+      snapshot.files.includes(initialFile) &&
+      initialFile !== path
+    ) {
       setPath(initialFile);
     }
   }, [initialFile]);
+
   useEffect(() => {
     let active = true;
     rpc<string>("file", path)
@@ -62,35 +194,108 @@ export function Changes({
         }
       })
       .catch((e) => {
-        log.warn("Failed to read working file", { path, error: formatError(e) });
+        log.warn("Failed to read working file", {
+          path,
+          error: formatError(e),
+        });
         if (active) setError(e.message);
       });
     return () => {
       active = false;
     };
   }, [path, snapshot.id]);
+
   const dirty = text !== original;
   const choose = (p: string) => {
     if (dirty && !confirm("Discard unsaved editor changes?")) return;
     setPath(p);
     onFileChange?.(p);
   };
+
+  const toggleDir = (dirPath: string) => {
+    setExpandedDirs((prev) => {
+      const next = new Set(prev);
+      if (next.has(dirPath)) next.delete(dirPath);
+      else next.add(dirPath);
+      return next;
+    });
+  };
+
+  const allExpanded =
+    allDirPaths.length > 0 && allDirPaths.every((d) => expandedDirs.has(d));
+
+  const renderNodes = (nodes: FileTreeNode[], depth = 0) =>
+    nodes.map((node) => {
+      if (node.kind === "dir") {
+        const isOpen = expandedDirs.has(node.path);
+        const hasDirty = dirtyDirs.has(node.path);
+        return (
+          <div className="tree-group" key={node.path}>
+            <button
+              type="button"
+              className="tree-row tree-dir"
+              style={{ paddingLeft: 8 + depth * 14 }}
+              aria-expanded={isOpen}
+              title={node.path}
+              onClick={() => toggleDir(node.path)}
+            >
+              {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              {isOpen ? (
+                <FolderOpen size={14} className="tree-folder-icon" />
+              ) : (
+                <Folder size={14} className="tree-folder-icon" />
+              )}
+              <span className="tree-name">{node.name}</span>
+              {!isOpen && hasDirty && <span className="dot green" />}
+            </button>
+            {isOpen && (
+              <div className="tree-children">
+                {renderNodes(node.children, depth + 1)}
+              </div>
+            )}
+          </div>
+        );
+      }
+      const badge = statusByPath.get(node.path);
+      return (
+        <button
+          type="button"
+          key={node.path}
+          className={"tree-row tree-file " + (node.path === path ? "active" : "")}
+          style={{ paddingLeft: 24 + depth * 14 }}
+          title={node.path}
+          onClick={() => choose(node.path)}
+        >
+          <FileCode2 size={14} />
+          <span className="tree-name">{node.name}</span>
+          {badge && <em className="tree-badge">{badge}</em>}
+        </button>
+      );
+    });
+
   return (
     <div className="changes-grid">
       <aside className="file-sidebar">
-        <h3>
-          Working files <span>{snapshot.files.length}</span>
-        </h3>
-        {snapshot.files.map((p) => (
-          <button
-            key={p}
-            className={p === path ? "active" : ""}
-            onClick={() => choose(p)}
-          >
-            <FileCode2 size={14} />
-            {p}
-          </button>
-        ))}
+        <div className="file-sidebar-header">
+          <h3>
+            Working files <span>{snapshot.files.length}</span>
+          </h3>
+          {allDirPaths.length > 0 && (
+            <button
+              type="button"
+              className="tree-toggle-all"
+              title={allExpanded ? "Collapse all folders" : "Expand all folders"}
+              onClick={() =>
+                setExpandedDirs(allExpanded ? new Set() : new Set(allDirPaths))
+              }
+            >
+              {allExpanded ? "Collapse" : "Expand"}
+            </button>
+          )}
+        </div>
+        <div className="file-tree" role="tree" aria-label="Working directory">
+          {renderNodes(tree)}
+        </div>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -163,7 +368,7 @@ export function Changes({
             <h3>Changes to commit</h3>
             <button
               className="secondary"
-              disabled={busy || !!snapshot.pending}
+              disabled={busy}
               onClick={() => run("stage", ".")}
             >
               Stage all
@@ -206,7 +411,7 @@ export function Changes({
               onChange={(e) => setMessage(e.target.value)}
               required
             />
-            <button className="primary" disabled={busy || !!snapshot.pending}>
+            <button className="primary" disabled={busy}>
               Commit staged
             </button>
           </form>
@@ -215,614 +420,7 @@ export function Changes({
     </div>
   );
 }
-export function MergeLab({
-  snapshot,
-  run,
-  busy,
-  initialFile,
-  onFileChange,
-}: {
-  snapshot: Snapshot;
-  run: Run;
-  busy: boolean;
-  initialFile?: string;
-  onFileChange?: (path: string) => void;
-}) {
-  const [target, setTarget] = useState(""),
-    [path, setPath] = useState(initialFile || ""),
-    [text, setText] = useState("");
-  const pending = snapshot.pending;
-  useEffect(() => {
-    if (initialFile !== undefined && initialFile !== path) {
-      setPath(initialFile);
-    }
-  }, [initialFile]);
-  const conflict =
-    pending?.conflicts.find((c) => c.path === path) || pending?.conflicts[0];
-  useEffect(() => {
-    setText(conflict?.result ?? "");
-  }, [conflict?.path, snapshot.id, pending?.theirs]);
-  return (
-    <div className="merge-view">
-      <div className="feature-intro">
-        <div className="intro-icon violet">
-          <GitMerge />
-        </div>
-        <div>
-          <span className="eyebrow">THREE VERSIONS. ONE CLEAR RESOLUTION.</span>
-          <h2>Bring your branches together.</h2>
-          <p>
-            Compare the common base, current branch and incoming changes.
-            Nothing is written until you complete the merge.
-          </p>
-        </div>
-      </div>
-      {!pending ? (
-        <div className="merge-start">
-          <label>
-            Current branch
-            <input value={snapshot.branch} readOnly />
-          </label>
-          <ArrowRight />
-          <label>
-            Incoming branch
-            <select
-              aria-label="Incoming branch"
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-            >
-              <option value="">Choose a branch</option>
-              {snapshot.branches
-                .filter((b) => b.name !== snapshot.branch)
-                .map((b) => (
-                  <option key={b.name}>{b.name}</option>
-                ))}
-            </select>
-          </label>
-          <button
-            className="primary"
-            disabled={!target || busy}
-            onClick={() => run("merge", target)}
-          >
-            Compare & merge
-          </button>
-          <p className="muted">
-            Clean changes merge immediately. Conflicts open the three-way
-            resolver below. Commit working changes first.
-          </p>
-        </div>
-      ) : (
-        <>
-          <div className="merge-status">
-            <span className="pill violet">{pending.kind}</span>
-            <b>
-              {pending.branch} ← {pending.target.slice(0, 28)}
-            </b>
-            <span>
-              {pending.conflicts.filter((c) => c.resolved).length}/
-              {pending.conflicts.length} resolved
-            </span>
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() => run("abort")}
-            >
-              Abort
-            </button>
-            <button
-              className="primary"
-              disabled={busy || pending.conflicts.some((c) => !c.resolved)}
-              onClick={() => run("finish")}
-            >
-              Complete {pending.kind}
-            </button>
-          </div>
-          <div className="conflict-tabs">
-            {pending.conflicts.map((c) => (
-              <button
-                className={conflict?.path === c.path ? "active" : ""}
-                key={c.path}
-                onClick={() => {
-                  setPath(c.path);
-                  onFileChange?.(c.path);
-                }}
-              >
-                {c.resolved ? (
-                  <Check size={14} />
-                ) : (
-                  <span className="dot amber" />
-                )}
-                {c.path}
-              </button>
-            ))}
-          </div>
-          {conflict && (
-            <>
-              <div className="three-way">
-                {[
-                  ["BASE", conflict.base],
-                  ["CURRENT · " + pending.branch, conflict.ours],
-                  ["INCOMING · " + pending.target, conflict.theirs],
-                ].map(([label, value]) => (
-                  <section key={label}>
-                    <div className="code-label">
-                      {label}
-                      <span>{value === null ? "deleted / absent" : ""}</span>
-                    </div>
-                    <Code
-                      value={value ?? ""}
-                      path={conflict.path}
-                      readOnly
-                      height="230px"
-                    />
-                  </section>
-                ))}
-              </div>
-              <div className="resolution">
-                <div className="panel-heading">
-                  <h3>
-                    Resolved result <code>{conflict.path}</code>
-                  </h3>
-                  <div>
-                    <button
-                      className="secondary"
-                      onClick={() => setText(conflict.ours ?? "")}
-                    >
-                      Use current
-                    </button>
-                    <button
-                      className="secondary"
-                      onClick={() => setText(conflict.theirs ?? "")}
-                    >
-                      Use incoming
-                    </button>
-                    <button
-                      disabled={busy}
-                      className="primary"
-                      onClick={() => run("resolve", conflict.path, text)}
-                    >
-                      Mark resolved
-                    </button>
-                    {(conflict.ours === null || conflict.theirs === null) && (
-                      <button
-                        disabled={busy}
-                        onClick={() => run("resolve", conflict.path, null)}
-                      >
-                        Resolve as deletion
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <Code
-                  value={text}
-                  onChange={setText}
-                  path={conflict.path}
-                  height="230px"
-                />
-                <p className="note">
-                  You can edit the result manually. Conflict markers must be
-                  removed; syntax correctness is yours to verify.
-                </p>
-              </div>
-            </>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-export function TimeMachine({
-  snapshot,
-  initialCommit,
-  initialFile,
-  onCommitChange,
-  onFileChange,
-}: {
-  snapshot: Snapshot;
-  initialCommit?: string;
-  initialFile?: string;
-  onCommitChange?: (oid: string) => void;
-  onFileChange?: (path: string) => void;
-}) {
-  const commits = [...snapshot.commits].reverse();
-  const resolveIndex = (oid?: string) => {
-    if (!oid) return 0;
-    const idx = commits.findIndex(
-      (c) => c.oid === oid || (oid.length >= 4 && c.oid.startsWith(oid)),
-    );
-    return idx >= 0 ? idx : 0;
-  };
-  const [index, setIndex] = useState(() => resolveIndex(initialCommit)),
-    [playing, setPlaying] = useState(false),
-    [detail, setDetail] = useState<Detail | null>(null),
-    [path, setPath] = useState(initialFile || ""),
-    [text, setText] = useState(""),
-    [error, setError] = useState("");
-  useEffect(() => {
-    if (initialCommit) {
-      const idx = resolveIndex(initialCommit);
-      setIndex((cur) => (cur === idx ? cur : idx));
-    }
-  }, [initialCommit]);
-  useEffect(() => {
-    if (initialFile !== undefined && initialFile !== path) {
-      setPath(initialFile);
-    }
-  }, [initialFile]);
-  const commit = commits[Math.min(index, commits.length - 1)];
-  useEffect(() => {
-    if (!playing) return;
-    const id = setInterval(
-      () =>
-        setIndex((i) => {
-          if (i >= commits.length - 1) {
-            setPlaying(false);
-            return i;
-          }
-          return i + 1;
-        }),
-      1800,
-    );
-    return () => clearInterval(id);
-  }, [playing, commits.length]);
-  useEffect(() => {
-    let valid = true;
-    if (commit)
-      rpc<Detail>("detail", commit.oid)
-        .then((d) => {
-          if (valid) {
-            setDetail(d);
-            setPath((p) => (d.files.includes(p) ? p : d.files[0] || ""));
-          }
-        })
-        .catch((e) => {
-          log.warn("TimeMachine failed to load commit detail", {
-            oid: commit.oid,
-            error: formatError(e),
-          });
-          if (valid) setError(e.message);
-        });
-    return () => {
-      valid = false;
-    };
-  }, [commit?.oid]);
-  useEffect(() => {
-    let valid = true;
-    if (path && commit)
-      rpc<string>("file", path, commit.oid)
-        .then((t) => valid && setText(t))
-        .catch((e) => {
-          log.warn("TimeMachine failed to load file snapshot", {
-            path,
-            oid: commit.oid,
-            error: formatError(e),
-          });
-          if (valid) setError(e.message);
-        });
-    return () => {
-      valid = false;
-    };
-  }, [path, commit?.oid]);
-  return (
-    <div className="time-view">
-      <div className="feature-intro">
-        <div className="intro-icon">
-          <Clock />
-        </div>
-        <div>
-          <span className="eyebrow">READ-ONLY REPOSITORY EXPLORER</span>
-          <h2>Every version, one timeline.</h2>
-          <p>
-            Replay repository snapshots without moving HEAD. Branch badges
-            reflect current pointers, not historical branch positions.
-          </p>
-        </div>
-      </div>
-      {!commit ? (
-        <p>No commits yet.</p>
-      ) : (
-        <>
-          <div className="timeline">
-            <button
-              className="primary"
-              onClick={() => setPlaying((p) => !p)}
-              aria-label={playing ? "Pause replay" : "Play replay"}
-            >
-              {playing ? <Pause size={17} /> : <Play size={17} />}
-            </button>
-            <input
-              aria-label="History timeline"
-              type="range"
-              min={0}
-              max={commits.length - 1}
-              value={index}
-              onChange={(e) => {
-                setPlaying(false);
-                const nextIdx = +e.target.value;
-                setIndex(nextIdx);
-                const nextCommit = commits[nextIdx];
-                if (nextCommit) onCommitChange?.(nextCommit.oid);
-              }}
-            />
-            <code>
-              {index + 1} / {commits.length}
-            </code>
-          </div>
-          <div className="snapshot-title">
-            <span className="pill">{commit.oid.slice(0, 7)}</span>
-            <h3>{commit.message}</h3>
-            <span>{detail?.files.length || 0} files</span>
-          </div>
-          {error && <p className="error-inline">{error}</p>}
-          <div className="changes-grid">
-            <aside className="file-sidebar">
-              {detail?.files.map((p) => (
-                <button
-                  key={p}
-                  className={p === path ? "active" : ""}
-                  onClick={() => {
-                    setPath(p);
-                    onFileChange?.(p);
-                  }}
-                >
-                  <FileCode2 size={14} />
-                  {p}
-                </button>
-              ))}
-            </aside>
-            <div>
-              <div className="code-label">
-                {path} <span>Historical snapshot · read only</span>
-              </div>
-              <Code value={text} path={path} readOnly height="430px" />
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-export function Detective({
-  snapshot,
-  initialFile,
-  initialCommit,
-  onFileChange,
-  onCommitChange,
-}: {
-  snapshot: Snapshot;
-  initialFile?: string;
-  initialCommit?: string;
-  onFileChange?: (path: string) => void;
-  onCommitChange?: (oid: string) => void;
-}) {
-  const [path, setPath] = useState(
-      () =>
-        (initialFile && snapshot.files.includes(initialFile)
-          ? initialFile
-          : snapshot.files[0]) || "",
-    ),
-    [history, setHistory] = useState<any[]>([]),
-    [blame, setBlame] = useState<any[]>([]),
-    [selected, setSelected] = useState(0),
-    [error, setError] = useState(""),
-    [good, setGood] = useState(0),
-    [bad, setBad] = useState(0),
-    [bounds, setBounds] = useState<[number, number] | null>(null);
-  useEffect(() => {
-    if (initialFile && snapshot.files.includes(initialFile) && initialFile !== path) {
-      setPath(initialFile);
-    }
-  }, [initialFile]);
-  useEffect(() => {
-    if (initialCommit && history.length) {
-      const idx = history.findIndex(
-        (r) =>
-          r.oid === initialCommit ||
-          (initialCommit.length >= 4 && r.oid.startsWith(initialCommit)),
-      );
-      if (idx >= 0) setSelected(idx);
-    }
-  }, [initialCommit, history]);
-  useEffect(() => {
-    let valid = true;
-    if (!path) return;
-    Promise.all([rpc<any[]>("history", path), rpc<any[]>("blame", path)])
-      .then(([h, b]) => {
-        if (valid) {
-          setHistory(h);
-          setBlame(b);
-          const matched = initialCommit
-            ? h.findIndex(
-                (r) =>
-                  r.oid === initialCommit ||
-                  (initialCommit.length >= 4 &&
-                    r.oid.startsWith(initialCommit)),
-              )
-            : -1;
-          setSelected(matched >= 0 ? matched : 0);
-          setGood(0);
-          setBad(Math.max(h.length - 1, 0));
-          setBounds(null);
-          setError("");
-        }
-      })
-      .catch((e) => {
-        log.warn("Detective failed to load file history/blame", {
-          path,
-          error: formatError(e),
-        });
-        if (valid) setError(e.message);
-      });
-    return () => {
-      valid = false;
-    };
-  }, [path, snapshot.head]);
-  const chronological = [...history].reverse();
-  const mid = bounds ? Math.floor((bounds[0] + bounds[1]) / 2) : 0;
-  const result = bounds && bounds[1] - bounds[0] === 1;
-  const h = history[selected];
-  return (
-    <div className="detective">
-      <div className="feature-intro">
-        <div className="intro-icon blue">
-          <Search />
-        </div>
-        <div>
-          <span className="eyebrow">FOLLOW THE EVIDENCE</span>
-          <h2>Find the change behind the bug.</h2>
-          <p>
-            Inspect file history, first-parent line attribution and guided
-            regression search. No application code is executed.
-          </p>
-        </div>
-      </div>
-      <label className="inline-label">
-        Investigate file
-        <select
-          value={path}
-          onChange={(e) => {
-            setPath(e.target.value);
-            onFileChange?.(e.target.value);
-          }}
-        >
-          {snapshot.files.map((p) => (
-            <option key={p}>{p}</option>
-          ))}
-        </select>
-      </label>
-      {error && <p className="error-inline">{error}</p>}
-      <div className="detective-grid">
-        <section className="panel">
-          <div className="panel-heading">
-            <h3>File history</h3>
-            <span>{history.length} changes</span>
-          </div>
-          {history.map((r, i) => (
-            <button
-              key={r.oid}
-              className={"history-item " + (i === selected ? "active" : "")}
-              onClick={() => {
-                setSelected(i);
-                onCommitChange?.(r.oid);
-              }}
-            >
-              <code>{r.oid.slice(0, 7)}</code>
-              <span>{r.message}</span>
-            </button>
-          ))}
-          {!history.length && (
-            <p className="muted pad">No committed changes for this file.</p>
-          )}
-        </section>
-        <section className="panel">
-          <div className="panel-heading">
-            <h3>{h?.message || "Select a change"}</h3>
-          </div>
-          {h && <Diff before={h.before} after={h.after} path={path} />}
-        </section>
-      </div>
-      <section className="panel blame-panel">
-        <div className="panel-heading">
-          <h3>Line attribution</h3>
-          <span>
-            First-parent history • merge resolution attributed to merge commit
-          </span>
-        </div>
-        {blame.map((line, i) => (
-          <div className="blame-row" key={i}>
-            <code title={line.message}>{line.oid.slice(0, 7)}</code>
-            <span>{i + 1}</span>
-            <pre>{line.text}</pre>
-          </div>
-        ))}
-      </section>
-      <section className="panel bisect">
-        <div className="panel-heading">
-          <h3>Regression detective</h3>
-          <span>
-            Guided binary search · file-changing commits on first-parent history
-          </span>
-        </div>
-        <p>
-          Choose a known good version and a later bad version. Inspect each
-          candidate, then mark its behavior yourself. Assumes a single
-          good-to-bad transition.
-        </p>
-        <div className="toolbar">
-          <label>
-            Known good
-            <select value={good} onChange={(e) => setGood(+e.target.value)}>
-              {chronological.map((h, i) => (
-                <option key={h.oid} value={i}>
-                  {h.oid.slice(0, 7)} · {h.message}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Known bad
-            <select value={bad} onChange={(e) => setBad(+e.target.value)}>
-              {chronological.map((h, i) => (
-                <option key={h.oid} value={i}>
-                  {h.oid.slice(0, 7)} · {h.message}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            className="primary"
-            disabled={good >= bad}
-            onClick={() => {
-              setBounds([good, bad]);
-              setSelected(history.length - 1 - Math.floor((good + bad) / 2));
-            }}
-          >
-            Start search
-          </button>
-        </div>
-        {bounds && (
-          <div className="bisect-result">
-            <b>
-              {result
-                ? "First bad file-changing commit:"
-                : "Inspect candidate:"}{" "}
-              {chronological[result ? bounds[1] : mid]?.oid.slice(0, 7)}
-            </b>
-            <span>{chronological[result ? bounds[1] : mid]?.message}</span>
-            {!result && (
-              <>
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    const b: [number, number] = [mid, bounds[1]];
-                    setBounds(b);
-                    setSelected(
-                      history.length - 1 - Math.floor((b[0] + b[1]) / 2),
-                    );
-                  }}
-                >
-                  Mark good
-                </button>
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    const b: [number, number] = [bounds[0], mid];
-                    setBounds(b);
-                    setSelected(
-                      history.length - 1 - Math.floor((b[0] + b[1]) / 2),
-                    );
-                  }}
-                >
-                  Mark bad
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </section>
-    </div>
-  );
-}
+
 export function Simulator({ snapshot }: { snapshot: Snapshot }) {
   const originals = snapshot.commits
     .filter((c) => c.parents.length === 1)
@@ -944,130 +542,7 @@ export function Simulator({ snapshot }: { snapshot: Snapshot }) {
     </div>
   );
 }
-export function Challenges({
-  snapshot,
-  run,
-  setView,
-  busy,
-}: {
-  snapshot: Snapshot;
-  run: Run;
-  setView: (s: string) => void;
-  busy: boolean;
-}) {
-  const [result, setResult] = useState<Record<string, string>>({});
-  async function validate(id: string) {
-    try {
-      const s = await rpc<Snapshot>("snapshot");
-      let pass = false;
-      if (id === "branch")
-        pass = s.branches.some((b) => b.name === "release/v2");
-      if (id === "merge")
-        pass =
-          !s.pending &&
-          s.commits.some((c) => c.parents.length === 2) &&
-          s.branch === "main" &&
-          (await rpc<string>("file", "src/config.ts", "main")).includes(
-            '"dark"',
-          );
-      if (id === "fix") {
-        pass = (await rpc<string>("file", "src/search.ts", "main")).includes(
-          "toLowerCase()",
-        );
-      }
-      setResult((r) => ({
-        ...r,
-        [id]: pass
-          ? "Validated against Git state. Challenge complete."
-          : "Not complete yet. Check the objective and your current repository state.",
-      }));
-    } catch (e: any) {
-      log.warn("Challenge validation failed", { id, error: formatError(e) });
-      setResult((r) => ({ ...r, [id]: e.message }));
-    }
-  }
-  return (
-    <div>
-      <div className="feature-intro">
-        <div className="intro-icon">
-          <FlaskConical />
-        </div>
-        <div>
-          <span className="eyebrow">LEARN BY INVESTIGATING</span>
-          <h2>Small scenarios. Real Git underneath.</h2>
-          <p>
-            Start a fresh Atlas lab for these challenges. Each lab is a separate
-            repository; your other workspaces stay untouched.
-          </p>
-        </div>
-        <button className="primary" disabled={busy} onClick={() => run("demo")}>
-          New challenge lab
-        </button>
-      </div>
-      {!snapshot.lab && (
-        <div className="simulation-label">
-          Switch to a lab workspace to validate these scenarios.
-        </div>
-      )}
-      <div className="challenge-grid">
-        {[
-          {
-            id: "branch",
-            level: "01 / BRANCHING",
-            title: "Prepare a release",
-            text: "Create a branch named release/v2 from your current commit without moving HEAD.",
-            hint: "Terminal: git branch release/v2",
-            view: "Terminal",
-          },
-          {
-            id: "merge",
-            level: "02 / CONFLICT RESOLUTION",
-            title: "A tale of two themes",
-            text: "On main, merge feature/dark-mode. Resolve the theme conflict to dark, preserve the theme stylesheet and complete the merge.",
-            hint: "Merge lab → feature/dark-mode → Use incoming → Mark resolved → Complete merge.",
-            view: "Merge lab",
-          },
-          {
-            id: "fix",
-            level: "03 / COMMIT RECOVERY",
-            title: "Bring the fix home",
-            text: "The search fix is on fix/search. Apply it to main with a cherry-pick so search becomes case insensitive.",
-            hint: "Find the search fix hash in History, then: git cherry-pick <full-hash>.",
-            view: "History",
-          },
-        ].map((c) => (
-          <section className="challenge-card" key={c.id}>
-            <span className="eyebrow">{c.level}</span>
-            <h3>{c.title}</h3>
-            <p>{c.text}</p>
-            <details>
-              <summary>Need a hint?</summary>
-              <p>{c.hint}</p>
-            </details>
-            <div className="toolbar">
-              <button className="secondary" onClick={() => setView(c.view)}>
-                Open {c.view}
-              </button>
-              <button
-                className="primary"
-                disabled={!snapshot.lab || busy}
-                onClick={() => validate(c.id)}
-              >
-                Validate
-              </button>
-            </div>
-            {result[c.id] && (
-              <p className="challenge-result">
-                <CheckCircle2 size={16} />
-                {result[c.id]}
-              </p>
-            )}
-          </section>
-        ))}
-      </div>
-    </div>
-  );
-}
+
 export function Terminal({ run, busy }: { run: Run; busy: boolean }) {
   const [input, setInput] = useState(""),
     [lines, setLines] = useState([

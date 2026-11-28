@@ -53,13 +53,6 @@ const RUNTIME_LIBRARIES = [
     role: "Commit DAG graph layout & rendering",
   },
   {
-    name: "jsdiff",
-    pkg: "diff",
-    version: "8.0",
-    url: "https://github.com/kpdecker/jsdiff",
-    role: "Line-level diffing & blame attribution",
-  },
-  {
     name: "node-diff3",
     pkg: "node-diff3",
     version: "3.2",
@@ -128,7 +121,6 @@ export function AboutModal({
             head: snapshot.head,
             commits: snapshot.commits.length,
             files: snapshot.files.length,
-            pending: snapshot.pending ? snapshot.pending.kind : null,
             remote: snapshot.remote?.url || null,
           }
         : null,
@@ -153,8 +145,8 @@ export function AboutModal({
       <h2>GitScope v1.0</h2>
       <p>
         A local-first visual Git workspace running real Git objects in your
-        browser, with interactive commit graphs, three-way merge conflict
-        resolution, local folder access, and remote cloning.
+        browser, with interactive commit graphs, dockable history panels, local
+        folder access, and remote cloning.
       </p>
 
       <section className="about-section">

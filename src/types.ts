@@ -37,24 +37,6 @@ export type Commit = {
   time: number;
 };
 export type Entry = { path: string; head: number; work: number; stage: number };
-export type Conflict = {
-  path: string;
-  base: string | null;
-  ours: string | null;
-  theirs: string | null;
-  result: string | null;
-  resolved: boolean;
-};
-export type Pending = {
-  kind: "merge" | "cherry-pick";
-  ours: string;
-  theirs: string;
-  branch: string;
-  target: string;
-  message: string;
-  changes: Record<string, string | null>;
-  conflicts: Conflict[];
-};
 export type Snapshot = {
   id: string;
   name: string;
@@ -70,7 +52,6 @@ export type Snapshot = {
   hasMoreCommits?: boolean;
   status: Entry[];
   files: string[];
-  pending: Pending | null;
 };
 export type Detail = {
   files: string[];

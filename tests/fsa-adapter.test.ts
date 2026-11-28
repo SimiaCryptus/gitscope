@@ -216,10 +216,10 @@ describe("LocalDirectoryWorkspace via Engine", () => {
     expect(first.commits).toHaveLength(1);
     expect(await engine.file("README.md")).toBe("# Local Repo\n");
 
-    // Branch, edit, merge conflict & resolve
+    // Branch, edit, and perform a clean divergent merge
     await engine.branch("feature/update");
     await engine.checkout("feature/update");
-    await engine.save("README.md", "# Local Repo\nFeature line\n");
+    await engine.save("notes.txt", "Feature note\n");
     await engine.stage(".");
     await engine.commit("Feature change");
 
@@ -228,18 +228,14 @@ describe("LocalDirectoryWorkspace via Engine", () => {
     await engine.stage(".");
     await engine.commit("Main change");
 
-    const conflicting = await engine.merge("feature/update");
-    expect(conflicting.pending?.conflicts).toHaveLength(1);
+    const merged = await engine.merge("feature/update");
+    expect(merged.commits.find((c) => c.oid === merged.head)?.parents).toHaveLength(2);
+    expect(await engine.file("notes.txt")).toBe("Feature note\n");
 
     // Ensure ZERO GitScope metadata files were polluted into the user's local folder
     expect([...localDir.children.keys()].some((k) => k.startsWith("meta-"))).toBe(
       false,
     );
-
-    await engine.resolve("README.md", "# Local Repo\nResolved line\n");
-    const merged = await engine.finish();
-    expect(merged.pending).toBeNull();
-    expect(merged.commits.find((c) => c.oid === merged.head)?.parents).toHaveLength(2);
 
     // Prunes heavy directories like node_modules from working tree walk
     const nm = await localDir.getDirectoryHandle("node_modules", { create: true });

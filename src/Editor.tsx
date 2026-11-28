@@ -72,10 +72,12 @@ export function Diff({
   before,
   after,
   path,
+  height = 370,
 }: {
   before: string;
   after: string;
   path: string;
+  height?: string | number;
 }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -103,7 +105,7 @@ export function Diff({
   return (
     <div
       ref={host}
-      style={{ height: 370, width: "100%", minWidth: 0 }}
+      style={{ height, width: "100%", minWidth: 0 }}
       aria-label={"Diff for " + path}
     />
   );

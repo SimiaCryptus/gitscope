@@ -1,10 +1,8 @@
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   GitBranch,
   GitCommitHorizontal,
-  GitMerge,
-  Clock,
   Search,
   TerminalSquare,
   FlaskConical,
@@ -17,19 +15,13 @@ import {
   ArrowUpRight,
   Download,
   Upload,
-  ShieldCheck,
   HardDrive,
   Check,
   X,
   FileCode2,
-  Command,
-  PanelLeftClose,
   BookOpen,
-  ExternalLink,
   Tag,
-  ChevronRight,
   LoaderCircle,
-  WifiOff,
   RefreshCw,
   CloudDownload,
   Info,
@@ -40,6 +32,7 @@ import { rpc, useStore } from "./store";
 import { requestLocalWorkspacePermission } from "./fs/registry";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { AboutModal } from "./AboutModal";
+import { DockWorkspace, type DockPanelConfig } from "./DockWorkspace";
 import {
   buildDiagnosticsReport,
   createLogger,
@@ -60,6 +53,10 @@ import type {
   WorkspaceSummary,
   CatalogRepo,
 } from "./types";
+import Graph from "./Graph";
+import { Diff } from "./Editor";
+import { Changes, Simulator, Terminal } from "./Panels";
+import "./style.css";
 
 const log = createLogger("ui");
 installGlobalErrorHandlers("window");
@@ -68,28 +65,14 @@ interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
-import Graph from "./Graph";
-import { Diff } from "./Editor";
-import {
-  Changes,
-  MergeLab,
-  TimeMachine,
-  Detective,
-  Simulator,
-  Challenges,
-  Terminal,
-} from "./Panels";
-import "./style.css";
+
 const navigation = [
   ["History", GitBranch],
   ["Working files", FileCode2],
-  ["Time machine", Clock],
-  ["Merge lab", GitMerge],
-  ["Detective", Search],
   ["Rewrite simulator", RotateCcw],
-  ["Challenges", FlaskConical],
   ["Terminal", TerminalSquare],
 ] as const;
+
 function App() {
   const {
     snapshot: s,
@@ -108,11 +91,10 @@ function App() {
     [detail, setDetail] = useState<Detail | null>(null),
     [diffPath, setDiffPath] = useState(""),
     [panelFile, setPanelFile] = useState(""),
-    [panelCommit, setPanelCommit] = useState(""),
     [compare, setCompare] = useState(""),
     [modal, setModal] = useState(""),
     [name, setName] = useState(""),
-    [mobile, setMobile] = useState(false),
+    [navOpen, setNavOpen] = useState(false),
     [offline, setOffline] = useState(!navigator.onLine),
     [reconnect, setReconnect] = useState<{ id: string; name: string } | null>(
       null,
@@ -135,6 +117,7 @@ function App() {
     typeof window !== "undefined" && "showDirectoryPicker" in window;
   const proxyBase = (import.meta as any).env?.VITE_GIT_PROXY_URL || "/git";
   const upload = useRef<HTMLInputElement>(null);
+  const navMenuRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
   const hydrated = useRef(false);
   const applyingPopstate = useRef(false);
@@ -145,6 +128,27 @@ function App() {
   const selectedCommit = s?.commits.find((c) => c.oid === selected);
   const changed =
     detail?.changed.find((f) => f.path === diffPath) || detail?.changed[0];
+
+  useEffect(() => {
+    if (!navOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        navMenuRef.current &&
+        !navMenuRef.current.contains(e.target as Node)
+      ) {
+        setNavOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setNavOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [navOpen]);
 
   function buildUrlState(overrides: Partial<UrlState> = {}): UrlState {
     const nextView = (overrides.view ?? view) as ViewName;
@@ -160,9 +164,7 @@ function App() {
         ? overrides.commit
         : nextView === "History"
           ? selected || undefined
-          : nextView === "Time machine" || nextView === "Detective"
-            ? panelCommit || undefined
-            : undefined;
+          : undefined;
     const nextCompare =
       "compare" in overrides
         ? overrides.compare
@@ -174,10 +176,7 @@ function App() {
         ? overrides.file
         : nextView === "History"
           ? diffPath || undefined
-          : nextView === "Working files" ||
-              nextView === "Time machine" ||
-              nextView === "Detective" ||
-              nextView === "Merge lab"
+          : nextView === "Working files"
             ? panelFile || undefined
             : undefined;
     const nextQ =
@@ -222,24 +221,17 @@ function App() {
     select(resolvedCommit);
     setCompare(nextView === "History" ? resolvedCompare : "");
     setDiffPath(nextView === "History" ? urlState.file || "" : "");
-    setPanelFile(nextView !== "History" ? urlState.file || "" : "");
-    setPanelCommit(
-      nextView === "Time machine" || nextView === "Detective"
-        ? urlState.commit || ""
-        : "",
-    );
+    setPanelFile(nextView === "Working files" ? urlState.file || "" : "");
     return {
       ws: snap.id,
       view: nextView,
-      commit:
-        nextView === "History"
-          ? resolvedCommit || undefined
-          : nextView === "Time machine" || nextView === "Detective"
-            ? urlState.commit || undefined
-            : undefined,
+      commit: nextView === "History" ? resolvedCommit || undefined : undefined,
       compare:
         nextView === "History" ? resolvedCompare || undefined : undefined,
-      file: urlState.file || undefined,
+      file:
+        nextView === "History" || nextView === "Working files"
+          ? urlState.file || undefined
+          : undefined,
       q: nextView === "History" ? urlState.q || undefined : undefined,
       modal: urlState.modal,
     } satisfies UrlState;
@@ -249,6 +241,7 @@ function App() {
     const prevLinkable = isLinkableModal(modal);
     const nextLinkable = isLinkableModal(next);
     setModal(next);
+    setNavOpen(false);
     if (prevLinkable || nextLinkable) {
       commitUrl({ modal: nextLinkable ? next : undefined }, "push");
     }
@@ -320,7 +313,6 @@ function App() {
           setCompare("");
           setDiffPath("");
           setPanelFile("");
-          setPanelCommit("");
           setQuery("");
           setView("History");
           commitUrl(
@@ -343,26 +335,11 @@ function App() {
           branch: snap.branch,
           commits: snap.commits.length,
         });
-      } else if (
-        ["commit", "finish", "merge", "terminal", "checkout"].includes(method)
-      ) {
+      } else if (["commit", "merge", "terminal", "checkout"].includes(method)) {
         select(snap.head);
         if (view === "History") {
           commitUrl({ commit: snap.head || undefined }, "replace");
         }
-      }
-      if (snap.pending && ["merge", "terminal"].includes(method)) {
-        setView("Merge lab");
-        commitUrl(
-          {
-            view: "Merge lab",
-            commit: undefined,
-            compare: undefined,
-            file: undefined,
-            q: undefined,
-          },
-          "push",
-        );
       }
       return result;
     } catch (e: any) {
@@ -408,7 +385,6 @@ function App() {
         setCompare("");
         setDiffPath("");
         setPanelFile("");
-        setPanelCommit("");
         setQuery("");
         setView("History");
         setWorkspaces(await rpc("list"));
@@ -450,7 +426,6 @@ function App() {
             setCompare("");
             setDiffPath("");
             setPanelFile("");
-            setPanelCommit("");
             setQuery("");
             setView("History");
             setWorkspaces(await rpc("list"));
@@ -496,7 +471,9 @@ function App() {
       setCatalog(repos);
     } catch (e: any) {
       log.error("Failed to load repository catalog", formatError(e));
-      setError(e?.message || "Unable to load SimiaCryptus repository catalog.");
+      setError(
+        e?.message || "Unable to load SimiaCryptus repository catalog.",
+      );
     } finally {
       setCatalogLoading(false);
     }
@@ -748,9 +725,8 @@ function App() {
     log.debug("Switching view", { from: view, to: v });
     setView(v);
     setModal("");
-    setMobile(false);
+    setNavOpen(false);
     setPanelFile("");
-    setPanelCommit("");
     commitUrl(
       {
         view: v as ViewName,
@@ -771,149 +747,335 @@ function App() {
   const changes =
     s?.status.filter((x) => x.head !== x.work || x.work !== x.stage).length ||
     0;
+
+  const historyPanels: DockPanelConfig[] = s
+    ? [
+        {
+          id: "graph",
+          title: "Commit graph",
+          icon: <GitBranch size={15} />,
+          headerExtra: (
+            <div className="toolbar">
+              <label className="search-box">
+                <Search size={14} />
+                <input
+                  aria-label="Search commits"
+                  placeholder="Find a commit…"
+                  value={query}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setQuery(v);
+                    commitUrl({ q: v || undefined }, "replace");
+                  }}
+                />
+              </label>
+              <button
+                className="secondary small"
+                disabled={busy}
+                onClick={() => {
+                  setName("");
+                  setModal("branch");
+                }}
+              >
+                <Plus size={13} />
+                Branch
+              </button>
+            </div>
+          ),
+          content: (
+            <div className="dock-graph-content">
+              <div className="graph-legend">
+                <span>
+                  <i className="dot green" />
+                  Ancestry
+                </span>
+                <span>
+                  <i className="dot violet" />
+                  Parallel history
+                </span>
+                <span className="muted">Select a commit to inspect →</span>
+              </div>
+              <div className="table-header">
+                <span>GRAPH / COMMIT MESSAGE</span>
+                <span>AUTHOR</span>
+                <span>SHA</span>
+              </div>
+              <div className="graph-scroll">
+                {s.commits.length ? (
+                  <Graph
+                    snapshot={s}
+                    selected={selected}
+                    onSelect={selectCommit}
+                    query={query}
+                  />
+                ) : (
+                  <div className="empty">
+                    <GitCommitHorizontal />
+                    <h3>Your first commit starts here.</h3>
+                    <p>
+                      Add a file, stage it and commit from Working files.
+                    </p>
+                    <button
+                      className="primary"
+                      onClick={() => go("Working files")}
+                    >
+                      Open working files
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="graph-bottom">
+                <span>
+                  <Check size={13} /> {s.commits.length} commits
+                  {s.hasMoreCommits ? "+" : ""} • topological order
+                </span>
+                {s.hasMoreCommits && (
+                  <div className="graph-bottom-actions">
+                    <button
+                      disabled={busy}
+                      onClick={() => run("refresh", s.commits.length + 500)}
+                    >
+                      Load older commits
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ),
+        },
+        {
+          id: "inspector",
+          title: "Commit inspector",
+          icon: <GitCommitHorizontal size={15} />,
+          content: selectedCommit ? (
+            <div className="inspector-scroll">
+              <div className="inspector-body">
+                <span className="pill hash">{selected.slice(0, 7)}</span>
+                {selected === s.head && <span className="pill">HEAD</span>}
+                <h3>{selectedCommit.message}</h3>
+                <div className="author-line">
+                  <span className="avatar">
+                    {selectedCommit.author.slice(0, 2).toUpperCase()}
+                  </span>
+                  <div>
+                    {selectedCommit.author}
+                    <small>
+                      {new Date(selectedCommit.time * 1000).toLocaleString()}
+                    </small>
+                  </div>
+                </div>
+                <dl>
+                  <dt>Parents</dt>
+                  <dd>
+                    {selectedCommit.parents.length
+                      ? selectedCommit.parents.map((p) => (
+                          <button key={p} onClick={() => selectCommit(p)}>
+                            <code>{p.slice(0, 7)}</code>
+                          </button>
+                        ))
+                      : "Root commit"}
+                  </dd>
+                  <dt>Current refs</dt>
+                  <dd>{detail?.refs.join(", ") || "No branch / tag tip"}</dd>
+                </dl>
+                <button
+                  className="secondary full"
+                  onClick={() => {
+                    navigator.clipboard
+                      .writeText(selected)
+                      .then(() => setToast("Full commit hash copied."))
+                      .catch(() => setError("Clipboard access unavailable."));
+                  }}
+                >
+                  Copy full commit hash
+                </button>
+              </div>
+              <div className="inspector-files">
+                <h4>
+                  CHANGED FILES <span>{detail?.changed.length ?? "…"}</span>
+                </h4>
+                {detail?.changed.map((f) => (
+                  <button
+                    className={changed?.path === f.path ? "active" : ""}
+                    onClick={() => {
+                      setDiffPath(f.path);
+                      commitUrl({ file: f.path }, "push");
+                    }}
+                    key={f.path}
+                  >
+                    <FileCode2 size={13} />
+                    {f.path}
+                    <span>{!f.before ? "A" : !f.after ? "D" : "M"}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="muted pad">Select a commit in the graph.</p>
+          ),
+        },
+        {
+          id: "diff",
+          title: changed?.path || "Commit diff",
+          icon: <FileCode2 size={15} />,
+          headerExtra: selectedCommit ? (
+            <label className="compare-label">
+              Compare against
+              <select
+                aria-label="Compare commit against"
+                value={compare}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setCompare(v);
+                  commitUrl({ compare: v || undefined }, "push");
+                }}
+              >
+                <option value="">First parent</option>
+                {s.commits
+                  .filter((c) => c.oid !== selected)
+                  .map((c) => (
+                    <option value={c.oid} key={c.oid}>
+                      {c.oid.slice(0, 7)} · {c.message}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ) : undefined,
+          content:
+            selectedCommit && changed ? (
+              <div className="dock-diff-body">
+                <Diff
+                  before={changed.before}
+                  after={changed.after}
+                  path={changed.path}
+                  height="100%"
+                />
+              </div>
+            ) : (
+              <p className="muted pad">
+                {selectedCommit
+                  ? "No changed files in this comparison."
+                  : "Select a commit to inspect its diff."}
+              </p>
+            ),
+        },
+      ]
+    : [];
+
   return (
     <div className="app">
-      <aside className={"sidebar " + (mobile ? "mobile-open" : "")}>
-        <a
-          className="brand"
-          href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            go("History");
-          }}
-        >
-          <span className="brand-mark">
-            <GitBranch size={24} />
-          </span>
-          git<span>scope</span>
-          <em>LOCAL</em>
-        </a>
-        <div className="workspace-picker">
-          <span className="workspace-avatar">
-            <FolderGit2 size={22} />
-          </span>
-          <div>
-            <small>WORKSPACE</small>
-            <select
-              aria-label="Workspace"
-              value={s?.id || ""}
-              disabled={busy}
-              onChange={(e) => run("open", e.target.value)}
-            >
-              {workspaces.map((w) => (
-                <option value={w.id} key={w.id}>
-                  {w.name}
-                  {w.lab ? " · lab" : w.backend === "local-fs" ? " · folder" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            aria-label="New workspace"
-            onClick={() => {
-              setName("");
-              setModal("workspace");
-            }}
-          >
-            <Plus size={16} />
-          </button>
-        </div>
-        <span className="nav-label">REPOSITORY</span>
-        <nav>
-          {navigation.map(([label, Icon]) => (
-            <button
-              key={label}
-              className={view === label ? "active" : ""}
-              onClick={() => go(label)}
-            >
-              <Icon size={17} />
-              <span>{label}</span>
-              {label === "Working files" && !!changes && <em>{changes}</em>}
-              {label === "Merge lab" && s?.pending && (
-                <em className="warning-count">!</em>
-              )}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-refs">
-          <div className="nav-label">
-            LOCAL BRANCHES{" "}
-            <button
-              aria-label="Create branch"
-              disabled={busy || !s?.head}
-              onClick={() => {
-                setName("");
-                setModal("branch");
-              }}
-            >
-              <Plus size={14} />
-            </button>
-          </div>
-          {s?.branches.map((b) => (
-            <button
-              key={b.name}
-              onClick={() => {
-                setView("History");
-                setMobile(false);
-                selectCommit(b.oid);
-              }}
-            >
-              <GitBranch size={13} />
-              <span>{b.name}</span>
-              {b.name === s.branch && <span className="dot green" />}
-            </button>
-          ))}
-        </div>
-        <div className="local-card">
-          <ShieldCheck size={19} />
-          <b>Your code stays yours.</b>
-          <p>
-            Git runs in your browser.
-            <br />
-            No server. No uploads.
-          </p>
-          <button onClick={() => openModal("guide")}>
-            How local storage works <ArrowUpRight size={13} />
-          </button>
-        </div>
-        <div className="sidebar-footer">
-          <button className="sidebar-help" onClick={() => openModal("guide")}>
-            <BookOpen size={16} />
-            Quick guide <span>↗</span>
-          </button>
-          <button className="sidebar-help" onClick={() => openModal("about")}>
-            <Info size={16} />
-            About
-          </button>
-        </div>
-      </aside>
       <div className="main">
         <header className="topbar">
-          <div className="breadcrumbs">
-            <button
-              className="mobile-toggle"
-              aria-label="Toggle navigation"
-              onClick={() => setMobile(!mobile)}
-            >
-              <PanelLeftClose size={19} />
-            </button>
-            <FolderGit2 size={16} />
-            <span>Workspaces</span>
-            <ChevronRight size={13} />
-            <b>{s?.name || "Opening workspace"}</b>
-            <span
-              className={
-                "mode-badge " +
-                (s?.lab ? "lab" : s?.backend === "local-fs" ? "local-fs" : "")
-              }
-            >
-              {s?.lab
-                ? "EXPERIMENT LAB"
-                : s?.backend === "local-fs"
-                  ? "LOCAL FOLDER"
-                  : "BROWSER WORKSPACE"}
-            </span>
+          <div className="topbar-left">
+            <div className="brand-menu-wrap" ref={navMenuRef}>
+              <button
+                type="button"
+                className={"brand-trigger " + (navOpen ? "open" : "")}
+                aria-expanded={navOpen}
+                aria-label="Toggle navigation"
+                onClick={() => setNavOpen((o) => !o)}
+              >
+                <span className="brand-mark">
+                  <GitBranch size={20} />
+                </span>
+                <span className="brand-wordmark">
+                  git<span>scope</span>
+                </span>
+                <span className="brand-view-pill">{view}</span>
+                <ChevronDown
+                  size={14}
+                  className={"brand-chevron " + (navOpen ? "open" : "")}
+                />
+              </button>
+              {navOpen && (
+                <aside className="floating-nav" aria-label="Navigation">
+                  <span className="nav-label">VIEWS</span>
+                  <nav>
+                    {navigation.map(([label, Icon]) => (
+                      <button
+                        key={label}
+                        className={view === label ? "active" : ""}
+                        onClick={() => go(label)}
+                      >
+                        <Icon size={16} />
+                        <span>{label}</span>
+                        {label === "Working files" && !!changes && (
+                          <em>{changes}</em>
+                        )}
+                      </button>
+                    ))}
+                  </nav>
+                  <div className="floating-nav-footer">
+                    <button
+                      className="sidebar-help"
+                      onClick={() => openModal("guide")}
+                    >
+                      <BookOpen size={15} />
+                      Quick guide <span>↗</span>
+                    </button>
+                    <button
+                      className="sidebar-help"
+                      onClick={() => openModal("about")}
+                    >
+                      <Info size={15} />
+                      About
+                    </button>
+                  </div>
+                </aside>
+              )}
+            </div>
+
+            <div className="workspace-bar">
+              <FolderGit2 size={15} className="workspace-bar-icon" />
+              <select
+                aria-label="Workspace"
+                value={s?.id || ""}
+                disabled={busy}
+                onChange={(e) => run("open", e.target.value)}
+              >
+                {workspaces.length === 0 && (
+                  <option value="">Opening workspace…</option>
+                )}
+                {workspaces.map((w) => (
+                  <option value={w.id} key={w.id}>
+                    {w.name}
+                    {w.lab
+                      ? " · lab"
+                      : w.backend === "local-fs"
+                        ? " · folder"
+                        : ""}
+                  </option>
+                ))}
+              </select>
+              {s && (
+                <span
+                  className={
+                    "mode-badge " +
+                    (s.lab ? "lab" : s.backend === "local-fs" ? "local-fs" : "")
+                  }
+                >
+                  {s.lab
+                    ? "EXPERIMENT LAB"
+                    : s.backend === "local-fs"
+                      ? "LOCAL FOLDER"
+                      : "BROWSER WORKSPACE"}
+                </span>
+              )}
+              <button
+                type="button"
+                className="workspace-add-btn"
+                aria-label="New workspace"
+                title="Create new workspace"
+                onClick={() => {
+                  setName("");
+                  setModal("workspace");
+                }}
+              >
+                <Plus size={14} />
+              </button>
+            </div>
           </div>
+
           <div className="top-actions">
             {installPrompt && !installed && (
               <button
@@ -1052,12 +1214,12 @@ function App() {
               <div>
                 <b>A real repository. A safe place to experiment.</b>
                 <p>
-                  This Atlas sample lives only in your browser. Try a merge,
-                  trace a change, or take on a challenge.
+                  This Atlas sample lives only in your browser. Inspect commits,
+                  edit working files, or simulate history rewrites.
                 </p>
               </div>
-              <button onClick={() => go("Challenges")}>
-                Explore challenges <ArrowRight size={16} />
+              <button onClick={() => go("Working files")}>
+                Open working files <ArrowRight size={16} />
               </button>
             </div>
           )}
@@ -1160,280 +1322,7 @@ function App() {
                         </div>
                       </div>
                     </div>
-                    <div className="history-workspace">
-                      <section className="history-panel">
-                        <div className="panel-heading">
-                          <h2>
-                            <GitBranch size={17} />
-                            Commit graph
-                          </h2>
-                          <div className="toolbar">
-                            <label className="search-box">
-                              <Search size={15} />
-                              <input
-                                aria-label="Search commits"
-                                placeholder="Find a commit…"
-                                value={query}
-                                onChange={(e) => {
-                                  const v = e.target.value;
-                                  setQuery(v);
-                                  commitUrl({ q: v || undefined }, "replace");
-                                }}
-                              />
-                            </label>
-                            <button
-                              className="secondary small"
-                              disabled={busy}
-                              onClick={() => {
-                                setName("");
-                                setModal("branch");
-                              }}
-                            >
-                              <Plus size={14} />
-                              Branch
-                            </button>
-                          </div>
-                        </div>
-                        <div className="graph-legend">
-                          <span>
-                            <i className="dot green" />
-                            Ancestry
-                          </span>
-                          <span>
-                            <i className="dot violet" />
-                            Parallel history
-                          </span>
-                          <span className="muted">
-                            Select a commit to inspect →
-                          </span>
-                        </div>
-                        <div className="table-header">
-                          <span>GRAPH / COMMIT MESSAGE</span>
-                          <span>AUTHOR</span>
-                          <span>SHA</span>
-                        </div>
-                        <div className="graph-scroll">
-                          {s.commits.length ? (
-                            <Graph
-                              snapshot={s}
-                              selected={selected}
-                              onSelect={selectCommit}
-                              query={query}
-                            />
-                          ) : (
-                            <div className="empty">
-                              <GitCommitHorizontal />
-                              <h3>Your first commit starts here.</h3>
-                              <p>
-                                Add a file, stage it and commit from Working
-                                files.
-                              </p>
-                              <button
-                                className="primary"
-                                onClick={() => go("Working files")}
-                              >
-                                Open working files
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                        <div className="graph-bottom">
-                          <span>
-                            <Check size={13} /> {s.commits.length} commits
-                            {s.hasMoreCommits ? "+" : ""} • topological order
-                          </span>
-                          <div className="graph-bottom-actions">
-                            {s.hasMoreCommits && (
-                              <button
-                                disabled={busy}
-                                onClick={() =>
-                                  run("refresh", s.commits.length + 500)
-                                }
-                              >
-                                Load older commits
-                              </button>
-                            )}
-                            <button onClick={() => go("Time machine")}>
-                              <Clock size={13} />
-                              Replay history
-                            </button>
-                          </div>
-                        </div>
-                      </section>
-                      <aside className="inspector">
-                        <div className="panel-heading">
-                          <h2>Commit inspector</h2>
-                          <GitCommitHorizontal size={18} />
-                        </div>
-                        {selectedCommit ? (
-                          <>
-                            <div className="inspector-body">
-                              <span className="pill hash">
-                                {selected.slice(0, 7)}
-                              </span>
-                              {selected === s.head && (
-                                <span className="pill">HEAD</span>
-                              )}
-                              <h3>{selectedCommit.message}</h3>
-                              <div className="author-line">
-                                <span className="avatar">
-                                  {selectedCommit.author
-                                    .slice(0, 2)
-                                    .toUpperCase()}
-                                </span>
-                                <div>
-                                  {selectedCommit.author}
-                                  <small>
-                                    {new Date(
-                                      selectedCommit.time * 1000,
-                                    ).toLocaleString()}
-                                  </small>
-                                </div>
-                              </div>
-                              <dl>
-                                <dt>Parents</dt>
-                                <dd>
-                                  {selectedCommit.parents.length
-                                    ? selectedCommit.parents.map((p) => (
-                                        <button
-                                          key={p}
-                                          onClick={() => selectCommit(p)}
-                                        >
-                                          <code>{p.slice(0, 7)}</code>
-                                        </button>
-                                      ))
-                                    : "Root commit"}
-                                </dd>
-                                <dt>Current refs</dt>
-                                <dd>
-                                  {detail?.refs.join(", ") ||
-                                    "No branch / tag tip"}
-                                </dd>
-                              </dl>
-                              <button
-                                className="secondary full"
-                                onClick={() => {
-                                  navigator.clipboard
-                                    .writeText(selected)
-                                    .then(() =>
-                                      setToast("Full commit hash copied."),
-                                    )
-                                    .catch(() =>
-                                      setError("Clipboard access unavailable."),
-                                    );
-                                }}
-                              >
-                                Copy full commit hash
-                              </button>
-                            </div>
-                            <div className="inspector-files">
-                              <h4>
-                                CHANGED FILES{" "}
-                                <span>{detail?.changed.length ?? "…"}</span>
-                              </h4>
-                              {detail?.changed.map((f) => (
-                                <button
-                                  className={
-                                    changed?.path === f.path ? "active" : ""
-                                  }
-                                  onClick={() => {
-                                    setDiffPath(f.path);
-                                    commitUrl({ file: f.path }, "push");
-                                  }}
-                                  key={f.path}
-                                >
-                                  <FileCode2 size={13} />
-                                  {f.path}
-                                  <span>
-                                    {!f.before ? "A" : !f.after ? "D" : "M"}
-                                  </span>
-                                </button>
-                              ))}
-                            </div>
-                          </>
-                        ) : (
-                          <p className="muted pad">
-                            Select a commit in the graph.
-                          </p>
-                        )}
-                      </aside>
-                    </div>
-                    {selectedCommit && (
-                      <section className="diff-panel">
-                        <div className="panel-heading">
-                          <h2>
-                            <FileCode2 size={16} />
-                            {changed?.path || "Commit diff"}
-                          </h2>
-                          <label className="compare-label">
-                            Compare against
-                            <select
-                              aria-label="Compare commit against"
-                              value={compare}
-                              onChange={(e) => {
-                                const v = e.target.value;
-                                setCompare(v);
-                                commitUrl(
-                                  { compare: v || undefined },
-                                  "push",
-                                );
-                              }}
-                            >
-                              <option value="">First parent</option>
-                              {s.commits
-                                .filter((c) => c.oid !== selected)
-                                .map((c) => (
-                                  <option value={c.oid} key={c.oid}>
-                                    {c.oid.slice(0, 7)} · {c.message}
-                                  </option>
-                                ))}
-                            </select>
-                          </label>
-                        </div>
-                        {changed ? (
-                          <Diff
-                            before={changed.before}
-                            after={changed.after}
-                            path={changed.path}
-                          />
-                        ) : (
-                          <p className="muted pad">
-                            No changed files in this comparison.
-                          </p>
-                        )}
-                      </section>
-                    )}
-                    <div className="discover-grid">
-                      {[
-                        [
-                          GitMerge,
-                          "Resolve the hard parts",
-                          "Three-way merge conflict resolution",
-                          "Merge lab",
-                        ],
-                        [
-                          Clock,
-                          "Go back without going backwards",
-                          "Read-only snapshots of any commit",
-                          "Time machine",
-                        ],
-                        [
-                          Search,
-                          "Follow the trail",
-                          "File history and regression detective",
-                          "Detective",
-                        ],
-                      ].map(([Icon, title, desc, target]: any) => (
-                        <button key={target} onClick={() => go(target)}>
-                          <Icon size={21} />
-                          <div>
-                            <b>{title}</b>
-                            <p>{desc}</p>
-                          </div>
-                          <ArrowUpRight size={17} />
-                        </button>
-                      ))}
-                    </div>
+                    <DockWorkspace panels={historyPanels} />
                   </>
                 )}
                 {view === "Working files" && (
@@ -1449,56 +1338,8 @@ function App() {
                     }}
                   />
                 )}
-                {view === "Merge lab" && (
-                  <MergeLab
-                    snapshot={s}
-                    run={run}
-                    busy={busy}
-                    initialFile={panelFile || undefined}
-                    onFileChange={(p) => {
-                      setPanelFile(p);
-                      commitUrl({ file: p }, "push");
-                    }}
-                  />
-                )}
-                {view === "Time machine" && (
-                  <TimeMachine
-                    key={s.id}
-                    snapshot={s}
-                    initialCommit={panelCommit || undefined}
-                    initialFile={panelFile || undefined}
-                    onCommitChange={(oid) => {
-                      setPanelCommit(oid);
-                      commitUrl({ commit: oid }, "replace");
-                    }}
-                    onFileChange={(p) => {
-                      setPanelFile(p);
-                      commitUrl({ file: p }, "push");
-                    }}
-                  />
-                )}
-                {view === "Detective" && (
-                  <Detective
-                    key={s.id}
-                    snapshot={s}
-                    initialFile={panelFile || undefined}
-                    initialCommit={panelCommit || undefined}
-                    onFileChange={(p) => {
-                      setPanelFile(p);
-                      setPanelCommit("");
-                      commitUrl({ file: p, commit: undefined }, "push");
-                    }}
-                    onCommitChange={(oid) => {
-                      setPanelCommit(oid);
-                      commitUrl({ commit: oid }, "push");
-                    }}
-                  />
-                )}
                 {view === "Rewrite simulator" && (
                   <Simulator key={s.id + s.head} snapshot={s} />
-                )}
-                {view === "Challenges" && (
-                  <Challenges snapshot={s} run={run} setView={go} busy={busy} />
                 )}
                 {view === "Terminal" && (
                   <Terminal key={s.id} run={run} busy={busy} />
@@ -1523,10 +1364,22 @@ function App() {
           </footer>
         </main>
         <div className="statusbar">
-          <span>
-            <GitBranch size={12} />
-            {s?.branch || "—"}
-          </span>
+          {s && (
+            <label className="status-branch">
+              <GitBranch size={12} />
+              <select
+                aria-label="Check out branch"
+                value={s.branch}
+                disabled={busy}
+                onChange={(e) => run("checkout", e.target.value)}
+              >
+                {s.branch === "detached" && <option>detached</option>}
+                {s.branches.map((b) => (
+                  <option key={b.name}>{b.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <span>
             {busy ? (
               <>
@@ -1543,11 +1396,9 @@ function App() {
             )}
           </span>
           <span className="status-right">
-            {s?.pending
-              ? "Merge resolution pending"
-              : s?.backend === "local-fs"
-                ? "Local disk · File System Access API"
-                : "IndexedDB persistence"}{" "}
+            {s?.backend === "local-fs"
+              ? "Local disk · File System Access API"
+              : "IndexedDB persistence"}{" "}
             <span className="dot green" />
           </span>
         </div>
@@ -1618,20 +1469,20 @@ function App() {
                     + beside the workspace selector.
                   </p>
                   <p>
-                    <b>Bring your history.</b> Import a ZIP containing your
-                    repository and its .git folder, or a GitScope backup. GitHub
-                    “Download ZIP” does not include history. Your original disk
-                    folder is never modified.
+                    <b>Bring your history.</b> Open a local folder directly,
+                    clone from SimiaCryptus, or import a ZIP containing your
+                    repository and its .git folder.
                   </p>
                   <p>
-                    <b>Make a change.</b> Open Working files, edit and save a
-                    file, stage the change, then commit. Use branch checkout
-                    below to change branches.
+                    <b>Customize History panels.</b> Drag panel headers to dock
+                    or swap them, drag dividers to resize, or float panels into
+                    separate windows.
                   </p>
                   <p>
-                    <b>Merge with confidence.</b> Commit working changes first.
-                    Merge lab compares branches; resolve every conflicting file,
-                    then complete the merge.
+                    <b>Make a change.</b> Open Working files from the upper-left
+                    logo menu, edit and save a file, stage the change, then
+                    commit. Use the branch selector in the status bar to switch
+                    branches.
                   </p>
                   <p>
                     <b>Keep a backup.</b> Browser storage can be cleared or
@@ -1639,19 +1490,12 @@ function App() {
                     the app and editors have loaded and the service worker has
                     cached them.
                   </p>
-                  <p>
-                    <b>Know the boundaries.</b> Text-focused local repositories,
-                    up to 500 reachable commits and 25 MiB import/export. No
-                    remote clone/push, system shell or native rebase. Rewrite
-                    simulator is conceptual. Time machine cannot reconstruct
-                    past branch pointers without reflogs.
-                  </p>
                 </div>
                 <button
                   className="primary"
-                  onClick={() => go("Challenges")}
+                  onClick={() => go("Working files")}
                 >
-                  Try a challenge <ArrowRight size={15} />
+                  Open working files <ArrowRight size={15} />
                 </button>
               </>
             ) : modal === "clone" ? (
@@ -1809,22 +1653,6 @@ function App() {
               </form>
             )}
           </section>
-        </div>
-      )}
-      {s && (
-        <div className="checkout-dock">
-          <GitBranch size={14} />
-          <select
-            aria-label="Check out branch"
-            value={s.branch}
-            disabled={busy || !!s.pending}
-            onChange={(e) => run("checkout", e.target.value)}
-          >
-            {s.branch === "detached" && <option>detached</option>}
-            {s.branches.map((b) => (
-              <option key={b.name}>{b.name}</option>
-            ))}
-          </select>
         </div>
       )}
     </div>

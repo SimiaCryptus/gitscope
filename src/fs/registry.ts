@@ -1,11 +1,10 @@
-import type { Pending, RemoteInfo, WorkspaceBackendKind } from "../types";
+import type { RemoteInfo, WorkspaceBackendKind } from "../types";
 
 export type WorkspaceRecord = {
   id: string;
   name: string;
   backend: WorkspaceBackendKind;
   lab: boolean;
-  pending: Pending | null;
   remote?: RemoteInfo;
   handle?: FileSystemDirectoryHandle;
   permissionMode?: "read" | "readwrite";

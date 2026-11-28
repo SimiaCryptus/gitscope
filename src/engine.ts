@@ -1,7 +1,6 @@
 import * as git from "isomorphic-git";
 import webHttp from "isomorphic-git/http/web";
 import { zipSync, unzipSync, strToU8 } from "fflate";
-import { diffLines } from "diff";
 import { safePath, mergeText, topo, tokenize } from "./algorithms";
 import { createFsaAdapter } from "./fs/fsa-adapter";
 import { createLogger, formatError } from "./logger";
@@ -13,8 +12,6 @@ import {
 import type {
   Snapshot,
   Commit,
-  Pending,
-  Conflict,
   Detail,
   WorkspaceBackendKind,
   WorkspaceSummary,
@@ -157,7 +154,6 @@ export class Engine {
             name: parsed.name || id,
             backend: "idb",
             lab: Boolean(parsed.lab),
-            pending: parsed.pending ?? null,
           });
         } catch (err) {
           log.warn("Failed to migrate legacy workspace metadata", {
@@ -324,7 +320,6 @@ export class Engine {
         name: derivedName.slice(0, 80),
         backend: this.backend,
         lab: false,
-        pending: null,
         remote,
         handle: opts.dirHandle,
         permissionMode: isLocal ? "readwrite" : undefined,
@@ -458,7 +453,6 @@ export class Engine {
       name: (name || handle.name || "local-repo").trim().slice(0, 80),
       backend: "local-fs",
       lab: false,
-      pending: record?.pending ?? null,
       handle,
       permissionMode,
       lastOpenedAt: Date.now(),
@@ -500,7 +494,6 @@ export class Engine {
       name: name.trim().slice(0, 80),
       backend: "idb",
       lab,
-      pending: null,
       lastOpenedAt: Date.now(),
     });
     if (seed) {
@@ -548,8 +541,6 @@ export class Engine {
     return git.resolveRef({ ...this.ctx, ref });
   }
   async clean() {
-    if ((await this.meta()).pending)
-      throw Error("Finish or abort the pending operation first.");
     const statusFilter = (filepath: string) =>
       !PRUNED_DIRS.has(filepath.split("/")[0]);
     const s = await git.statusMatrix({ ...this.ctx, filter: statusFilter });
@@ -666,16 +657,89 @@ export class Engine {
       ).map(([path, head, work, stage]) => ({ path, head, work, stage })),
     };
   }
+  private async readTreeEntries(
+    treeOid: string,
+  ): Promise<Map<string, { oid: string; mode: string; type: string }>> {
+    const entries = new Map<
+      string,
+      { oid: string; mode: string; type: string }
+    >();
+    if (!treeOid) return entries;
+    const visit = async (oid: string, prefix: string) => {
+      let tree;
+      try {
+        ({ tree } = await git.readTree({ ...this.ctx, oid }));
+      } catch (e: any) {
+        if (
+          e?.code === "NotFoundError" ||
+          e?.name === "NotFoundError" ||
+          e?.code === "ENOENT"
+        ) {
+          log.warn("Tree object not found locally", { oid, prefix });
+          return;
+        }
+        throw e;
+      }
+      for (const entry of tree) {
+        const fullPath = prefix ? `${prefix}/${entry.path}` : entry.path;
+        if (entry.type === "tree") {
+          await visit(entry.oid, fullPath);
+        } else {
+          entries.set(fullPath, {
+            oid: entry.oid,
+            mode: entry.mode,
+            type: entry.type,
+          });
+        }
+      }
+    };
+    await visit(treeOid, "");
+    return entries;
+  }
+  private async readEntryText(entry?: {
+    oid: string;
+    mode: string;
+    type: string;
+  }): Promise<string> {
+    if (!entry) return "";
+    if (entry.type === "commit" || entry.mode === "160000") {
+      return `Submodule commit ${entry.oid}`;
+    }
+    try {
+      const { blob } = await git.readBlob({ ...this.ctx, oid: entry.oid });
+      return decode(blob);
+    } catch (e: any) {
+      if (
+        e?.code === "NotFoundError" ||
+        e?.name === "NotFoundError" ||
+        e?.code === "ENOENT"
+      ) {
+        return `[Object ${entry.oid.slice(0, 7)} not available locally]`;
+      }
+      throw e;
+    }
+  }
   async tree(ref: string): Promise<Record<string, Uint8Array>> {
     if (!ref) return {};
     const result: Record<string, Uint8Array> = Object.create(null);
-    for (const filepath of await git.listFiles({ ...this.ctx, ref })) {
-      const b = await git.readBlob({
-        ...this.ctx,
-        oid: await this.oid(ref),
-        filepath,
-      });
-      result[filepath] = b.blob;
+    const oid = await this.oid(ref);
+    const { commit } = await git.readCommit({ ...this.ctx, oid });
+    const entries = await this.readTreeEntries(commit.tree);
+    for (const [filepath, entry] of entries) {
+      if (entry.type === "commit" || entry.mode === "160000") continue;
+      try {
+        const b = await git.readBlob({ ...this.ctx, oid: entry.oid });
+        result[filepath] = b.blob;
+      } catch (e: any) {
+        if (e?.code === "NotFoundError" || e?.name === "NotFoundError") {
+          log.warn("Skipping missing blob in tree", {
+            filepath,
+            oid: entry.oid,
+          });
+          continue;
+        }
+        throw e;
+      }
     }
     return result;
   }
@@ -702,21 +766,15 @@ export class Engine {
     safePath(path);
     if (new TextEncoder().encode(text).length > 1024 * 1024)
       throw Error("Text files are limited to 1 MiB.");
-    if ((await this.meta()).pending)
-      throw Error("Use the conflict resolver while a merge is pending.");
     await this.write(this.joinPath(this.dir, path), text);
     return this.snapshot();
   }
   async remove(path: string) {
     safePath(path);
-    if ((await this.meta()).pending)
-      throw Error("Finish the pending merge first.");
     await this.p.unlink(this.joinPath(this.dir, path));
     return this.snapshot();
   }
   async stage(path: string) {
-    if ((await this.meta()).pending)
-      throw Error("Resolve the pending operation first.");
     const statusFilter = (filepath: string) =>
       !PRUNED_DIRS.has(filepath.split("/")[0]);
     const paths =
@@ -734,8 +792,6 @@ export class Engine {
   }
   async commit(message: string) {
     if (!message.trim()) throw Error("Commit message is required.");
-    if ((await this.meta()).pending)
-      throw Error("Complete the conflict resolution first.");
     if (!(await git.statusMatrix(this.ctx)).some(([, h, , s]) => h !== s))
       throw Error("Stage changes before committing.");
     await git.commit({ ...this.ctx, message: message.trim(), author });
@@ -765,32 +821,74 @@ export class Engine {
   async detail(ref: string, compare?: string): Promise<Detail> {
     const oid = await this.oid(ref);
     const { commit } = await git.readCommit({ ...this.ctx, oid });
-    const current = await this.tree(oid),
-      prev = await this.tree(compare || commit.parent[0] || "");
+    const current = await this.readTreeEntries(commit.tree);
+    let prev = new Map<string, { oid: string; mode: string; type: string }>();
+    const prevRef = compare || commit.parent[0] || "";
+    if (prevRef) {
+      try {
+        const prevOid = await this.oid(prevRef);
+        const { commit: prevCommit } = await git.readCommit({
+          ...this.ctx,
+          oid: prevOid,
+        });
+        prev = await this.readTreeEntries(prevCommit.tree);
+      } catch (e: any) {
+        if (
+          e?.code === "NotFoundError" ||
+          e?.name === "NotFoundError" ||
+          e?.code === "ENOENT"
+        ) {
+          log.warn("Comparison commit not found locally (shallow boundary)", {
+            ref,
+            prevRef,
+          });
+        } else {
+          throw e;
+        }
+      }
+    }
     const changed = [];
-    for (const path of new Set([
-      ...Object.keys(current),
-      ...Object.keys(prev),
-    ])) {
-      if (String(current[path]) === String(prev[path])) continue;
+    for (const path of new Set([...current.keys(), ...prev.keys()])) {
+      const curEntry = current.get(path);
+      const prevEntry = prev.get(path);
+      if (
+        curEntry &&
+        prevEntry &&
+        curEntry.oid === prevEntry.oid &&
+        curEntry.mode === prevEntry.mode
+      ) {
+        continue;
+      }
       let before = "",
         after = "";
       try {
-        before = prev[path] ? decode(prev[path]) : "";
-        after = current[path] ? decode(current[path]) : "";
+        before = await this.readEntryText(prevEntry);
+        after = await this.readEntryText(curEntry);
       } catch {
         before = "[Binary file]";
         after = "[Binary file changed — export to inspect]";
       }
       changed.push({ path, before, after });
     }
-    const snap = await this.snapshot();
+    const refs: string[] = [];
+    for (const name of await git.listBranches(this.ctx)) {
+      try {
+        if ((await this.oid(name)) === oid) refs.push(name);
+      } catch {}
+    }
+    for (const name of await git.listTags(this.ctx)) {
+      try {
+        let tagOid = await this.oid("refs/tags/" + name);
+        try {
+          tagOid = (await git.readTag({ ...this.ctx, oid: tagOid })).tag.object;
+        } catch {}
+        if (tagOid === oid) refs.push(name);
+      } catch {}
+    }
     return {
-      files: Object.keys(current),
+      files: [...current.keys()],
       changed,
-      refs: [...snap.branches, ...snap.tags]
-        .filter((x) => x.oid === oid)
-        .map((x) => x.name),
+      refs,
     };
   }
   async merge(target: string, kind: "merge" | "cherry-pick" = "merge") {
@@ -831,8 +929,8 @@ export class Engine {
       this.tree(ours),
       this.tree(theirs),
     ]);
-    const changes: Record<string, string | null> = Object.create(null),
-      conflicts: Conflict[] = [];
+    const changes: Record<string, string | null> = Object.create(null);
+    const conflictPaths: string[] = [];
     for (const path of new Set([
       ...Object.keys(b),
       ...Object.keys(o),
@@ -843,20 +941,17 @@ export class Engine {
         String(b[path]) === String(t[path])
       )
         continue;
-      const base = b[path] ? decode(b[path]) : null,
+      const baseText = b[path] ? decode(b[path]) : null,
         our = o[path] ? decode(o[path]) : null,
         their = t[path] ? decode(t[path]) : null;
-      const merged = mergeText(base, our, their);
+      const merged = mergeText(baseText, our, their);
       changes[path] = merged.result;
-      if (!merged.clean)
-        conflicts.push({
-          path,
-          base,
-          ours: our,
-          theirs: their,
-          result: merged.result,
-          resolved: false,
-        });
+      if (!merged.clean) conflictPaths.push(path);
+    }
+    if (conflictPaths.length) {
+      throw Error(
+        `Automatic ${kind} failed due to conflicts in: ${conflictPaths.join(", ")}.`,
+      );
     }
     const message =
       kind === "merge"
@@ -864,43 +959,7 @@ export class Engine {
         : (
             await git.readCommit({ ...this.ctx, oid: theirs })
           ).commit.message.trim();
-    const pending: Pending = {
-      kind,
-      ours,
-      theirs,
-      branch,
-      target,
-      message,
-      changes,
-      conflicts,
-    };
-    await this.setMeta({ ...(await this.meta()), pending });
-    if (!conflicts.length) return this.finish();
-    return this.snapshot();
-  }
-  async resolve(path: string, text: string | null) {
-    const meta = await this.meta();
-    const pending = meta.pending;
-    if (!pending) throw Error("No pending operation.");
-    const c = pending.conflicts.find((c) => c.path === path);
-    if (!c) throw Error("Conflict not found.");
-    if (text !== null && /^(<<<<<<<|=======|>>>>>>>)/m.test(text))
-      throw Error("Remove conflict markers before saving the resolution.");
-    c.result = text;
-    c.resolved = true;
-    pending.changes[path] = text;
-    await this.setMeta(meta);
-    return this.snapshot();
-  }
-  async finish() {
-    const meta = await this.meta();
-    const p = meta.pending;
-    if (!p) throw Error("No pending merge.");
-    if (p.conflicts.some((c) => !c.resolved))
-      throw Error("Resolve every conflict before completing.");
-    if ((await this.oid()) !== p.ours)
-      throw Error("HEAD changed. Abort and retry.");
-    for (const [path, text] of Object.entries(p.changes)) {
+    for (const [path, text] of Object.entries(changes)) {
       safePath(path);
       if (text === null) {
         if (await this.exists(this.joinPath(this.dir, path)))
@@ -913,63 +972,13 @@ export class Engine {
     }
     await git.commit({
       ...this.ctx,
-      message: p.message,
+      message,
       author,
-      parent: p.kind === "merge" ? [p.ours, p.theirs] : [p.ours],
+      parent: kind === "merge" ? [ours, theirs] : [ours],
     });
-    await this.setMeta({ ...meta, pending: null });
     return this.snapshot();
-  }
-  async abort() {
-    const meta = await this.meta();
-    if (!meta.pending) throw Error("No pending merge.");
-    await this.setMeta({ ...meta, pending: null });
-    return this.snapshot();
-  }
-  async history(path: string) {
-    safePath(path);
-    const history = [];
-    let oid = await this.oid();
-    let count = 0;
-    while (oid && count++ < 500) {
-      const c = (await git.readCommit({ ...this.ctx, oid })).commit;
-      const before = c.parent[0] ? await this.file(path, c.parent[0]) : "",
-        after = await this.file(path, oid);
-      if (before !== after)
-        history.push({ oid, message: c.message.trim(), before, after });
-      oid = c.parent[0];
-    }
-    return history;
-  }
-  async blame(path: string) {
-    const history = (await this.history(path)).reverse();
-    let lines: { text: string; oid: string; message: string }[] = [];
-    for (const h of history) {
-      const next: typeof lines = [];
-      let cursor = 0;
-      for (const chunk of diffLines(h.before, h.after)) {
-        const count = chunk.count || 0;
-        if (chunk.removed) {
-          cursor += count;
-        } else if (chunk.added) {
-          chunk.value
-            .split(/(?<=\n)/)
-            .filter(Boolean)
-            .forEach((text) =>
-              next.push({ text, oid: h.oid, message: h.message }),
-            );
-        } else {
-          next.push(...lines.slice(cursor, cursor + count));
-          cursor += count;
-        }
-      }
-      lines = next;
-    }
-    return lines;
   }
   async export() {
-    if ((await this.meta()).pending)
-      throw Error("Complete or abort the pending operation before exporting.");
     const files: Record<string, Uint8Array> = Object.create(null);
     let size = 0;
     for (const path of await this.walk(this.dir, true)) {
@@ -1147,12 +1156,7 @@ export class Engine {
           "Unsupported command. Type help for the supported commands.",
         );
     }
-    return (
-      "Done. " +
-      ((await this.meta()).pending
-        ? "Conflicts need resolution in Merge lab."
-        : "Repository updated.")
-    );
+    return "Done. Repository updated.";
   }
   async run(method: string, args: any[]) {
     const allowed = [
@@ -1176,11 +1180,6 @@ export class Engine {
       "tag",
       "detail",
       "merge",
-      "resolve",
-      "finish",
-      "abort",
-      "history",
-      "blame",
       "export",
       "import",
       "demo",

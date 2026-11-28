@@ -1,8 +1,14 @@
-import { useEffect, useRef } from "react";
-import { select, linkVertical } from "d3";
+import { useMemo } from "react";
+import { linkVertical } from "d3";
 import { layout } from "./algorithms";
 import type { Snapshot } from "./types";
+
 const colors = ["#b5f477", "#b69bff", "#70c6ff", "#ffb580", "#fb92bc"];
+const ROW_HEIGHT = 62;
+const LANE_STEP = 24;
+const START_X = 20;
+const LABEL_GAP = 16;
+
 export default function Graph({
   snapshot,
   selected,
@@ -14,108 +20,201 @@ export default function Graph({
   onSelect: (oid: string) => void;
   query: string;
 }) {
-  const nodes = layout(snapshot.commits),
-    svg = useRef<SVGSVGElement>(null);
-  const width = Math.max(
-    100,
-    (Math.max(0, ...nodes.map((n) => n.lane)) + 1) * 28 + 28,
-  );
-  useEffect(() => {
-    const root = select(svg.current);
-    root.selectAll("*").remove();
-    const map = new Map(nodes.map((n) => [n.oid, n]));
-    const line = linkVertical<any, any>()
-      .x((d) => d.x)
-      .y((d) => d.y);
-    nodes.forEach((n) =>
-      n.parents.forEach((p) => {
-        const parent = map.get(p);
-        if (!parent) return;
-        root
-          .append("path")
-          .attr(
-            "d",
-            line({
-              source: { x: 24 + n.lane * 28, y: n.index * 62 + 31 },
-              target: { x: 24 + parent.lane * 28, y: parent.index * 62 + 31 },
-            }),
-          )
-          .attr("fill", "none")
-          .attr("stroke", colors[n.lane % 5])
-          .attr("stroke-width", 2)
-          .attr("opacity", 0.6);
-      }),
-    );
-    nodes.forEach((n) => {
-      root
-        .append("circle")
-        .attr("cx", 24 + n.lane * 28)
-        .attr("cy", n.index * 62 + 31)
-        .attr("r", n.oid === selected ? 7 : 5)
-        .attr("fill", n.oid === selected ? colors[n.lane % 5] : "#13171e")
-        .attr("stroke", colors[n.lane % 5])
-        .attr("stroke-width", 2.5);
-    });
-  }, [snapshot, selected]);
+  const { nodes, edges, graphWidth, minTableWidth, totalHeight } =
+    useMemo(() => {
+      const laidOut = layout(snapshot.commits);
+      const map = new Map(laidOut.map((n) => [n.oid, n]));
+      const link = linkVertical<
+        { source: { x: number; y: number }; target: { x: number; y: number } },
+        { x: number; y: number }
+      >()
+        .x((d) => d.x)
+        .y((d) => d.y);
+
+      const builtEdges: { key: string; d: string; color: string }[] = [];
+      for (const n of laidOut) {
+        for (const p of n.parents) {
+          const parent = map.get(p);
+          if (!parent) continue;
+          const d = link({
+            source: {
+              x: START_X + n.lane * LANE_STEP,
+              y: n.index * ROW_HEIGHT + ROW_HEIGHT / 2,
+            },
+            target: {
+              x: START_X + parent.lane * LANE_STEP,
+              y: parent.index * ROW_HEIGHT + ROW_HEIGHT / 2,
+            },
+          });
+          if (d) {
+            builtEdges.push({
+              key: `${n.oid}-${p}`,
+              d,
+              color: colors[n.lane % colors.length],
+            });
+          }
+        }
+      }
+
+      const maxLane = Math.max(0, ...laidOut.map((n) => n.lane));
+      const maxNodeX = START_X + maxLane * LANE_STEP;
+      const gWidth = maxNodeX + 24;
+      const minWidth = Math.max(490, maxNodeX + LABEL_GAP + 280);
+      return {
+        nodes: laidOut,
+        edges: builtEdges,
+        graphWidth: gWidth,
+        minTableWidth: minWidth,
+        totalHeight: laidOut.length * ROW_HEIGHT,
+      };
+    }, [snapshot.commits]);
+
+  const branchesByOid = useMemo(() => {
+    const map = new Map<string, Snapshot["branches"]>();
+    for (const b of snapshot.branches) {
+      const list = map.get(b.oid) || [];
+      list.push(b);
+      map.set(b.oid, list);
+    }
+    return map;
+  }, [snapshot.branches]);
+
+  const tagsByOid = useMemo(() => {
+    const map = new Map<string, Snapshot["tags"]>();
+    for (const t of snapshot.tags) {
+      const list = map.get(t.oid) || [];
+      list.push(t);
+      map.set(t.oid, list);
+    }
+    return map;
+  }, [snapshot.tags]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+
   return (
-    <div className="graph-table">
-      <div className="graph-col" style={{ width, minWidth: width }}>
-        <svg
-          ref={svg}
-          width={width}
-          height={nodes.length * 62}
-          aria-label="Commit ancestry graph"
-          role="img"
-        />
-      </div>
-      <div className="commit-rows">
-        {nodes.map((n) => (
-          <button
-            className={"commit-row " + (selected === n.oid ? "selected" : "")}
-            style={{
-              opacity:
-                query &&
-                !`${n.message} ${n.oid} ${n.author}`
-                  .toLowerCase()
-                  .includes(query.toLowerCase())
-                  ? 0.25
-                  : 1,
-            }}
-            key={n.oid}
-            onClick={() => onSelect(n.oid)}
-          >
-            <span className="commit-summary">
-              <b>{n.message}</b>
-              <span className="ref-list">
-                {snapshot.branches
-                  .filter((b) => b.oid === n.oid)
-                  .map((b) => (
-                    <em
-                      className={
-                        b.name === snapshot.branch ? "ref current" : "ref"
-                      }
-                      key={b.name}
-                    >
-                      {b.name}
-                    </em>
-                  ))}
-                {snapshot.tags
-                  .filter((t) => t.oid === n.oid)
-                  .map((t) => (
-                    <em className="ref tag" key={t.name}>
-                      {t.name}
-                    </em>
-                  ))}
-                {snapshot.head === n.oid && (
-                  <em className="head-label">HEAD</em>
-                )}
-              </span>
-            </span>
-            <span className="commit-author">{n.author}</span>
-            <code>{n.oid.slice(0, 7)}</code>
-          </button>
+    <div
+      className="graph-table"
+      style={{ minWidth: minTableWidth, height: totalHeight }}
+    >
+      <svg
+        className="graph-edges"
+        width={graphWidth}
+        height={totalHeight}
+        aria-hidden="true"
+      >
+        {edges.map((e) => (
+          <path
+            key={e.key}
+            d={e.d}
+            fill="none"
+            stroke={e.color}
+            strokeWidth={2}
+            opacity={0.65}
+          />
         ))}
+      </svg>
+
+      <div className="commit-rows">
+        {nodes.map((n) => {
+          const nodeX = START_X + n.lane * LANE_STEP;
+          const isSelected = selected === n.oid;
+          const matchesQuery =
+            !normalizedQuery ||
+            `${n.message} ${n.oid} ${n.author}`
+              .toLowerCase()
+              .includes(normalizedQuery);
+          const nodeBranches = branchesByOid.get(n.oid) || [];
+          const nodeTags = tagsByOid.get(n.oid) || [];
+
+          return (
+            <button
+              className={"commit-row " + (isSelected ? "selected" : "")}
+              style={{
+                paddingLeft: nodeX + LABEL_GAP,
+                opacity: matchesQuery ? 1 : 0.25,
+              }}
+              key={n.oid}
+              onClick={() => onSelect(n.oid)}
+            >
+              <span className="commit-content">
+                <span className="commit-summary">
+                  <b title={n.message}>{n.message}</b>
+                  {(nodeBranches.length > 0 ||
+                    nodeTags.length > 0 ||
+                    snapshot.head === n.oid) && (
+                    <span className="ref-list">
+                      {nodeBranches.map((b) => (
+                        <em
+                          className={
+                            b.name === snapshot.branch ? "ref current" : "ref"
+                          }
+                          key={b.name}
+                        >
+                          {b.name}
+                        </em>
+                      ))}
+                      {nodeTags.map((t) => (
+                        <em className="ref tag" key={t.name}>
+                          {t.name}
+                        </em>
+                      ))}
+                      {snapshot.head === n.oid && (
+                        <em className="head-label">HEAD</em>
+                      )}
+                    </span>
+                  )}
+                </span>
+                <span className="commit-meta">
+                  <span className="commit-author">{n.author}</span>
+                  <code>{n.oid.slice(0, 7)}</code>
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
+
+      <svg
+        className="graph-nodes"
+        width={graphWidth}
+        height={totalHeight}
+        aria-label="Commit ancestry graph"
+        role="img"
+      >
+        {nodes.map((n) => {
+          const cx = START_X + n.lane * LANE_STEP;
+          const cy = n.index * ROW_HEIGHT + ROW_HEIGHT / 2;
+          const color = colors[n.lane % colors.length];
+          const isSelected = selected === n.oid;
+          const matchesQuery =
+            !normalizedQuery ||
+            `${n.message} ${n.oid} ${n.author}`
+              .toLowerCase()
+              .includes(normalizedQuery);
+
+          return (
+            <g
+              key={n.oid}
+              className={"graph-node" + (isSelected ? " selected" : "")}
+              data-oid={n.oid}
+              opacity={matchesQuery ? 1 : 0.25}
+              onClick={() => onSelect(n.oid)}
+            >
+              <title>{`${n.oid.slice(0, 7)} — ${n.message}`}</title>
+              <circle cx={cx} cy={cy} r={12} fill="transparent" />
+              <circle
+                className="graph-node-dot"
+                cx={cx}
+                cy={cy}
+                r={isSelected ? 7 : 5}
+                fill={isSelected ? color : "#13171e"}
+                stroke={color}
+                strokeWidth={2.5}
+              />
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }
