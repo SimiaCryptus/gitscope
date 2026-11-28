@@ -72,6 +72,7 @@ export interface FsaAdapter {
     writeFile(path: string, data: Uint8Array | string, options?: any): Promise<void>;
     unlink(path: string): Promise<void>;
     readdir(path: string): Promise<string[]>;
+    readdirWithTypes(path: string): Promise<{ name: string; isDirectory: boolean }[]>;
     mkdir(path: string, options?: any): Promise<void>;
     rmdir(path: string): Promise<void>;
     stat(path: string): Promise<FsaStat>;
@@ -212,6 +213,25 @@ export function createFsaAdapter(root: FileSystemDirectoryHandle): FsaAdapter {
           names.push(name);
         }
         return names;
+      } catch (err: any) {
+        throw mapDomError(err, path);
+      }
+    },
+
+    async readdirWithTypes(path) {
+      const parts = normalizePath(path);
+      const dir = await resolveDir(parts);
+      const prefix = parts.join("/");
+      const entries: { name: string; isDirectory: boolean }[] = [];
+      try {
+        for await (const [name, handle] of (dir as any).entries()) {
+          const isDirectory = handle?.kind === "directory";
+          if (isDirectory) {
+            dirCache.set(prefix ? `${prefix}/${name}` : name, handle);
+          }
+          entries.push({ name, isDirectory });
+        }
+        return entries;
       } catch (err: any) {
         throw mapDomError(err, path);
       }

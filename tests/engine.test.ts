@@ -179,6 +179,35 @@ describe("real Git repository operations", () => {
     const subDiff = detail.changed.find((c) => c.path === "libs/sub");
     expect(subDiff?.after).toContain(submoduleOid);
   });
+  it("diffs only changed subtrees in detail() and caches results", async () => {
+    await e.create("repo-diff");
+    await e.save("dirA/one.txt", "alpha\n");
+    await e.save("dirB/two.txt", "beta\n");
+    await e.stage(".");
+    const first = await e.commit("Add two directories");
+
+    await e.save("dirA/one.txt", "alpha updated\n");
+    await e.stage(".");
+    const second = await e.commit("Update dirA only");
+
+    const d = await e.detail(second.head);
+    expect(d.changed).toHaveLength(1);
+    expect(d.changed[0].path).toBe("dirA/one.txt");
+    expect(d.changed[0].before).toBe("alpha\n");
+    expect(d.changed[0].after).toBe("alpha updated\n");
+    expect(d.refs).toContain("main");
+
+    // Repeated call hits detail cache cleanly
+    const cached = await e.detail(second.head);
+    expect(cached).toEqual(d);
+
+    // Explicit comparison against initial commit still works
+    const vsFirst = await e.detail(second.head, first.commits[first.commits.length - 1].oid);
+    expect(vsFirst.changed.map((c) => c.path).sort()).toEqual([
+      "dirA/one.txt",
+      "dirB/two.txt",
+    ]);
+  });
 });
 describe("merge and graph algorithms", () => {
   it("merges non-overlapping edits and flags same-line/deletion conflicts", () => {

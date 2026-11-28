@@ -6,7 +6,6 @@ import {
   Search,
   TerminalSquare,
   FlaskConical,
-  RotateCcw,
   FolderGit2,
   FolderOpen,
   ChevronDown,
@@ -19,7 +18,7 @@ import {
   Check,
   X,
   FileCode2,
-  BookOpen,
+  BarChart3,
   Tag,
   LoaderCircle,
   RefreshCw,
@@ -28,7 +27,7 @@ import {
   Copy,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
-import { rpc, useStore } from "./store";
+import { rpc, rpcCancelable, useStore } from "./store";
 import { requestLocalWorkspacePermission } from "./fs/registry";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { AboutModal } from "./AboutModal";
@@ -55,7 +54,7 @@ import type {
 } from "./types";
 import Graph from "./Graph";
 import { Diff } from "./Editor";
-import { Changes, Simulator, Terminal } from "./Panels";
+import { Changes, Terminal } from "./Panels";
 import "./style.css";
 
 const log = createLogger("ui");
@@ -69,7 +68,6 @@ interface BeforeInstallPromptEvent extends Event {
 const navigation = [
   ["History", GitBranch],
   ["Working files", FileCode2],
-  ["Rewrite simulator", RotateCcw],
   ["Terminal", TerminalSquare],
 ] as const;
 
@@ -89,6 +87,7 @@ function App() {
     [toast, setToast] = useState(""),
     [query, setQuery] = useState(""),
     [detail, setDetail] = useState<Detail | null>(null),
+    [detailLoading, setDetailLoading] = useState(false),
     [diffPath, setDiffPath] = useState(""),
     [panelFile, setPanelFile] = useState(""),
     [compare, setCompare] = useState(""),
@@ -642,18 +641,33 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    if (!selected || !s) return;
+    if (!selected || !s) {
+      setDetailLoading(false);
+      return;
+    }
     let valid = true;
+    const started = performance.now();
     setDetail(null);
-    rpc<Detail>("detail", selected, compare || undefined)
+    setDetailLoading(true);
+    const req = rpcCancelable<Detail>("detail", selected, compare || undefined);
+    req.promise
       .then((d) => {
         if (valid) {
           setDetail(d);
+          setDetailLoading(false);
           setDiffPath((cur) =>
             cur && d.changed.some((f) => f.path === cur)
               ? cur
               : d.changed[0]?.path || "",
           );
+          const elapsedMs = Math.round(performance.now() - started);
+          if (elapsedMs > 500) {
+            log.info("Commit detail loaded in UI", {
+              selected: selected.slice(0, 7),
+              changed: d.changed.length,
+              elapsedMs,
+            });
+          }
         }
       })
       .catch((e) => {
@@ -662,10 +676,14 @@ function App() {
           compare,
           error: formatError(e),
         });
-        if (valid) setError(e.message);
+        if (valid) {
+          setDetailLoading(false);
+          setError(e.message);
+        }
       });
     return () => {
       valid = false;
+      req.cancel();
     };
   }, [selected, s?.id, compare, s?.head]);
   useEffect(() => {
@@ -892,22 +910,32 @@ function App() {
               </div>
               <div className="inspector-files">
                 <h4>
-                  CHANGED FILES <span>{detail?.changed.length ?? "…"}</span>
+                  CHANGED FILES{" "}
+                  <span>
+                    {detailLoading ? "…" : (detail?.changed.length ?? 0)}
+                  </span>
                 </h4>
-                {detail?.changed.map((f) => (
-                  <button
-                    className={changed?.path === f.path ? "active" : ""}
-                    onClick={() => {
-                      setDiffPath(f.path);
-                      commitUrl({ file: f.path }, "push");
-                    }}
-                    key={f.path}
-                  >
-                    <FileCode2 size={13} />
-                    {f.path}
-                    <span>{!f.before ? "A" : !f.after ? "D" : "M"}</span>
-                  </button>
-                ))}
+                {detailLoading ? (
+                  <div className="panel-loading compact">
+                    <LoaderCircle size={14} className="spin" />
+                    <span>Loading changed files…</span>
+                  </div>
+                ) : (
+                  detail?.changed.map((f) => (
+                    <button
+                      className={changed?.path === f.path ? "active" : ""}
+                      onClick={() => {
+                        setDiffPath(f.path);
+                        commitUrl({ file: f.path }, "push");
+                      }}
+                      key={f.path}
+                    >
+                      <FileCode2 size={13} />
+                      {f.path}
+                      <span>{!f.before ? "A" : !f.after ? "D" : "M"}</span>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           ) : (
@@ -942,7 +970,12 @@ function App() {
             </label>
           ) : undefined,
           content:
-            selectedCommit && changed ? (
+            selectedCommit && detailLoading ? (
+              <div className="panel-loading">
+                <LoaderCircle size={18} className="spin" />
+                <span>Loading commit diff…</span>
+              </div>
+            ) : selectedCommit && changed ? (
               <div className="dock-diff-body">
                 <Diff
                   before={changed.before}
@@ -958,6 +991,68 @@ function App() {
                   : "Select a commit to inspect its diff."}
               </p>
             ),
+        },
+        {
+          id: "stats",
+          title: "Repository stats",
+          icon: <BarChart3 size={15} />,
+          defaultHidden: true,
+          content: (
+            <div className="stats-panel-body">
+              <div className="metrics stats-panel-grid">
+                <div>
+                  <span className="metric-icon">
+                    <GitCommitHorizontal />
+                  </span>
+                  <div>
+                    <small>REACHABLE COMMITS</small>
+                    <strong>
+                      {s.commits.length}
+                      <span>Actual Git objects</span>
+                    </strong>
+                  </div>
+                </div>
+                <div>
+                  <span className="metric-icon purple">
+                    <GitBranch />
+                  </span>
+                  <div>
+                    <small>LOCAL BRANCHES</small>
+                    <strong>
+                      {s.branches.length}
+                      <span>{s.branch} checked out</span>
+                    </strong>
+                  </div>
+                </div>
+                <div>
+                  <span className="metric-icon blue">
+                    <FileCode2 />
+                  </span>
+                  <div>
+                    <small>WORKING CHANGES</small>
+                    <strong>
+                      {changes.toString().padStart(2, "0")}
+                      <span>
+                        {changes ? "Ready to inspect" : "Working tree clean"}
+                      </span>
+                    </strong>
+                  </div>
+                </div>
+                <div>
+                  <span className="metric-icon orange">
+                    <Tag />
+                  </span>
+                  <div>
+                    <small>RELEASE TAGS</small>
+                    <strong>
+                      {s.tags.length}
+                      <span>Milestones in your history</span>
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ),
         },
       ]
     : [];
@@ -1006,13 +1101,6 @@ function App() {
                     ))}
                   </nav>
                   <div className="floating-nav-footer">
-                    <button
-                      className="sidebar-help"
-                      onClick={() => openModal("guide")}
-                    >
-                      <BookOpen size={15} />
-                      Quick guide <span>↗</span>
-                    </button>
                     <button
                       className="sidebar-help"
                       onClick={() => openModal("about")}
@@ -1104,10 +1192,11 @@ function App() {
             </a>
             <button
               className="icon-button"
-              aria-label="Open quick guide"
-              onClick={() => openModal("guide")}
+              aria-label="About GitScope"
+              title="About GitScope"
+              onClick={() => openModal("about")}
             >
-              <BookOpen size={17} />
+              <Info size={17} />
             </button>
           </div>
         </header>
@@ -1214,8 +1303,8 @@ function App() {
               <div>
                 <b>A real repository. A safe place to experiment.</b>
                 <p>
-                  This Atlas sample lives only in your browser. Inspect commits,
-                  edit working files, or simulate history rewrites.
+                  This Atlas sample lives only in your browser. Inspect commits
+                  or edit working files safely.
                 </p>
               </div>
               <button onClick={() => go("Working files")}>
@@ -1267,63 +1356,7 @@ function App() {
             s && (
               <>
                 {view === "History" && (
-                  <>
-                    <div className="metrics">
-                      <div>
-                        <span className="metric-icon">
-                          <GitCommitHorizontal />
-                        </span>
-                        <div>
-                          <small>REACHABLE COMMITS</small>
-                          <strong>
-                            {s.commits.length}
-                            <span>Actual Git objects</span>
-                          </strong>
-                        </div>
-                      </div>
-                      <div>
-                        <span className="metric-icon purple">
-                          <GitBranch />
-                        </span>
-                        <div>
-                          <small>LOCAL BRANCHES</small>
-                          <strong>
-                            {s.branches.length}
-                            <span>{s.branch} checked out</span>
-                          </strong>
-                        </div>
-                      </div>
-                      <div>
-                        <span className="metric-icon blue">
-                          <FileCode2 />
-                        </span>
-                        <div>
-                          <small>WORKING CHANGES</small>
-                          <strong>
-                            {changes.toString().padStart(2, "0")}
-                            <span>
-                              {changes
-                                ? "Ready to inspect"
-                                : "Working tree clean"}
-                            </span>
-                          </strong>
-                        </div>
-                      </div>
-                      <div>
-                        <span className="metric-icon orange">
-                          <Tag />
-                        </span>
-                        <div>
-                          <small>RELEASE TAGS</small>
-                          <strong>
-                            {s.tags.length}
-                            <span>Milestones in your history</span>
-                          </strong>
-                        </div>
-                      </div>
-                    </div>
-                    <DockWorkspace panels={historyPanels} />
-                  </>
+                  <DockWorkspace panels={historyPanels} />
                 )}
                 {view === "Working files" && (
                   <Changes
@@ -1337,9 +1370,6 @@ function App() {
                       commitUrl({ file: p }, "push");
                     }}
                   />
-                )}
-                {view === "Rewrite simulator" && (
-                  <Simulator key={s.id + s.head} snapshot={s} />
                 )}
                 {view === "Terminal" && (
                   <Terminal key={s.id} run={run} busy={busy} />
@@ -1364,22 +1394,6 @@ function App() {
           </footer>
         </main>
         <div className="statusbar">
-          {s && (
-            <label className="status-branch">
-              <GitBranch size={12} />
-              <select
-                aria-label="Check out branch"
-                value={s.branch}
-                disabled={busy}
-                onChange={(e) => run("checkout", e.target.value)}
-              >
-                {s.branch === "detached" && <option>detached</option>}
-                {s.branches.map((b) => (
-                  <option key={b.name}>{b.name}</option>
-                ))}
-              </select>
-            </label>
-          )}
           <span>
             {busy ? (
               <>
@@ -1438,13 +1452,11 @@ function App() {
             aria-label={
               modal === "about"
                 ? "About GitScope"
-                : modal === "guide"
-                  ? "GitScope quick guide"
-                  : modal === "clone"
-                    ? "Clone from SimiaCryptus"
-                    : modal === "workspace"
-                      ? "New workspace"
-                      : "New branch"
+                : modal === "clone"
+                  ? "Clone from SimiaCryptus"
+                  : modal === "workspace"
+                    ? "New workspace"
+                    : "New branch"
             }
           >
             <button
@@ -1456,48 +1468,6 @@ function App() {
             </button>
             {modal === "about" ? (
               <AboutModal snapshot={s} view={view} onCopySuccess={setToast} />
-            ) : modal === "guide" ? (
-              <>
-                <span className="eyebrow">
-                  A SMALL GUIDE TO YOUR NEW TOOLBOX
-                </span>
-                <h2>Git, with a little more perspective.</h2>
-                <div className="guide-list">
-                  <p>
-                    <b>Start safely.</b> The Atlas lab is a real Git repository
-                    made for practice. Create your own empty workspace with the
-                    + beside the workspace selector.
-                  </p>
-                  <p>
-                    <b>Bring your history.</b> Open a local folder directly,
-                    clone from SimiaCryptus, or import a ZIP containing your
-                    repository and its .git folder.
-                  </p>
-                  <p>
-                    <b>Customize History panels.</b> Drag panel headers to dock
-                    or swap them, drag dividers to resize, or float panels into
-                    separate windows.
-                  </p>
-                  <p>
-                    <b>Make a change.</b> Open Working files from the upper-left
-                    logo menu, edit and save a file, stage the change, then
-                    commit. Use the branch selector in the status bar to switch
-                    branches.
-                  </p>
-                  <p>
-                    <b>Keep a backup.</b> Browser storage can be cleared or
-                    evicted. Export regularly. Offline use is available after
-                    the app and editors have loaded and the service worker has
-                    cached them.
-                  </p>
-                </div>
-                <button
-                  className="primary"
-                  onClick={() => go("Working files")}
-                >
-                  Open working files <ArrowRight size={15} />
-                </button>
-              </>
             ) : modal === "clone" ? (
               <div className="clone-modal">
                 <span className="eyebrow">SIMIACRYPTUS GITHUB PROXY</span>

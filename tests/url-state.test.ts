@@ -12,13 +12,12 @@ describe("urlState", () => {
   it("maps views and slugs round-trip", () => {
     expect(viewToSlug("History")).toBe("history");
     expect(viewToSlug("Working files")).toBe("files");
-    expect(viewToSlug("Rewrite simulator")).toBe("simulator");
     expect(viewToSlug("Terminal")).toBe("terminal");
 
     expect(slugToView("files")).toBe("Working files");
     expect(slugToView("FILES")).toBe("Working files");
-    expect(slugToView("simulator")).toBe("Rewrite simulator");
     expect(slugToView("terminal")).toBe("Terminal");
+    expect(slugToView("simulator")).toBeUndefined();
     expect(slugToView("merge")).toBeUndefined();
     expect(slugToView("timeline")).toBeUndefined();
     expect(slugToView("detective")).toBeUndefined();
@@ -56,6 +55,7 @@ describe("urlState", () => {
   it("ignores non-linkable modals when parsing", () => {
     const parsed = parseUrlState("?modal=workspace&view=terminal");
     expect(parsed).toEqual({ view: "Terminal" });
+    expect(parseUrlState("?modal=guide")).toEqual({});
   });
 
   it("resolves exact and prefix commit OIDs", () => {

@@ -1,14 +1,13 @@
 export const VIEW_SLUGS = {
   History: "history",
   "Working files": "files",
-  "Rewrite simulator": "simulator",
   Terminal: "terminal",
 } as const;
 
 export type ViewName = keyof typeof VIEW_SLUGS;
 export type ViewSlug = (typeof VIEW_SLUGS)[ViewName];
 
-export const LINKABLE_MODALS = ["about", "guide", "clone"] as const;
+export const LINKABLE_MODALS = ["about", "clone"] as const;
 export type LinkableModal = (typeof LINKABLE_MODALS)[number];
 
 const SLUG_TO_VIEW = Object.fromEntries(

@@ -1,9 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  ArrowUp,
-  ArrowDown,
-  RotateCcw,
-  FlaskConical,
+  GitBranch,
+  LoaderCircle,
   TerminalSquare,
   FileCode2,
   Folder,
@@ -12,7 +10,7 @@ import {
   ChevronDown,
   Plus,
 } from "lucide-react";
-import { rpc } from "./store";
+import { rpcCancelable } from "./store";
 import { Code } from "./Editor";
 import { createLogger, formatError } from "./logger";
 import type { Snapshot } from "./types";
@@ -120,6 +118,7 @@ export function Changes({
     ),
     [text, setText] = useState(""),
     [original, setOriginal] = useState(""),
+    [fileLoading, setFileLoading] = useState(true),
     [message, setMessage] = useState(""),
     [newPath, setNewPath] = useState(""),
     [error, setError] = useState("");
@@ -185,12 +184,21 @@ export function Changes({
 
   useEffect(() => {
     let active = true;
-    rpc<string>("file", path)
+    const started = performance.now();
+    setFileLoading(true);
+    setError("");
+    const req = rpcCancelable<string>("file", path);
+    req.promise
       .then((t) => {
         if (active) {
           setText(t);
           setOriginal(t);
           setError("");
+          setFileLoading(false);
+          const elapsedMs = Math.round(performance.now() - started);
+          if (elapsedMs > 250) {
+            log.info("Loaded working file", { path, elapsedMs });
+          }
         }
       })
       .catch((e) => {
@@ -198,10 +206,14 @@ export function Changes({
           path,
           error: formatError(e),
         });
-        if (active) setError(e.message);
+        if (active) {
+          setError(e.message);
+          setFileLoading(false);
+        }
       });
     return () => {
       active = false;
+      req.cancel();
     };
   }, [path, snapshot.id]);
 
@@ -276,6 +288,20 @@ export function Changes({
   return (
     <div className="changes-grid">
       <aside className="file-sidebar">
+        <label className="working-branch-bar">
+          <GitBranch size={13} />
+          <select
+            aria-label="Check out branch"
+            value={snapshot.branch}
+            disabled={busy}
+            onChange={(e) => run("checkout", e.target.value)}
+          >
+            {snapshot.branch === "detached" && <option>detached</option>}
+            {snapshot.branches.map((b) => (
+              <option key={b.name}>{b.name}</option>
+            ))}
+          </select>
+        </label>
         <div className="file-sidebar-header">
           <h3>
             Working files <span>{snapshot.files.length}</span>
@@ -338,7 +364,7 @@ export function Changes({
           </span>
           <div>
             <button
-              disabled={busy || !path || !!error}
+              disabled={busy || fileLoading || !path || !!error}
               onClick={async () => {
                 if (await run("save", path, text)) setOriginal(text);
               }}
@@ -348,7 +374,7 @@ export function Changes({
             </button>
             <button
               className="secondary"
-              disabled={busy || !snapshot.files.includes(path)}
+              disabled={busy || fileLoading || !snapshot.files.includes(path)}
               onClick={() =>
                 confirm("Delete " + path + " from the working tree?") &&
                 run("remove", path)
@@ -360,6 +386,11 @@ export function Changes({
         </div>
         {error ? (
           <p className="error-inline">{error}</p>
+        ) : fileLoading ? (
+          <div className="panel-loading working-editor-loading">
+            <LoaderCircle size={18} className="spin" />
+            <span>Loading {path}…</span>
+          </div>
         ) : (
           <Code value={text} onChange={setText} path={path} height="350px" />
         )}
@@ -417,128 +448,6 @@ export function Changes({
           </form>
         </div>
       </section>
-    </div>
-  );
-}
-
-export function Simulator({ snapshot }: { snapshot: Snapshot }) {
-  const originals = snapshot.commits
-    .filter((c) => c.parents.length === 1)
-    .slice(0, 8)
-    .reverse();
-  const [plan, setPlan] = useState(() =>
-    originals.map((c) => ({ ...c, action: "pick" })),
-  );
-  const move = (i: number, d: number) => {
-    setPlan((p) => {
-      const next = [...p];
-      [next[i], next[i + d]] = [next[i + d], next[i]];
-      return next;
-    });
-  };
-  const output = plan.reduce<{ label: string; source: string[] }[]>(
-    (out, c) => {
-      if (c.action === "drop") return out;
-      if (c.action === "squash" && out.length) {
-        out[out.length - 1].label += " + " + c.message;
-        out[out.length - 1].source.push(c.oid);
-      } else out.push({ label: c.message, source: [c.oid] });
-      return out;
-    },
-    [],
-  );
-  return (
-    <div>
-      <div className="feature-intro">
-        <div className="intro-icon violet">
-          <RotateCcw />
-        </div>
-        <div>
-          <span className="eyebrow">SAFE HISTORY REWRITE SIMULATOR</span>
-          <h2>Plan the history you want to tell.</h2>
-          <p>
-            A conceptual plan using up to eight single-parent commits from this
-            graph. Does not replay patches, detect reorder conflicts or modify
-            Git objects.
-          </p>
-        </div>
-      </div>
-      <div className="simulation-label">
-        <FlaskConical size={18} />
-        SIMULATION ONLY — these are virtual nodes, not new commit hashes.
-      </div>
-      <div className="simulation-grid">
-        <section className="panel">
-          <div className="panel-heading">
-            <h3>Rebase plan</h3>
-            <button
-              onClick={() =>
-                setPlan(originals.map((c) => ({ ...c, action: "pick" })))
-              }
-            >
-              Reset plan
-            </button>
-          </div>
-          {plan.map((c, i) => (
-            <div className="plan-row" key={c.oid}>
-              <select
-                aria-label={"Action for " + c.message}
-                value={c.action}
-                onChange={(e) =>
-                  setPlan((p) =>
-                    p.map((v, j) =>
-                      j === i ? { ...v, action: e.target.value } : v,
-                    ),
-                  )
-                }
-              >
-                <option>pick</option>
-                <option disabled={i === 0}>squash</option>
-                <option>drop</option>
-              </select>
-              <span>
-                <code>{c.oid.slice(0, 7)}</code>
-                <b>{c.message}</b>
-              </span>
-              <button
-                aria-label="Move commit up"
-                disabled={!i}
-                onClick={() => move(i, -1)}
-              >
-                <ArrowUp size={15} />
-              </button>
-              <button
-                aria-label="Move commit down"
-                disabled={i === plan.length - 1}
-                onClick={() => move(i, 1)}
-              >
-                <ArrowDown size={15} />
-              </button>
-            </div>
-          ))}
-        </section>
-        <section className="panel">
-          <div className="panel-heading">
-            <h3>Resulting virtual history</h3>
-            <span>{output.length} nodes</span>
-          </div>
-          <div className="virtual-graph">
-            {output.map((o, i) => (
-              <div key={i}>
-                <span className="virtual-dot" />
-                <code>V{i + 1}</code>
-                <span>
-                  <b>{o.label}</b>
-                  <small>
-                    {o.source.length} source commit
-                    {o.source.length > 1 ? "s" : ""}
-                  </small>
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
     </div>
   );
 }

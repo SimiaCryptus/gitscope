@@ -46,11 +46,16 @@ worker.onmessage = ({ data }) => {
   }
   const r = requests.get(data.id);
   if (!r) {
-    log.warn("Received response for unknown RPC id", { id: data?.id });
+    if (!data?.cancelled) {
+      log.warn("Received response for unknown RPC id", { id: data?.id });
+    }
     return;
   }
   requests.delete(data.id);
   useStore.getState().setProgress(null);
+  if (data.cancelled) {
+    return;
+  }
   const elapsedMs = Math.round(performance.now() - r.started);
   if (data.error) {
     const err = new Error(data.error);
@@ -63,7 +68,11 @@ worker.onmessage = ({ data }) => {
     });
     r.reject(err);
   } else {
-    log.debug(`RPC done: ${r.method} (${elapsedMs}ms)`, { id: data.id });
+    if (elapsedMs > 1000) {
+      log.info(`RPC slow: ${r.method} (${elapsedMs}ms)`, { id: data.id });
+    } else {
+      log.debug(`RPC done: ${r.method} (${elapsedMs}ms)`, { id: data.id });
+    }
     r.resolve(data.result);
   }
 };
@@ -86,14 +95,31 @@ worker.onmessageerror = (event) => {
   log.error("Git worker message deserialization error", { event });
 };
 
-export function rpc<T = any>(method: string, ...args: any[]): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const id = ++seq;
-    const started = performance.now();
+export function rpcCancelable<T = any>(
+  method: string,
+  ...args: any[]
+): { promise: Promise<T>; cancel: () => void } {
+  const id = ++seq;
+  const started = performance.now();
+  const promise = new Promise<T>((resolve, reject) => {
     log.debug(`RPC call: ${method}`, { id, args: summarizeValue(args) });
     requests.set(id, { method, started, resolve, reject });
     worker.postMessage({ id, method, args });
   });
+  const cancel = () => {
+    if (!requests.has(id)) return;
+    requests.delete(id);
+    log.debug(`RPC cancel: ${method}`, {
+      id,
+      elapsedMs: Math.round(performance.now() - started),
+    });
+    worker.postMessage({ type: "cancel", id });
+  };
+  return { promise, cancel };
+}
+
+export function rpc<T = any>(method: string, ...args: any[]): Promise<T> {
+  return rpcCancelable<T>(method, ...args).promise;
 }
 
 export const useStore = create<{

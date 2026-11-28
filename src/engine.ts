@@ -62,6 +62,13 @@ export class Engine {
   cache: Record<string, any> = {};
   commitLimit = 500;
   private migratedLegacy = false;
+  private detailCache = new Map<string, Detail>();
+  private refsByOid: Map<string, string[]> | null = null;
+  private resetCaches() {
+    this.cache = {};
+    this.detailCache.clear();
+    this.refsByOid = null;
+  }
   constructor(
     fs: any,
     registry?: WorkspaceRegistry,
@@ -286,7 +293,7 @@ export class Engine {
     this.backend = isLocal ? "local-fs" : "idb";
     this.fs = isLocal ? createFsaAdapter(opts.dirHandle!) : this.idbFs;
     this.dir = isLocal ? "/" : "/repos/" + id;
-    this.cache = {};
+    this.resetCaches();
     this.commitLimit = 500;
 
     try {
@@ -337,7 +344,7 @@ export class Engine {
       this.backend = prevBackend;
       this.fs = prevFs;
       this.dir = prevDir;
-      this.cache = {};
+      this.resetCaches();
       throw e;
     }
   }
@@ -375,12 +382,13 @@ export class Engine {
         });
       },
     });
-    this.cache = {};
+    this.resetCaches();
     this.fs?.clearCache?.();
     log.info("Fetch completed", { id: this.id, url });
     return this.snapshot();
   }
   async open(id: string) {
+    const started = performance.now();
     if (!/^[a-z0-9-]+$/.test(id)) throw Error("Invalid workspace");
     await this.migrateLegacyMeta();
     const record = await this.registry.get(id);
@@ -400,19 +408,35 @@ export class Engine {
       this.backend = "local-fs";
       this.fs = createFsaAdapter(record.handle);
       this.dir = "/";
-      this.cache = {};
+      this.resetCaches();
       this.commitLimit = 500;
       await this.registry.put({ ...record, lastOpenedAt: Date.now() });
-      return this.snapshot();
+      const snap = await this.snapshot();
+      log.info("Opened workspace", {
+        id: record.id,
+        backend: "local-fs",
+        totalMs: Math.round(performance.now() - started),
+        commits: snap.commits.length,
+        files: snap.files.length,
+      });
+      return snap;
     }
     this.id = record.id;
     this.backend = "idb";
     this.fs = this.idbFs;
     this.dir = "/repos/" + record.id;
-    this.cache = {};
+    this.resetCaches();
     this.commitLimit = 500;
     await this.registry.put({ ...record, lastOpenedAt: Date.now() });
-    return this.snapshot();
+    const snap = await this.snapshot();
+    log.info("Opened workspace", {
+      id: record.id,
+      backend: "idb",
+      totalMs: Math.round(performance.now() - started),
+      commits: snap.commits.length,
+      files: snap.files.length,
+    });
+    return snap;
   }
   async openLocalDirectory(
     handle: FileSystemDirectoryHandle,
@@ -461,7 +485,7 @@ export class Engine {
     this.backend = "local-fs";
     this.fs = adapter;
     this.dir = "/";
-    this.cache = {};
+    this.resetCaches();
     this.commitLimit = 500;
     if (!hasGit && initIfMissing) {
       await git.init({ ...this.ctx, defaultBranch: "main" });
@@ -474,7 +498,7 @@ export class Engine {
     return this.list();
   }
   async refresh(commitLimit?: number) {
-    this.cache = {};
+    this.resetCaches();
     this.fs?.clearCache?.();
     if (commitLimit && commitLimit > 0) this.commitLimit = commitLimit;
     return this.snapshot();
@@ -485,7 +509,7 @@ export class Engine {
     this.backend = "idb";
     this.fs = this.idbFs;
     this.dir = "/repos/" + this.id;
-    this.cache = {};
+    this.resetCaches();
     this.commitLimit = 500;
     await this.mkdir(this.dir);
     await git.init({ ...this.ctx, defaultBranch: "main" });
@@ -513,7 +537,27 @@ export class Engine {
   async walk(dir = this.dir, includeGit = false): Promise<string[]> {
     const limit = this.backend === "local-fs" ? 20000 : 5000;
     const paths: string[] = [];
+    const hasTypedReaddir = typeof this.p.readdirWithTypes === "function";
     const visit = async (current: string) => {
+      if (paths.length >= limit && this.backend === "local-fs") return;
+      if (hasTypedReaddir) {
+        const entries: { name: string; isDirectory: boolean }[] =
+          await this.p.readdirWithTypes(current);
+        for (const entry of entries) {
+          if (!includeGit && PRUNED_DIRS.has(entry.name)) continue;
+          const full = this.joinPath(current, entry.name);
+          if (entry.isDirectory) {
+            await visit(full);
+          } else {
+            paths.push(this.relPath(full));
+            if (paths.length >= limit) {
+              if (this.backend === "local-fs") return;
+              throw Error("Workspace limit: 5,000 files");
+            }
+          }
+        }
+        return;
+      }
       for (const name of await this.p.readdir(current)) {
         if (!includeGit && PRUNED_DIRS.has(name)) continue;
         const full = this.joinPath(current, name);
@@ -577,11 +621,17 @@ export class Engine {
     }
   }
   async snapshot(limit?: number): Promise<Snapshot> {
+    const totalStart = performance.now();
     if (limit && limit > 0) this.commitLimit = limit;
     const meta = await this.meta();
+
+    const branchesStart = performance.now();
     const branches = [];
     for (const name of await git.listBranches(this.ctx))
       branches.push({ name, oid: await this.oid(name) });
+    const branchesMs = Math.round(performance.now() - branchesStart);
+
+    const tagsStart = performance.now();
     const tags = [];
     for (const name of await git.listTags(this.ctx)) {
       let oid = await this.oid("refs/tags/" + name);
@@ -590,10 +640,28 @@ export class Engine {
       } catch {}
       tags.push({ name, oid });
     }
+    const tagsMs = Math.round(performance.now() - tagsStart);
+
+    // Index refs by OID for fast O(1) lookup in detail()
+    const refsByOid = new Map<string, string[]>();
+    for (const b of branches) {
+      const list = refsByOid.get(b.oid) || [];
+      list.push(b.name);
+      refsByOid.set(b.oid, list);
+    }
+    for (const t of tags) {
+      const list = refsByOid.get(t.oid) || [];
+      list.push(t.name);
+      refsByOid.set(t.oid, list);
+    }
+    this.refsByOid = refsByOid;
+
     let head = "";
     try {
       head = await this.oid();
     } catch {}
+
+    const commitsStart = performance.now();
     const map = new Map<string, Commit>();
     const queue = [
       head,
@@ -622,6 +690,8 @@ export class Engine {
         // Shallow clone boundary or unreachable parent
       }
     }
+    const commitsMs = Math.round(performance.now() - commitsStart);
+
     const statusFilter = (filepath: string) =>
       !PRUNED_DIRS.has(filepath.split("/")[0]);
     let remote = meta.remote;
@@ -638,6 +708,37 @@ export class Engine {
         }
       } catch {}
     }
+
+    const walkStart = performance.now();
+    const files = await this.walk();
+    const walkMs = Math.round(performance.now() - walkStart);
+
+    const statusStart = performance.now();
+    const status = (
+      await git.statusMatrix({ ...this.ctx, filter: statusFilter })
+    ).map(([path, head, work, stage]) => ({ path, head, work, stage }));
+    const statusMs = Math.round(performance.now() - statusStart);
+
+    const totalMs = Math.round(performance.now() - totalStart);
+    const perfData = {
+      backend: meta.backend || "idb",
+      commits: map.size,
+      files: files.length,
+      branches: branches.length,
+      tags: tags.length,
+      branchesMs,
+      tagsMs,
+      commitsMs,
+      walkMs,
+      statusMs,
+      totalMs,
+    };
+    if (totalMs > 1000) {
+      log.info("Snapshot performance breakdown", perfData);
+    } else {
+      log.debug("Snapshot performance breakdown", perfData);
+    }
+
     const { handle: _handle, ...safeMeta } = meta;
     return {
       ...safeMeta,
@@ -651,10 +752,8 @@ export class Engine {
       tags,
       commits: topo([...map.values()]),
       hasMoreCommits,
-      files: await this.walk(),
-      status: (
-        await git.statusMatrix({ ...this.ctx, filter: statusFilter })
-      ).map(([path, head, work, stage]) => ({ path, head, work, stage })),
+      files,
+      status,
     };
   }
   private async readTreeEntries(
@@ -744,19 +843,35 @@ export class Engine {
     return result;
   }
   async file(path: string, ref?: string) {
+    const started = performance.now();
     safePath(path);
     try {
-      return decode(
-        ref
-          ? (
-              await git.readBlob({
-                ...this.ctx,
-                oid: await this.oid(ref),
-                filepath: path,
-              })
-            ).blob
-          : await this.p.readFile(this.joinPath(this.dir, path)),
-      );
+      const raw = ref
+        ? (
+            await git.readBlob({
+              ...this.ctx,
+              oid: await this.oid(ref),
+              filepath: path,
+            })
+          ).blob
+        : await this.p.readFile(this.joinPath(this.dir, path));
+      const text = decode(raw);
+      const elapsedMs = Math.round(performance.now() - started);
+      if (elapsedMs > 250) {
+        log.info("Slow file read", {
+          path,
+          ref: ref || "working-tree",
+          bytes: raw.byteLength ?? raw.length,
+          elapsedMs,
+        });
+      } else {
+        log.debug("File read", {
+          path,
+          bytes: raw.byteLength ?? raw.length,
+          elapsedMs,
+        });
+      }
+      return text;
     } catch (e: any) {
       if (e.code === "ENOENT" || e.code === "NotFoundError") return "";
       throw e;
@@ -795,6 +910,7 @@ export class Engine {
     if (!(await git.statusMatrix(this.ctx)).some(([, h, , s]) => h !== s))
       throw Error("Stage changes before committing.");
     await git.commit({ ...this.ctx, message: message.trim(), author });
+    this.detailCache.clear();
     return this.snapshot();
   }
   async branch(name: string) {
@@ -807,22 +923,123 @@ export class Engine {
     )
       throw Error("Use a valid Git branch name.");
     await git.branch({ ...this.ctx, ref: name });
+    this.detailCache.clear();
     return this.snapshot();
   }
   async checkout(ref: string) {
     await this.clean();
     await git.checkout({ ...this.ctx, ref });
+    this.detailCache.clear();
     return this.snapshot();
   }
   async tag(name: string) {
     await git.tag({ ...this.ctx, ref: name });
+    this.detailCache.clear();
     return this.snapshot();
   }
+  private async readTreeSafe(
+    oid: string,
+    prefix: string,
+    stats: { treesRead: number },
+  ): Promise<{ path: string; oid: string; mode: string; type: string }[]> {
+    if (!oid) return [];
+    stats.treesRead++;
+    try {
+      const { tree } = await git.readTree({ ...this.ctx, oid });
+      return tree;
+    } catch (e: any) {
+      if (
+        e?.code === "NotFoundError" ||
+        e?.name === "NotFoundError" ||
+        e?.code === "ENOENT"
+      ) {
+        log.warn("Tree object not found locally", { oid, prefix });
+        return [];
+      }
+      throw e;
+    }
+  }
+  private async diffTrees(
+    prevTreeOid: string,
+    curTreeOid: string,
+    stats: { treesRead: number },
+  ): Promise<
+    {
+      path: string;
+      prev?: { oid: string; mode: string; type: string };
+      cur?: { oid: string; mode: string; type: string };
+    }[]
+  > {
+    const diffs: {
+      path: string;
+      prev?: { oid: string; mode: string; type: string };
+      cur?: { oid: string; mode: string; type: string };
+    }[] = [];
+
+    const visit = async (prevOid: string, curOid: string, prefix: string) => {
+      if (prevOid === curOid) return;
+      const [prevTree, curTree] = await Promise.all([
+        this.readTreeSafe(prevOid, prefix, stats),
+        this.readTreeSafe(curOid, prefix, stats),
+      ]);
+      const prevMap = new Map(prevTree.map((e) => [e.path, e]));
+      const curMap = new Map(curTree.map((e) => [e.path, e]));
+      const names = new Set([...prevMap.keys(), ...curMap.keys()]);
+
+      const subTasks: Promise<void>[] = [];
+      for (const name of names) {
+        const p = prevMap.get(name);
+        const c = curMap.get(name);
+        if (
+          p &&
+          c &&
+          p.oid === c.oid &&
+          p.mode === c.mode &&
+          p.type === c.type
+        ) {
+          continue;
+        }
+        const fullPath = prefix ? `${prefix}/${name}` : name;
+        const pIsTree = p?.type === "tree";
+        const cIsTree = c?.type === "tree";
+        if (pIsTree && cIsTree) {
+          subTasks.push(visit(p.oid, c.oid, fullPath));
+        } else if (cIsTree) {
+          if (p) diffs.push({ path: fullPath, prev: p, cur: undefined });
+          subTasks.push(visit("", c.oid, fullPath));
+        } else if (pIsTree) {
+          if (c) diffs.push({ path: fullPath, prev: undefined, cur: c });
+          subTasks.push(visit(p.oid, "", fullPath));
+        } else {
+          diffs.push({ path: fullPath, prev: p, cur: c });
+        }
+      }
+      if (subTasks.length) {
+        await Promise.all(subTasks);
+      }
+    };
+
+    await visit(prevTreeOid, curTreeOid, "");
+    diffs.sort((a, b) => a.path.localeCompare(b.path));
+    return diffs;
+  }
   async detail(ref: string, compare?: string): Promise<Detail> {
+    const totalStart = performance.now();
     const oid = await this.oid(ref);
+    const cacheKey = `${oid}:${compare || ""}`;
+    const cached = this.detailCache.get(cacheKey);
+    if (cached) {
+      log.debug("Commit detail cache hit", {
+        oid: oid.slice(0, 7),
+        compare: compare?.slice(0, 7) || null,
+        changed: cached.changed.length,
+        totalMs: Math.round(performance.now() - totalStart),
+      });
+      return cached;
+    }
+
     const { commit } = await git.readCommit({ ...this.ctx, oid });
-    const current = await this.readTreeEntries(commit.tree);
-    let prev = new Map<string, { oid: string; mode: string; type: string }>();
+    let prevTreeOid = "";
     const prevRef = compare || commit.parent[0] || "";
     if (prevRef) {
       try {
@@ -831,7 +1048,7 @@ export class Engine {
           ...this.ctx,
           oid: prevOid,
         });
-        prev = await this.readTreeEntries(prevCommit.tree);
+        prevTreeOid = prevCommit.tree;
       } catch (e: any) {
         if (
           e?.code === "NotFoundError" ||
@@ -847,49 +1064,81 @@ export class Engine {
         }
       }
     }
-    const changed = [];
-    for (const path of new Set([...current.keys(), ...prev.keys()])) {
-      const curEntry = current.get(path);
-      const prevEntry = prev.get(path);
-      if (
-        curEntry &&
-        prevEntry &&
-        curEntry.oid === prevEntry.oid &&
-        curEntry.mode === prevEntry.mode
-      ) {
-        continue;
-      }
-      let before = "",
-        after = "";
-      try {
-        before = await this.readEntryText(prevEntry);
-        after = await this.readEntryText(curEntry);
-      } catch {
-        before = "[Binary file]";
-        after = "[Binary file changed — export to inspect]";
-      }
-      changed.push({ path, before, after });
-    }
-    const refs: string[] = [];
-    for (const name of await git.listBranches(this.ctx)) {
-      try {
-        if ((await this.oid(name)) === oid) refs.push(name);
-      } catch {}
-    }
-    for (const name of await git.listTags(this.ctx)) {
-      try {
-        let tagOid = await this.oid("refs/tags/" + name);
+
+    const treeStart = performance.now();
+    const stats = { treesRead: 0 };
+    const diffs = await this.diffTrees(prevTreeOid, commit.tree, stats);
+    const treeDiffMs = Math.round(performance.now() - treeStart);
+
+    const blobsStart = performance.now();
+    const changed = await Promise.all(
+      diffs.map(async ({ path, prev, cur }) => {
+        let before = "";
+        let after = "";
         try {
-          tagOid = (await git.readTag({ ...this.ctx, oid: tagOid })).tag.object;
+          [before, after] = await Promise.all([
+            this.readEntryText(prev),
+            this.readEntryText(cur),
+          ]);
+        } catch {
+          before = "[Binary file]";
+          after = "[Binary file changed — export to inspect]";
+        }
+        return { path, before, after };
+      }),
+    );
+    const blobsMs = Math.round(performance.now() - blobsStart);
+
+    let refs: string[];
+    if (this.refsByOid) {
+      refs = [...(this.refsByOid.get(oid) || [])];
+    } else {
+      refs = [];
+      for (const name of await git.listBranches(this.ctx)) {
+        try {
+          if ((await this.oid(name)) === oid) refs.push(name);
         } catch {}
-        if (tagOid === oid) refs.push(name);
-      } catch {}
+      }
+      for (const name of await git.listTags(this.ctx)) {
+        try {
+          let tagOid = await this.oid("refs/tags/" + name);
+          try {
+            tagOid = (await git.readTag({ ...this.ctx, oid: tagOid })).tag.object;
+          } catch {}
+          if (tagOid === oid) refs.push(name);
+        } catch {}
+      }
     }
-    return {
-      files: [...current.keys()],
+
+    const result: Detail = {
+      files: changed.map((c) => c.path),
       changed,
       refs,
     };
+
+    // Keep LRU cache bounded
+    if (this.detailCache.size >= 50) {
+      const oldestKey = this.detailCache.keys().next().value;
+      if (oldestKey !== undefined) this.detailCache.delete(oldestKey);
+    }
+    this.detailCache.set(cacheKey, result);
+
+    const totalMs = Math.round(performance.now() - totalStart);
+    const perfData = {
+      oid: oid.slice(0, 7),
+      compare: compare?.slice(0, 7) || null,
+      treesRead: stats.treesRead,
+      changed: changed.length,
+      treeDiffMs,
+      blobsMs,
+      totalMs,
+    };
+    if (totalMs > 500) {
+      log.info("Commit detail performance breakdown", perfData);
+    } else {
+      log.debug("Commit detail performance breakdown", perfData);
+    }
+    return result;
   }
   async merge(target: string, kind: "merge" | "cherry-pick" = "merge") {
     await this.clean();

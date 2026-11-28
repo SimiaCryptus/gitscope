@@ -15,6 +15,8 @@ import {
   RotateCcw,
   ArrowUpRight,
   Pin,
+  X,
+  Plus,
 } from "lucide-react";
 
 export interface DockPanelConfig {
@@ -23,6 +25,7 @@ export interface DockPanelConfig {
   icon?: ReactNode;
   headerExtra?: ReactNode;
   content: ReactNode;
+  defaultHidden?: boolean;
 }
 
 export type LayoutNode =
@@ -50,6 +53,7 @@ type DropZone = "left" | "right" | "top" | "bottom" | "center";
 interface PersistedLayout {
   root: LayoutNode | null;
   floating: FloatingWindow[];
+  hidden?: string[];
 }
 
 function uid() {
@@ -199,14 +203,22 @@ function loadPersistedLayout(
     const parsed = JSON.parse(raw) as PersistedLayout;
     const present = collectIds(parsed.root);
     const floating = Array.isArray(parsed.floating) ? parsed.floating : [];
-    for (const f of floating) present.add(f.id);
+    const hidden = Array.isArray(parsed.hidden) ? parsed.hidden : [];
+    for (const f of floating) {
+      if (present.has(f.id)) return null;
+      present.add(f.id);
+    }
+    for (const h of hidden) {
+      if (present.has(h)) return null;
+      present.add(h);
+    }
     if (
       present.size !== expectedIds.length ||
       expectedIds.some((id) => !present.has(id))
     ) {
       return null;
     }
-    return { root: parsed.root, floating };
+    return { root: parsed.root, floating, hidden };
   } catch {
     return null;
   }
@@ -214,13 +226,16 @@ function loadPersistedLayout(
 
 export function DockWorkspace({
   panels,
-  storageKey = "gitscope-history-dock-v1",
+  storageKey = "gitscope-history-dock-v2",
 }: {
   panels: DockPanelConfig[];
   storageKey?: string;
 }) {
   const panelMap = new Map(panels.map((p) => [p.id, p]));
   const expectedIds = panels.map((p) => p.id);
+  const defaultHiddenIds = panels
+    .filter((p) => p.defaultHidden)
+    .map((p) => p.id);
 
   const [root, setRoot] = useState<LayoutNode | null>(() => {
     const saved = loadPersistedLayout(storageKey, expectedIds);
@@ -229,6 +244,10 @@ export function DockWorkspace({
   const [floating, setFloating] = useState<FloatingWindow[]>(() => {
     const saved = loadPersistedLayout(storageKey, expectedIds);
     return saved ? saved.floating : [];
+  });
+  const [hidden, setHidden] = useState<string[]>(() => {
+    const saved = loadPersistedLayout(storageKey, expectedIds);
+    return saved ? saved.hidden || [] : defaultHiddenIds;
   });
   const [maximizedId, setMaximizedId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -249,16 +268,42 @@ export function DockWorkspace({
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ root, floating }));
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({ root, floating, hidden }),
+      );
     } catch {
       // Ignore storage quota errors
     }
-  }, [root, floating, storageKey]);
+  }, [root, floating, hidden, storageKey]);
 
   const applyPreset = (nextRoot: LayoutNode) => {
     setRoot(nextRoot);
     setFloating([]);
+    setHidden(defaultHiddenIds);
     setMaximizedId(null);
+  };
+
+  const hidePanel = (id: string) => {
+    setRoot((prev) => removePanel(prev, id));
+    setFloating((prev) => prev.filter((f) => f.id !== id));
+    setHidden((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setMaximizedId((cur) => (cur === id ? null : cur));
+  };
+
+  const showPanel = (id: string) => {
+    setHidden((prev) => prev.filter((h) => h !== id));
+    setRoot((prev) => {
+      if (!prev) return { type: "panel", id };
+      return {
+        type: "split",
+        id: uid(),
+        direction: "column",
+        ratio: 0.24,
+        a: { type: "panel", id },
+        b: prev,
+      };
+    });
   };
 
   const floatPanel = (id: string) => {
@@ -562,6 +607,15 @@ export function DockWorkspace({
                     </button>
                   </>
                 )}
+                <button
+                  type="button"
+                  className="dock-ctrl-btn"
+                  title="Hide panel"
+                  aria-label={`Hide ${panel.title}`}
+                  onClick={() => hidePanel(id)}
+                >
+                  <X size={13} />
+                </button>
               </div>
             )}
           </div>
@@ -628,11 +682,32 @@ export function DockWorkspace({
   if (isMobile) {
     return (
       <div className="dock-mobile-stack">
-        {panels.map((p) => (
-          <div className="dock-mobile-item" key={p.id}>
-            {renderPanel(p.id, false)}
+        {hidden.length > 0 && (
+          <div className="dock-presets">
+            {hidden.map((id) => {
+              const p = panelMap.get(id);
+              if (!p) return null;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="dock-preset-btn"
+                  onClick={() => showPanel(id)}
+                >
+                  <Plus size={12} />
+                  {p.title}
+                </button>
+              );
+            })}
           </div>
-        ))}
+        )}
+        {panels
+          .filter((p) => !hidden.includes(p.id))
+          .map((p) => (
+            <div className="dock-mobile-item" key={p.id}>
+              {renderPanel(p.id, false)}
+            </div>
+          ))}
       </div>
     );
   }
@@ -644,6 +719,22 @@ export function DockWorkspace({
           Drag panel headers to rearrange or dock · drag dividers to resize
         </span>
         <div className="dock-presets">
+          {hidden.map((id) => {
+            const p = panelMap.get(id);
+            if (!p) return null;
+            return (
+              <button
+                key={id}
+                type="button"
+                className="dock-preset-btn"
+                title={`Show ${p.title} panel`}
+                onClick={() => showPanel(id)}
+              >
+                <Plus size={12} />
+                {p.title}
+              </button>
+            );
+          })}
           {floating.map((f) => {
             const p = panelMap.get(f.id);
             if (!p) return null;

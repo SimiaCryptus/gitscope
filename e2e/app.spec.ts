@@ -37,7 +37,11 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
     page.locator(".topbar").getByLabel("Workspace", { exact: true }),
   ).toBeVisible();
 
-  // Verify dockable history panels & layout presets
+  // Verify dockable history panels & layout presets (Repository stats hidden by default)
+  await expect(page.locator(".dock-panel")).toHaveCount(3);
+  await page.getByRole("button", { name: "Repository stats" }).click();
+  await expect(page.locator(".dock-panel")).toHaveCount(4);
+  await page.getByRole("button", { name: "Hide Repository stats" }).click();
   await expect(page.locator(".dock-panel")).toHaveCount(3);
   await page.getByRole("button", { name: "Columns" }).click();
   await expect(page.locator(".dock-panel")).toHaveCount(3);
@@ -63,6 +67,8 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.getByRole("button", { name: "Toggle navigation" }).click();
   const floatingNav = page.locator(".floating-nav");
   await expect(floatingNav).toBeVisible();
+  await expect(floatingNav.getByText("Rewrite simulator")).toHaveCount(0);
+  await expect(floatingNav.getByText("Quick guide")).toHaveCount(0);
   await expect(floatingNav.getByText("Merge lab")).toHaveCount(0);
   await expect(floatingNav.getByText("Time machine")).toHaveCount(0);
   await expect(floatingNav.getByText("Detective")).toHaveCount(0);
@@ -77,14 +83,24 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.goBack();
   await expect(aboutDialog).toHaveCount(0);
 
+  // Verify top-right quick button opens About
+  await page.locator(".topbar").getByRole("button", { name: "About GitScope" }).click();
+  await expect(aboutDialog).toBeVisible();
+  await page.goBack();
+  await expect(aboutDialog).toHaveCount(0);
+
+  // Verify branch selector is not in the statusbar
+  await expect(page.locator(".statusbar select")).toHaveCount(0);
+
   expect(consoleLogs.some((t) => t.includes("[GitScope:"))).toBe(true);
 
   mkdirSync("artifacts", { recursive: true });
   await page.screenshot({ path: "artifacts/history.png", fullPage: true });
 
-  // Switch to Working files and verify directory tree
+  // Switch to Working files and verify directory tree and branch selector
   await openNavAndClick("Working files");
   await expect(page).toHaveURL(/view=files/);
+  await expect(page.locator(".file-sidebar").getByLabel("Check out branch")).toBeVisible();
   await expect(page.locator(".file-tree")).toBeVisible();
   const srcDir = page.locator(".tree-dir", { hasText: "src" });
   await expect(srcDir).toBeVisible();
@@ -110,14 +126,6 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.getByLabel("Git command").fill("git branch release/v2");
   await page.getByRole("button", { name: "Run command" }).click();
   await expect(page.locator(".terminal-output")).toContainText("Done.");
-
-  // Rewrite simulator
-  await openNavAndClick("Rewrite simulator");
-  await page.waitForTimeout(300);
-  await page.screenshot({
-    path: "artifacts/Rewrite-simulator.png",
-    fullPage: true,
-  });
 
   // Export backup
   const download = page.waitForEvent("download");
