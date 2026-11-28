@@ -31,11 +31,17 @@ import {
   LoaderCircle,
   WifiOff,
   RefreshCw,
+  CloudDownload,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
 import { rpc, useStore } from "./store";
 import { requestLocalWorkspacePermission } from "./fs/registry";
-import type { Snapshot, Detail, WorkspaceSummary } from "./types";
+import type {
+  Snapshot,
+  Detail,
+  WorkspaceSummary,
+  CatalogRepo,
+} from "./types";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -68,6 +74,7 @@ function App() {
     snapshot: s,
     selected,
     view,
+    progress,
     setSnapshot,
     select,
     setView,
@@ -87,6 +94,12 @@ function App() {
     [reconnect, setReconnect] = useState<{ id: string; name: string } | null>(
       null,
     ),
+    [catalog, setCatalog] = useState<CatalogRepo[]>([]),
+    [catalogLoading, setCatalogLoading] = useState(false),
+    [catalogQuery, setCatalogQuery] = useState(""),
+    [cloneUrl, setCloneUrl] = useState(""),
+    [cloneShallow, setCloneShallow] = useState(true),
+    [cloneTarget, setCloneTarget] = useState<"idb" | "local-fs">("idb"),
     [installPrompt, setInstallPrompt] =
       useState<BeforeInstallPromptEvent | null>(null),
     [installed, setInstalled] = useState(
@@ -97,6 +110,7 @@ function App() {
     [updateSW, setUpdateSW] = useState<(() => Promise<void>) | null>(null);
   const supportsLocalFs =
     typeof window !== "undefined" && "showDirectoryPicker" in window;
+  const proxyBase = (import.meta as any).env?.VITE_GIT_PROXY_URL || "/git";
   const upload = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
   const selectedCommit = s?.commits.find((c) => c.oid === selected);
@@ -115,9 +129,14 @@ function App() {
       const snap = result?.commits ? result : await refresh();
       if (result?.commits) setSnapshot(result);
       if (
-        ["open", "openLocalDirectory", "create", "demo", "import"].includes(
-          method,
-        )
+        [
+          "open",
+          "openLocalDirectory",
+          "cloneRemote",
+          "create",
+          "demo",
+          "import",
+        ].includes(method)
       ) {
         localStorage.setItem("gitscope-active", snap.id);
         setReconnect(null);
@@ -205,6 +224,52 @@ function App() {
       }
     } catch (e: any) {
       if (e?.name !== "AbortError") setError(e?.message || String(e));
+    }
+  }
+  async function openCloneModal() {
+    setModal("clone");
+    setError("");
+    if (catalog.length) return;
+    setCatalogLoading(true);
+    try {
+      const repos = await rpc<CatalogRepo[]>("catalog", proxyBase);
+      setCatalog(repos);
+    } catch (e: any) {
+      setError(e?.message || "Unable to load SimiaCryptus repository catalog.");
+    } finally {
+      setCatalogLoading(false);
+    }
+  }
+  async function startClone(url: string, repoName?: string) {
+    let dirHandle: FileSystemDirectoryHandle | undefined;
+    if (cloneTarget === "local-fs") {
+      if (!supportsLocalFs) {
+        setError("Local folder cloning requires Chrome, Edge, or Brave.");
+        return;
+      }
+      try {
+        dirHandle = await (window as any).showDirectoryPicker({
+          mode: "readwrite",
+        });
+      } catch (e: any) {
+        if (e?.name !== "AbortError") setError(e?.message || String(e));
+        return;
+      }
+    }
+    const res = await run("cloneRemote", {
+      url,
+      name: repoName,
+      proxyBase,
+      depth: cloneShallow ? 50 : undefined,
+      singleBranch: cloneShallow,
+      dirHandle,
+    });
+    if (res) {
+      setModal("");
+      setCloneUrl("");
+      setToast(
+        `Cloned "${res.name}" into ${cloneTarget === "local-fs" ? "local folder" : "browser storage"}.`,
+      );
     }
   }
   async function reconnectLocalFolder() {
@@ -542,6 +607,33 @@ function App() {
                   e.target.value = "";
                 }}
               />
+              <button
+                className="secondary"
+                disabled={busy || offline}
+                title={
+                  offline
+                    ? "Connect to the internet to clone SimiaCryptus repositories"
+                    : "Browse and clone SimiaCryptus GitHub repositories via CORS proxy"
+                }
+                onClick={openCloneModal}
+              >
+                <CloudDownload size={15} />
+                Clone SimiaCryptus
+              </button>
+              {s?.remote?.url && (
+                <button
+                  className="secondary"
+                  disabled={busy || offline}
+                  title={`Fetch updates from ${s.remote.url}`}
+                  onClick={async () => {
+                    const res = await run("fetchRemote", { proxyBase });
+                    if (res) setToast("Fetched latest updates from origin.");
+                  }}
+                >
+                  <RefreshCw size={15} />
+                  Fetch
+                </button>
+              )}
               <button
                 className="secondary"
                 disabled={busy || !supportsLocalFs}
@@ -994,7 +1086,9 @@ function App() {
             {busy ? (
               <>
                 <LoaderCircle size={12} className="spin" />
-                Running Git operation…
+                {progress
+                  ? `${progress.phase}${progress.total ? ` (${progress.loaded}/${progress.total})` : ""}`
+                  : "Running Git operation…"}
               </>
             ) : (
               <>
@@ -1048,9 +1142,11 @@ function App() {
             aria-label={
               modal === "guide"
                 ? "GitScope quick guide"
-                : modal === "workspace"
-                  ? "New workspace"
-                  : "New branch"
+                : modal === "clone"
+                  ? "Clone from SimiaCryptus"
+                  : modal === "workspace"
+                    ? "New workspace"
+                    : "New branch"
             }
           >
             <button
@@ -1112,6 +1208,116 @@ function App() {
                   Try a challenge <ArrowRight size={15} />
                 </button>
               </>
+            ) : modal === "clone" ? (
+              <div className="clone-modal">
+                <span className="eyebrow">SIMIACRYPTUS GITHUB PROXY</span>
+                <h2>Clone a repository</h2>
+                <p>
+                  Streams directly into your browser via the org-scoped
+                  Smart-HTTP proxy. No account or local server required.
+                </p>
+                <div className="clone-options">
+                  <label className="clone-toggle">
+                    <input
+                      type="checkbox"
+                      checked={cloneShallow}
+                      onChange={(e) => setCloneShallow(e.target.checked)}
+                    />
+                    Shallow clone (latest 50 commits, faster)
+                  </label>
+                  <label className="clone-dest">
+                    Destination
+                    <select
+                      aria-label="Clone destination"
+                      value={cloneTarget}
+                      onChange={(e) =>
+                        setCloneTarget(e.target.value as "idb" | "local-fs")
+                      }
+                    >
+                      <option value="idb">Browser storage (IndexedDB)</option>
+                      {supportsLocalFs && (
+                        <option value="local-fs">
+                          Local folder on disk (File System Access)
+                        </option>
+                      )}
+                    </select>
+                  </label>
+                </div>
+                <form
+                  className="clone-url-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (cloneUrl.trim()) startClone(cloneUrl.trim());
+                  }}
+                >
+                  <input
+                    aria-label="Repository HTTPS URL"
+                    placeholder="https://github.com/SimiaCryptus/gitscope.git"
+                    value={cloneUrl}
+                    onChange={(e) => setCloneUrl(e.target.value)}
+                  />
+                  <button
+                    className="primary"
+                    disabled={busy || !cloneUrl.trim()}
+                  >
+                    <CloudDownload size={14} />
+                    Clone URL
+                  </button>
+                </form>
+                <label className="search-box">
+                  <Search size={14} />
+                  <input
+                    aria-label="Filter SimiaCryptus repositories"
+                    placeholder="Filter SimiaCryptus repositories…"
+                    value={catalogQuery}
+                    onChange={(e) => setCatalogQuery(e.target.value)}
+                  />
+                </label>
+                {busy && progress && (
+                  <div className="clone-progress">
+                    <LoaderCircle size={14} className="spin" />
+                    <span>
+                      {progress.phase}
+                      {progress.total
+                        ? ` · ${progress.loaded} / ${progress.total}`
+                        : ""}
+                    </span>
+                  </div>
+                )}
+                <div className="catalog-list">
+                  {catalogLoading ? (
+                    <p className="muted">Loading SimiaCryptus repositories…</p>
+                  ) : (
+                    catalog
+                      .filter((r) => {
+                        const q = catalogQuery.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          r.name.toLowerCase().includes(q) ||
+                          r.description.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((r) => (
+                        <div className="catalog-item" key={r.full_name}>
+                          <div>
+                            <b>{r.name}</b>
+                            {r.language && (
+                              <span className="pill">{r.language}</span>
+                            )}
+                            {r.description && <p>{r.description}</p>}
+                          </div>
+                          <button
+                            className="secondary small"
+                            disabled={busy}
+                            onClick={() => startClone(r.clone_url, r.name)}
+                          >
+                            Clone
+                          </button>
+                        </div>
+                      ))
+                  )}
+                </div>
+              </div>
             ) : (
               <form
                 onSubmit={async (e) => {

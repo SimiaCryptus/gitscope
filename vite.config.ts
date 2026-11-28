@@ -69,4 +69,13 @@ export default defineConfig({
   ],
   worker: { format: "es" },
   build: { chunkSizeWarningLimit: 1800 },
+  server: {
+    proxy: {
+      "/git/github.com/SimiaCryptus": {
+        target: "https://github.com",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/git\/github\.com/, ""),
+      },
+    },
+  },
 });

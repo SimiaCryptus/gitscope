@@ -1,10 +1,33 @@
 export type WorkspaceBackendKind = "idb" | "local-fs";
+export type RemoteInfo = {
+  name: string;
+  url: string;
+  viaProxy: boolean;
+};
+export type CatalogRepo = {
+  name: string;
+  full_name: string;
+  owner: string;
+  description: string;
+  clone_url: string;
+  html_url: string;
+  default_branch: string;
+  pushed_at: string;
+  stargazers_count: number;
+  language: string;
+};
+export type CloneProgress = {
+  phase: string;
+  loaded: number;
+  total?: number;
+};
 export type WorkspaceSummary = {
   id: string;
   name: string;
   backend: WorkspaceBackendKind;
   lab: boolean;
   permissionMode?: "read" | "readwrite";
+  remote?: RemoteInfo;
 };
 export type Commit = {
   oid: string;
@@ -37,6 +60,7 @@ export type Snapshot = {
   name: string;
   backend: WorkspaceBackendKind;
   permissionMode?: "read" | "readwrite";
+  remote?: RemoteInfo;
   lab: boolean;
   head: string;
   branch: string;

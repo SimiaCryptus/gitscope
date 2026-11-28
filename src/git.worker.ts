@@ -2,7 +2,11 @@ import "./polyfills";
 import FS from "@isomorphic-git/lightning-fs";
 import { Engine } from "./engine";
 import { createDefaultRegistry } from "./fs/registry";
-const engine = new Engine(new FS("gitscope-v1"), createDefaultRegistry());
+const engine = new Engine(new FS("gitscope-v1"), createDefaultRegistry(), {
+  onProgress(progress) {
+    self.postMessage({ type: "progress", progress });
+  },
+});
 let chain = Promise.resolve();
 self.onmessage = ({
   data,

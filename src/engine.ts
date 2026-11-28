@@ -1,4 +1,5 @@
 import * as git from "isomorphic-git";
+import webHttp from "isomorphic-git/http/web";
 import { zipSync, unzipSync, strToU8 } from "fflate";
 import { diffLines } from "diff";
 import { safePath, mergeText, topo, tokenize } from "./algorithms";
@@ -16,6 +17,9 @@ import type {
   Detail,
   WorkspaceBackendKind,
   WorkspaceSummary,
+  CatalogRepo,
+  CloneProgress,
+  RemoteInfo,
 } from "./types";
 const author = { name: "GitScope User", email: "local@gitscope.invalid" };
 const PRUNED_DIRS = new Set([
@@ -41,20 +45,48 @@ const decode = (b: Uint8Array) => {
     );
   return new TextDecoder("utf-8", { fatal: true }).decode(b);
 };
+export type EngineOptions = {
+  http?: any;
+  fetchImpl?: typeof fetch;
+  onProgress?: (progress: CloneProgress) => void;
+};
 export class Engine {
   idbFs: any;
   fs: any;
   registry: WorkspaceRegistry;
+  http: any;
+  fetchImpl: typeof fetch;
+  onProgress?: (progress: CloneProgress) => void;
   backend: WorkspaceBackendKind = "idb";
   id = "";
   dir = "";
   cache: Record<string, any> = {};
   commitLimit = 500;
   private migratedLegacy = false;
-  constructor(fs: any, registry?: WorkspaceRegistry) {
+  constructor(
+    fs: any,
+    registry?: WorkspaceRegistry,
+    options: EngineOptions = {},
+  ) {
     this.idbFs = fs;
     this.fs = fs;
     this.registry = registry || createDefaultRegistry();
+    this.http = options.http || webHttp;
+    this.fetchImpl = options.fetchImpl || ((...a) => fetch(...a));
+    this.onProgress = options.onProgress;
+  }
+  private resolveProxyUrl(proxyBase = "/git"): string {
+    if (/^https?:\/\//i.test(proxyBase)) return proxyBase.replace(/\/+$/, "");
+    const origin =
+      typeof globalThis.location !== "undefined" && globalThis.location?.origin
+        ? globalThis.location.origin
+        : "";
+    if (!origin) return proxyBase.replace(/\/+$/, "");
+    return origin + "/" + proxyBase.replace(/^\/+|\/+$/g, "");
+  }
+  private shouldUseProxy(url: string, useProxy?: boolean): boolean {
+    if (typeof useProxy === "boolean") return useProxy;
+    return /^https?:\/\/(www\.)?github\.com\//i.test(url);
   }
   get p() {
     return this.fs.promises;
@@ -149,13 +181,169 @@ export class Engine {
   async list(): Promise<WorkspaceSummary[]> {
     await this.migrateLegacyMeta();
     const records = await this.registry.list();
-    return records.map(({ id, name, backend, lab, permissionMode }) => ({
+    return records.map(({ id, name, backend, lab, permissionMode, remote }) => ({
       id,
       name,
       backend: backend || "idb",
       lab: Boolean(lab),
       permissionMode,
+      remote,
     }));
+  }
+  async catalog(proxyBase = "/git"): Promise<CatalogRepo[]> {
+    const proxyUrl = this.resolveProxyUrl(proxyBase) + "/catalog";
+    try {
+      const res = await this.fetchImpl(proxyUrl, {
+        headers: { Accept: "application/json" },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.repos)) return data.repos;
+      }
+    } catch {}
+    const fallback = await this.fetchImpl(
+      "https://api.github.com/users/SimiaCryptus/repos?per_page=100&sort=updated",
+      { headers: { Accept: "application/vnd.github+json" } },
+    );
+    if (!fallback.ok) {
+      throw Error("Unable to load SimiaCryptus repository catalog.");
+    }
+    const repos = await fallback.json();
+    if (!Array.isArray(repos)) return [];
+    return repos
+      .filter((r: any) => !r.private)
+      .map((r: any) => ({
+        name: r.name,
+        full_name: r.full_name,
+        owner: r.owner?.login || "SimiaCryptus",
+        description: r.description || "",
+        clone_url: r.clone_url,
+        html_url: r.html_url,
+        default_branch: r.default_branch || "main",
+        pushed_at: r.pushed_at || "",
+        stargazers_count: r.stargazers_count || 0,
+        language: r.language || "",
+      }));
+  }
+  async cloneRemote(opts: {
+    url: string;
+    name?: string;
+    proxyBase?: string;
+    useProxy?: boolean;
+    depth?: number;
+    singleBranch?: boolean;
+    ref?: string;
+    dirHandle?: FileSystemDirectoryHandle;
+  }) {
+    const rawUrl = (opts.url || "").trim();
+    if (!/^https:\/\/[^/\s]+\/.+/i.test(rawUrl)) {
+      throw Error("Use an HTTPS repository URL (e.g. https://github.com/SimiaCryptus/gitscope.git).");
+    }
+    const url = rawUrl.endsWith(".git") ? rawUrl : rawUrl + ".git";
+    const derivedName =
+      opts.name?.trim() ||
+      url
+        .replace(/\.git$/i, "")
+        .split("/")
+        .filter(Boolean)
+        .pop() ||
+      "cloned-repo";
+    const viaProxy = this.shouldUseProxy(url, opts.useProxy);
+    const corsProxy = viaProxy
+      ? this.resolveProxyUrl(opts.proxyBase || "/git")
+      : undefined;
+
+    const prevId = this.id;
+    const prevBackend = this.backend;
+    const prevFs = this.fs;
+    const prevDir = this.dir;
+
+    const id = crypto.randomUUID();
+    const isLocal = Boolean(opts.dirHandle);
+    this.id = id;
+    this.backend = isLocal ? "local-fs" : "idb";
+    this.fs = isLocal ? createFsaAdapter(opts.dirHandle!) : this.idbFs;
+    this.dir = isLocal ? "/" : "/repos/" + id;
+    this.cache = {};
+    this.commitLimit = 500;
+
+    try {
+      if (!isLocal) await this.mkdir(this.dir);
+      await git.clone({
+        ...this.ctx,
+        http: this.http,
+        corsProxy,
+        url,
+        ref: opts.ref || undefined,
+        singleBranch: opts.singleBranch ?? true,
+        depth: opts.depth ?? 50,
+        onProgress: (ev) => {
+          this.onProgress?.({
+            phase: ev.phase,
+            loaded: ev.loaded,
+            total: ev.total,
+          });
+        },
+      });
+      const remote: RemoteInfo = { name: "origin", url, viaProxy };
+      const record: WorkspaceRecord = {
+        id,
+        name: derivedName.slice(0, 80),
+        backend: this.backend,
+        lab: false,
+        pending: null,
+        remote,
+        handle: opts.dirHandle,
+        permissionMode: isLocal ? "readwrite" : undefined,
+        lastOpenedAt: Date.now(),
+      };
+      await this.setMeta(record);
+      return await this.snapshot();
+    } catch (e) {
+      this.id = prevId;
+      this.backend = prevBackend;
+      this.fs = prevFs;
+      this.dir = prevDir;
+      this.cache = {};
+      throw e;
+    }
+  }
+  async fetchRemote(opts?: {
+    proxyBase?: string;
+    depth?: number;
+    singleBranch?: boolean;
+  }) {
+    const meta = await this.meta();
+    let url = meta.remote?.url || "";
+    if (!url) {
+      try {
+        const remotes = await git.listRemotes(this.ctx);
+        url = (remotes.find((r) => r.remote === "origin") || remotes[0])?.url || "";
+      } catch {}
+    }
+    if (!url) throw Error("This workspace has no configured remote.");
+    const viaProxy = this.shouldUseProxy(url, meta.remote?.viaProxy);
+    const corsProxy = viaProxy
+      ? this.resolveProxyUrl(opts?.proxyBase || "/git")
+      : undefined;
+    await git.fetch({
+      ...this.ctx,
+      http: this.http,
+      corsProxy,
+      remote: "origin",
+      depth: opts?.depth,
+      singleBranch: opts?.singleBranch,
+      onProgress: (ev) => {
+        this.onProgress?.({
+          phase: ev.phase,
+          loaded: ev.loaded,
+          total: ev.total,
+        });
+      },
+    });
+    this.cache = {};
+    this.fs?.clearCache?.();
+    return this.snapshot();
   }
   async open(id: string) {
     if (!/^[a-z0-9-]+$/.test(id)) throw Error("Invalid workspace");
@@ -405,9 +593,24 @@ export class Engine {
     }
     const statusFilter = (filepath: string) =>
       !PRUNED_DIRS.has(filepath.split("/")[0]);
+    let remote = meta.remote;
+    if (!remote) {
+      try {
+        const remotes = await git.listRemotes(this.ctx);
+        const origin = remotes.find((r) => r.remote === "origin") || remotes[0];
+        if (origin?.url) {
+          remote = {
+            name: origin.remote,
+            url: origin.url,
+            viaProxy: this.shouldUseProxy(origin.url),
+          };
+        }
+      } catch {}
+    }
     const { handle: _handle, ...safeMeta } = meta;
     return {
       ...safeMeta,
+      remote,
       backend: meta.backend || "idb",
       head,
       branch:
@@ -918,6 +1121,9 @@ export class Engine {
       "openLocalDirectory",
       "removeWorkspace",
       "refresh",
+      "catalog",
+      "cloneRemote",
+      "fetchRemote",
       "create",
       "snapshot",
       "file",
