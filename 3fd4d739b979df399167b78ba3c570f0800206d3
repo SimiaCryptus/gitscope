@@ -1,0 +1,2739 @@
+#!/usr/bin/env bash
+# mcs:version 1
+# mcs:base c0af1be768efd004c0258f1b4735561a1f52fef5
+# mcs:tip 3fd4d739b979df399167b78ba3c570f0800206d3
+# mcs:base-tree 417b0cd4a490945b96c25a9f84b00e164442e4be
+# mcs:tip-tree 0f8ab2930fd62781d22e0003cf64dacc082fea01
+# mcs:metric bytes
+# mcs:baseline-cost 87218
+# mcs:body-cost 10058
+# mcs:residual-cost 76295
+# mcs:total-cost 86353
+# mcs:ratio 0.9901
+# mcs:tools cat,diff,true,false,[
+# mcs:model anthropic::claude-haiku-5-5
+set -euo pipefail
+
+# --- MCS BODY ---
+cat > notes.md <<'EOF'
+3 main UI issues:
+
+console logging is almost absent - this is needed to debug stuff. improve logging and error handling and diagnostics.
+
+the UI includes a front-page element: "AU/Built by Aditya/Open-source developer tool" - This is a forked project. We need a more discrete "about" button somewhere on the UI, with full attribution including current home and forking source and all libraries used
+
+We also need the url to keep much of the ui view state with associated navigation support (back/forward/refresh buttons); this provides linkability and also aids in bug reports
+
+EOF
+cat > src/ErrorBoundary.tsx <<'EOF'
+import { Component, type ErrorInfo, type ReactNode } from "react";
+import { buildDiagnosticsReport, createLogger, formatError } from "./logger";
+
+const log = createLogger("error-boundary");
+
+interface Props {
+  children: ReactNode;
+}
+
+interface State {
+  error: Error | null;
+  copied: boolean;
+}
+
+export class ErrorBoundary extends Component<Props, State> {
+  state: State = { error: null, copied: false };
+
+  static getDerivedStateFromError(error: Error): Partial<State> {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    log.error("Unhandled React render error", {
+      ...formatError(error),
+      componentStack: info.componentStack,
+    });
+  }
+
+  private copyDiagnostics = () => {
+    const report = buildDiagnosticsReport({
+      fatalError: this.state.error ? formatError(this.state.error) : null,
+    });
+    navigator.clipboard
+      ?.writeText(report)
+      .then(() => this.setState({ copied: true }))
+      .catch((err) => log.warn("Failed to copy diagnostics", formatError(err)));
+  };
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="crash-screen" role="alert">
+        <div className="crash-card">
+          <span className="eyebrow">UNEXPECTED UI ERROR</span>
+          <h1>GitScope ran into a problem.</h1>
+          <p>
+            Your local repositories in browser storage are safe. Reload the
+            page, or copy the diagnostics bundle to include in a bug report.
+          </p>
+          <pre className="crash-stack">
+            {this.state.error.message}
+            {this.state.error.stack ? `\n\n${this.state.error.stack}` : ""}
+          </pre>
+          <div className="toolbar">
+            <button
+              className="primary"
+              onClick={() => window.location.reload()}
+            >
+              Reload GitScope
+            </button>
+            <button className="secondary" onClick={this.copyDiagnostics}>
+              {this.state.copied ? "Diagnostics copied" : "Copy diagnostics"}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}
+EOF
+cat > src/AboutModal.tsx <<'EOF'
+import { useState } from "react";
+import { ArrowUpRight, Check, Copy, TerminalSquare } from "lucide-react";
+import {
+  buildDiagnosticsReport,
+  getLogHistory,
+  getLogLevel,
+  type LogLevel,
+} from "./logger";
+import { updateLogLevel } from "./store";
+import type { Snapshot } from "./types";
+
+const RUNTIME_LIBRARIES = [
+  {
+    name: "React & React DOM",
+    pkg: "react",
+    version: "19.0",
+    url: "https://react.dev",
+    role: "Component UI framework",
+  },
+  {
+    name: "Zustand",
+    pkg: "zustand",
+    version: "5.0",
+    url: "https://zustand.docs.pmnd.rs",
+    role: "Lightweight state management",
+  },
+  {
+    name: "isomorphic-git",
+    pkg: "isomorphic-git",
+    version: "1.37",
+    url: "https://isomorphic-git.org",
+    role: "Pure JavaScript Git implementation",
+  },
+  {
+    name: "LightningFS",
+    pkg: "@isomorphic-git/lightning-fs",
+    version: "4.6",
+    url: "https://github.com/isomorphic-git/lightning-fs",
+    role: "IndexedDB-backed virtual filesystem",
+  },
+  {
+    name: "Monaco Editor",
+    pkg: "monaco-editor",
+    version: "0.57",
+    url: "https://microsoft.github.io/monaco-editor/",
+    role: "Code editor and side-by-side diff viewer",
+  },
+  {
+    name: "D3",
+    pkg: "d3",
+    version: "7.9",
+    url: "https://d3js.org",
+    role: "Commit DAG graph layout & rendering",
+  },
+  {
+    name: "jsdiff",
+    pkg: "diff",
+    version: "8.0",
+    url: "https://github.com/kpdecker/jsdiff",
+    role: "Line-level diffing & blame attribution",
+  },
+  {
+    name: "node-diff3",
+    pkg: "node-diff3",
+    version: "3.2",
+    url: "https://github.com/bhousel/node-diff3",
+    role: "Three-way text merge engine",
+  },
+  {
+    name: "fflate",
+    pkg: "fflate",
+    version: "0.8",
+    url: "https://github.com/101arrowz/fflate",
+    role: "Fast ZIP backup import & export",
+  },
+  {
+    name: "Lucide React",
+    pkg: "lucide-react",
+    version: "0.468",
+    url: "https://lucide.dev",
+    role: "Open-source icon set",
+  },
+  {
+    name: "buffer",
+    pkg: "buffer",
+    version: "6.0",
+    url: "https://github.com/feross/buffer",
+    role: "Node.js Buffer polyfill for browsers",
+  },
+] as const;
+
+const TOOLCHAIN_LIBRARIES = [
+  "Vite 8",
+  "vite-plugin-pwa",
+  "Tailwind CSS 4",
+  "TypeScript 5.9",
+  "Vitest",
+  "Playwright",
+] as const;
+
+export function AboutModal({
+  snapshot,
+  view,
+  onCopySuccess,
+}: {
+  snapshot: Snapshot | null;
+  view: string;
+  onCopySuccess?: (msg: string) => void;
+}) {
+  const [logLevel, setLevel] = useState<LogLevel>(() => getLogLevel());
+  const [copied, setCopied] = useState(false);
+  const logCount = getLogHistory().length;
+
+  function handleLevelChange(next: LogLevel) {
+    setLevel(next);
+    updateLogLevel(next);
+  }
+
+  function copyDiagnostics() {
+    const report = buildDiagnosticsReport({
+      view,
+      workspace: snapshot
+        ? {
+            id: snapshot.id,
+            name: snapshot.name,
+            backend: snapshot.backend,
+            branch: snapshot.branch,
+            head: snapshot.head,
+            commits: snapshot.commits.length,
+            files: snapshot.files.length,
+            pending: snapshot.pending ? snapshot.pending.kind : null,
+            remote: snapshot.remote?.url || null,
+          }
+        : null,
+    });
+    navigator.clipboard
+      ?.writeText(report)
+      .then(() => {
+        setCopied(true);
+        onCopySuccess?.("Diagnostics copied to clipboard.");
+        setTimeout(() => setCopied(false), 3000);
+      })
+      .catch(() => {
+        // Fallback: log report to console if clipboard is unavailable
+        console.info("[GitScope:diagnostics]\n" + report);
+        onCopySuccess?.("Clipboard unavailable — diagnostics written to console.");
+      });
+  }
+
+  return (
+    <div className="about-modal">
+      <span className="eyebrow">ABOUT GITSCOPE</span>
+      <h2>GitScope v1.0</h2>
+      <p>
+        A local-first visual Git workspace running real Git objects in your
+        browser, with interactive commit graphs, three-way merge conflict
+        resolution, local folder access, and remote cloning.
+      </p>
+
+      <section className="about-section">
+        <h3>Project &amp; Attribution</h3>
+        <dl className="about-links">
+          <dt>Current home</dt>
+          <dd>
+            <a
+              href="https://github.com/SimiaCryptus/gitscope"
+              target="_blank"
+              rel="noreferrer"
+            >
+              github.com/SimiaCryptus/gitscope <ArrowUpRight size={12} />
+            </a>
+            {" · "}
+            <a
+              href="https://gitscope.cognotik.com"
+              target="_blank"
+              rel="noreferrer"
+            >
+              gitscope.cognotik.com <ArrowUpRight size={12} />
+            </a>
+          </dd>
+          <dt>Maintainer</dt>
+          <dd>SimiaCryptus (Andrew Charneski)</dd>
+          <dt>Forked from</dt>
+          <dd>
+            <a
+              href="https://github.com/aadi90392/gitscope"
+              target="_blank"
+              rel="noreferrer"
+            >
+              github.com/aadi90392/gitscope <ArrowUpRight size={12} />
+            </a>{" "}
+            — originally built by <b>Aditya Upadhyay</b>
+          </dd>
+          <dt>License</dt>
+          <dd>MIT License · Copyright © 2026 Aditya Upadhyay &amp; contributors</dd>
+        </dl>
+      </section>
+
+      <section className="about-section">
+        <h3>Open-Source Libraries</h3>
+        <ul className="library-list">
+          {RUNTIME_LIBRARIES.map((lib) => (
+            <li key={lib.pkg}>
+              <a href={lib.url} target="_blank" rel="noreferrer">
+                <b>{lib.name}</b>
+                <code>v{lib.version}</code>
+              </a>
+              <span>{lib.role}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="toolchain-note">
+          Built &amp; verified with: {TOOLCHAIN_LIBRARIES.join(" · ")}
+        </p>
+      </section>
+
+      <section className="about-section about-diagnostics">
+        <h3>
+          <TerminalSquare size={14} />
+          Diagnostics &amp; Console Logging
+        </h3>
+        <div className="diagnostics-row">
+          <label className="diag-level">
+            Console log level
+            <select
+              aria-label="Console log level"
+              value={logLevel}
+              onChange={(e) => handleLevelChange(e.target.value as LogLevel)}
+            >
+              <option value="debug">debug (verbose)</option>
+              <option value="info">info (default)</option>
+              <option value="warn">warn</option>
+              <option value="error">error</option>
+              <option value="silent">silent</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className="secondary"
+            onClick={copyDiagnostics}
+          >
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+            {copied
+              ? "Copied diagnostics"
+              : `Copy diagnostics (${logCount} logs)`}
+          </button>
+        </div>
+        <p className="toolchain-note">
+          Tip: append <code>?debug=1</code> or <code>?log=debug</code> to the
+          URL to start with verbose logging enabled.
+        </p>
+      </section>
+    </div>
+  );
+}
+EOF
+
+# --- MCS RESIDUAL ---
+git apply --binary --allow-empty - <<'__MCS_RESIDUAL_EOF__'
+diff --git a/e2e/app.spec.ts b/e2e/app.spec.ts
+index 30b2ac0d9e220b50292a63aa76ae5425027b1792..814399ef4c6a6562a0d4fd07452f0cf6caede2bb 100644
+--- a/e2e/app.spec.ts
++++ b/e2e/app.spec.ts
+@@ -5,11 +5,13 @@ test("real worker, Git operations, persistence, export and offline", async ({
+   context,
+ }) => {
+   const errors: string[] = [];
++  const consoleLogs: string[] = [];
+   page.on("pageerror", (e) => {
+     errors.push(e.message);
+     console.log("PAGE ERROR", e.message);
+   });
+   page.on("console", (m) => {
++    consoleLogs.push(m.text());
+     if (m.type() === "error") console.log("CONSOLE", m.text());
+   });
+   await page.goto("./");
+@@ -18,12 +20,47 @@ test("real worker, Git operations, persistence, export and offline", async ({
+   ).toBeVisible();
+   await expect(page.locator(".commit-row")).toHaveCount(8, { timeout: 30000 });
+   await expect(page.locator(".monaco-diff-editor")).toBeVisible();
++
++  // Verify front-page author badge is gone and discrete About modal shows full attribution
++  await expect(page.getByText("Built by Aditya")).toHaveCount(0);
++  await page.locator(".sidebar").getByRole("button", { name: "About" }).click();
++  const aboutDialog = page.getByRole("dialog", { name: "About GitScope" });
++  await expect(aboutDialog).toBeVisible();
++  await expect(aboutDialog).toContainText("github.com/SimiaCryptus/gitscope");
++  await expect(aboutDialog).toContainText("github.com/aadi90392/gitscope");
++  await expect(aboutDialog).toContainText("Aditya Upadhyay");
++  await expect(aboutDialog).toContainText("isomorphic-git");
++  await expect(aboutDialog).toContainText("Monaco Editor");
++  await expect(page).toHaveURL(/modal=about/);
++  await page.goBack();
++  await expect(aboutDialog).toHaveCount(0);
++
++  // Verify console logging is active
++  expect(consoleLogs.some((t) => t.includes("[GitScope:"))).toBe(true);
++
+   mkdirSync("artifacts", { recursive: true });
+   await page.screenshot({ path: "artifacts/history.png", fullPage: true });
+   await page
+     .locator(".sidebar nav")
+     .getByRole("button", { name: "Merge lab", exact: true })
+     .click();
++  await expect(page).toHaveURL(/view=merge/);
++
++  // Verify browser Back / Forward and Reload preserve view state
++  await page.goBack();
++  await expect(
++    page.getByRole("heading", { name: "Your repository, in perspective." }),
++  ).toBeVisible();
++  await page.goForward();
++  await expect(page).toHaveURL(/view=merge/);
++  await expect(
++    page.getByRole("heading", { name: "Merge lab" }),
++  ).toBeVisible();
++  await page.reload();
++  await expect(page).toHaveURL(/view=merge/);
++  await expect(
++    page.getByRole("heading", { name: "Merge lab" }),
++  ).toBeVisible();
+   await page.getByLabel("Incoming branch").selectOption("feature/dark-mode");
+   await page.getByRole("button", { name: "Compare & merge" }).click();
+   await expect(
+diff --git a/src/Panels.tsx b/src/Panels.tsx
+index 48d3856bde6d93c67badaf6d7c56ba0a07a86ff9..cba9ffedd1aa7b48d3225bb7f8d4d2b4938a2287 100644
+--- a/src/Panels.tsx
++++ b/src/Panels.tsx
+@@ -18,23 +18,39 @@ import {
+ } from "lucide-react";
+ import { rpc } from "./store";
+ import { Code, Diff } from "./Editor";
++import { createLogger, formatError } from "./logger";
+ import type { Snapshot, Detail } from "./types";
++const log = createLogger("panels");
+ type Run = (method: string, ...args: any[]) => Promise<any>;
+ export function Changes({
+   snapshot,
+   run,
+   busy,
++  initialFile,
++  onFileChange,
+ }: {
+   snapshot: Snapshot;
+   run: Run;
+   busy: boolean;
++  initialFile?: string;
++  onFileChange?: (path: string) => void;
+ }) {
+-  const [path, setPath] = useState(snapshot.files[0] || "README.md"),
++  const [path, setPath] = useState(
++      () =>
++        (initialFile && snapshot.files.includes(initialFile)
++          ? initialFile
++          : snapshot.files[0]) || "README.md",
++    ),
+     [text, setText] = useState(""),
+     [original, setOriginal] = useState(""),
+     [message, setMessage] = useState(""),
+     [newPath, setNewPath] = useState(""),
+     [error, setError] = useState("");
++  useEffect(() => {
++    if (initialFile && snapshot.files.includes(initialFile) && initialFile !== path) {
++      setPath(initialFile);
++    }
++  }, [initialFile]);
+   useEffect(() => {
+     let active = true;
+     rpc<string>("file", path)
+@@ -45,7 +61,10 @@ export function Changes({
+           setError("");
+         }
+       })
+-      .catch((e) => active && setError(e.message));
++      .catch((e) => {
++        log.warn("Failed to read working file", { path, error: formatError(e) });
++        if (active) setError(e.message);
++      });
+     return () => {
+       active = false;
+     };
+@@ -54,6 +73,7 @@ export function Changes({
+   const choose = (p: string) => {
+     if (dirty && !confirm("Discard unsaved editor changes?")) return;
+     setPath(p);
++    onFileChange?.(p);
+   };
+   return (
+     <div className="changes-grid">
+@@ -82,6 +102,7 @@ export function Changes({
+             run("save", newPath, "").then((s) => {
+               if (s) {
+                 setPath(newPath);
++                onFileChange?.(newPath);
+                 setNewPath("");
+               }
+             });
+@@ -198,15 +219,24 @@ export function MergeLab({
+   snapshot,
+   run,
+   busy,
++  initialFile,
++  onFileChange,
+ }: {
+   snapshot: Snapshot;
+   run: Run;
+   busy: boolean;
++  initialFile?: string;
++  onFileChange?: (path: string) => void;
+ }) {
+   const [target, setTarget] = useState(""),
+-    [path, setPath] = useState(""),
++    [path, setPath] = useState(initialFile || ""),
+     [text, setText] = useState("");
+   const pending = snapshot.pending;
++  useEffect(() => {
++    if (initialFile !== undefined && initialFile !== path) {
++      setPath(initialFile);
++    }
++  }, [initialFile]);
+   const conflict =
+     pending?.conflicts.find((c) => c.path === path) || pending?.conflicts[0];
+   useEffect(() => {
+@@ -292,7 +322,10 @@ export function MergeLab({
+               <button
+                 className={conflict?.path === c.path ? "active" : ""}
+                 key={c.path}
+-                onClick={() => setPath(c.path)}
++                onClick={() => {
++                  setPath(c.path);
++                  onFileChange?.(c.path);
++                }}
+               >
+                 {c.resolved ? (
+                   <Check size={14} />
+@@ -378,14 +411,44 @@ export function MergeLab({
+     </div>
+   );
+ }
+-export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
++export function TimeMachine({
++  snapshot,
++  initialCommit,
++  initialFile,
++  onCommitChange,
++  onFileChange,
++}: {
++  snapshot: Snapshot;
++  initialCommit?: string;
++  initialFile?: string;
++  onCommitChange?: (oid: string) => void;
++  onFileChange?: (path: string) => void;
++}) {
+   const commits = [...snapshot.commits].reverse();
+-  const [index, setIndex] = useState(0),
++  const resolveIndex = (oid?: string) => {
++    if (!oid) return 0;
++    const idx = commits.findIndex(
++      (c) => c.oid === oid || (oid.length >= 4 && c.oid.startsWith(oid)),
++    );
++    return idx >= 0 ? idx : 0;
++  };
++  const [index, setIndex] = useState(() => resolveIndex(initialCommit)),
+     [playing, setPlaying] = useState(false),
+     [detail, setDetail] = useState<Detail | null>(null),
+-    [path, setPath] = useState(""),
++    [path, setPath] = useState(initialFile || ""),
+     [text, setText] = useState(""),
+     [error, setError] = useState("");
++  useEffect(() => {
++    if (initialCommit) {
++      const idx = resolveIndex(initialCommit);
++      setIndex((cur) => (cur === idx ? cur : idx));
++    }
++  }, [initialCommit]);
++  useEffect(() => {
++    if (initialFile !== undefined && initialFile !== path) {
++      setPath(initialFile);
++    }
++  }, [initialFile]);
+   const commit = commits[Math.min(index, commits.length - 1)];
+   useEffect(() => {
+     if (!playing) return;
+@@ -412,7 +475,13 @@ export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
+             setPath((p) => (d.files.includes(p) ? p : d.files[0] || ""));
+           }
+         })
+-        .catch((e) => valid && setError(e.message));
++        .catch((e) => {
++          log.warn("TimeMachine failed to load commit detail", {
++            oid: commit.oid,
++            error: formatError(e),
++          });
++          if (valid) setError(e.message);
++        });
+     return () => {
+       valid = false;
+     };
+@@ -422,7 +491,14 @@ export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
+     if (path && commit)
+       rpc<string>("file", path, commit.oid)
+         .then((t) => valid && setText(t))
+-        .catch((e) => valid && setError(e.message));
++        .catch((e) => {
++          log.warn("TimeMachine failed to load file snapshot", {
++            path,
++            oid: commit.oid,
++            error: formatError(e),
++          });
++          if (valid) setError(e.message);
++        });
+     return () => {
+       valid = false;
+     };
+@@ -462,7 +538,10 @@ export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
+               value={index}
+               onChange={(e) => {
+                 setPlaying(false);
+-                setIndex(+e.target.value);
++                const nextIdx = +e.target.value;
++                setIndex(nextIdx);
++                const nextCommit = commits[nextIdx];
++                if (nextCommit) onCommitChange?.(nextCommit.oid);
+               }}
+             />
+             <code>
+@@ -481,7 +560,10 @@ export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
+                 <button
+                   key={p}
+                   className={p === path ? "active" : ""}
+-                  onClick={() => setPath(p)}
++                  onClick={() => {
++                    setPath(p);
++                    onFileChange?.(p);
++                  }}
+                 >
+                   <FileCode2 size={14} />
+                   {p}
+@@ -500,8 +582,25 @@ export function TimeMachine({ snapshot }: { snapshot: Snapshot }) {
+     </div>
+   );
+ }
+-export function Detective({ snapshot }: { snapshot: Snapshot }) {
+-  const [path, setPath] = useState(snapshot.files[0] || ""),
++export function Detective({
++  snapshot,
++  initialFile,
++  initialCommit,
++  onFileChange,
++  onCommitChange,
++}: {
++  snapshot: Snapshot;
++  initialFile?: string;
++  initialCommit?: string;
++  onFileChange?: (path: string) => void;
++  onCommitChange?: (oid: string) => void;
++}) {
++  const [path, setPath] = useState(
++      () =>
++        (initialFile && snapshot.files.includes(initialFile)
++          ? initialFile
++          : snapshot.files[0]) || "",
++    ),
+     [history, setHistory] = useState<any[]>([]),
+     [blame, setBlame] = useState<any[]>([]),
+     [selected, setSelected] = useState(0),
+@@ -509,6 +608,21 @@ export function Detective({ snapshot }: { snapshot: Snapshot }) {
+     [good, setGood] = useState(0),
+     [bad, setBad] = useState(0),
+     [bounds, setBounds] = useState<[number, number] | null>(null);
++  useEffect(() => {
++    if (initialFile && snapshot.files.includes(initialFile) && initialFile !== path) {
++      setPath(initialFile);
++    }
++  }, [initialFile]);
++  useEffect(() => {
++    if (initialCommit && history.length) {
++      const idx = history.findIndex(
++        (r) =>
++          r.oid === initialCommit ||
++          (initialCommit.length >= 4 && r.oid.startsWith(initialCommit)),
++      );
++      if (idx >= 0) setSelected(idx);
++    }
++  }, [initialCommit, history]);
+   useEffect(() => {
+     let valid = true;
+     if (!path) return;
+@@ -517,14 +631,28 @@ export function Detective({ snapshot }: { snapshot: Snapshot }) {
+         if (valid) {
+           setHistory(h);
+           setBlame(b);
+-          setSelected(0);
++          const matched = initialCommit
++            ? h.findIndex(
++                (r) =>
++                  r.oid === initialCommit ||
++                  (initialCommit.length >= 4 &&
++                    r.oid.startsWith(initialCommit)),
++              )
++            : -1;
++          setSelected(matched >= 0 ? matched : 0);
+           setGood(0);
+           setBad(Math.max(h.length - 1, 0));
+           setBounds(null);
+           setError("");
+         }
+       })
+-      .catch((e) => valid && setError(e.message));
++      .catch((e) => {
++        log.warn("Detective failed to load file history/blame", {
++          path,
++          error: formatError(e),
++        });
++        if (valid) setError(e.message);
++      });
+     return () => {
+       valid = false;
+     };
+@@ -550,7 +678,13 @@ export function Detective({ snapshot }: { snapshot: Snapshot }) {
+       </div>
+       <label className="inline-label">
+         Investigate file
+-        <select value={path} onChange={(e) => setPath(e.target.value)}>
++        <select
++          value={path}
++          onChange={(e) => {
++            setPath(e.target.value);
++            onFileChange?.(e.target.value);
++          }}
++        >
+           {snapshot.files.map((p) => (
+             <option key={p}>{p}</option>
+           ))}
+@@ -567,7 +701,10 @@ export function Detective({ snapshot }: { snapshot: Snapshot }) {
+             <button
+               key={r.oid}
+               className={"history-item " + (i === selected ? "active" : "")}
+-              onClick={() => setSelected(i)}
++              onClick={() => {
++                setSelected(i);
++                onCommitChange?.(r.oid);
++              }}
+             >
+               <code>{r.oid.slice(0, 7)}</code>
+               <span>{r.message}</span>
+@@ -845,6 +982,7 @@ export function Challenges({
+           : "Not complete yet. Check the objective and your current repository state.",
+       }));
+     } catch (e: any) {
++      log.warn("Challenge validation failed", { id, error: formatError(e) });
+       setResult((r) => ({ ...r, [id]: e.message }));
+     }
+   }
+diff --git a/src/engine.ts b/src/engine.ts
+index 6d8d0ffe05327a5e556b91559a3aaa6a6ae1404a..f801f772ed8f2fefa48d4651423947bad73112cb 100644
+--- a/src/engine.ts
++++ b/src/engine.ts
+@@ -4,6 +4,7 @@ import { zipSync, unzipSync, strToU8 } from "fflate";
+ import { diffLines } from "diff";
+ import { safePath, mergeText, topo, tokenize } from "./algorithms";
+ import { createFsaAdapter } from "./fs/fsa-adapter";
++import { createLogger, formatError } from "./logger";
+ import {
+   createDefaultRegistry,
+   type WorkspaceRecord,
+@@ -21,6 +22,7 @@ import type {
+   CloneProgress,
+   RemoteInfo,
+ } from "./types";
++const log = createLogger("engine");
+ const author = { name: "GitScope User", email: "local@gitscope.invalid" };
+ const PRUNED_DIRS = new Set([
+   ".git",
+@@ -157,9 +159,16 @@ export class Engine {
+             lab: Boolean(parsed.lab),
+             pending: parsed.pending ?? null,
+           });
+-        } catch {}
++        } catch (err) {
++          log.warn("Failed to migrate legacy workspace metadata", {
++            id,
++            error: formatError(err),
++          });
++        }
+       }
+-    } catch {}
++    } catch (err) {
++      log.warn("Failed to read legacy /repos directory", formatError(err));
++    }
+   }
+   async meta(): Promise<WorkspaceRecord> {
+     const rec = await this.registry.get(this.id);
+@@ -192,25 +201,40 @@ export class Engine {
+   }
+   async catalog(proxyBase = "/git"): Promise<CatalogRepo[]> {
+     const proxyUrl = this.resolveProxyUrl(proxyBase) + "/catalog";
++    log.debug("Fetching repository catalog via proxy", { proxyUrl });
+     try {
+       const res = await this.fetchImpl(proxyUrl, {
+         headers: { Accept: "application/json" },
+       });
+       if (res.ok) {
+         const data = await res.json();
+-        if (Array.isArray(data?.repos)) return data.repos;
++        if (Array.isArray(data?.repos)) {
++          log.info("Loaded catalog from proxy", { count: data.repos.length });
++          return data.repos;
++        }
++      } else {
++        log.warn("Catalog proxy returned non-OK status, falling back to GitHub API", {
++          status: res.status,
++          proxyUrl,
++        });
+       }
+-    } catch {}
++    } catch (err) {
++      log.warn("Catalog proxy request failed, falling back to GitHub API", {
++        proxyUrl,
++        error: formatError(err),
++      });
++    }
+     const fallback = await this.fetchImpl(
+       "https://api.github.com/users/SimiaCryptus/repos?per_page=100&sort=updated",
+       { headers: { Accept: "application/vnd.github+json" } },
+     );
+     if (!fallback.ok) {
++      log.error("GitHub API catalog fallback failed", { status: fallback.status });
+       throw Error("Unable to load SimiaCryptus repository catalog.");
+     }
+     const repos = await fallback.json();
+     if (!Array.isArray(repos)) return [];
+-    return repos
++    const list = repos
+       .filter((r: any) => !r.private)
+       .map((r: any) => ({
+         name: r.name,
+@@ -224,6 +248,8 @@ export class Engine {
+         stargazers_count: r.stargazers_count || 0,
+         language: r.language || "",
+       }));
++    log.info("Loaded catalog from GitHub API fallback", { count: list.length });
++    return list;
+   }
+   async cloneRemote(opts: {
+     url: string;
+@@ -268,6 +294,13 @@ export class Engine {
+     this.commitLimit = 500;
+ 
+     try {
++      log.info("Starting remote clone", {
++        url,
++        backend: this.backend,
++        viaProxy,
++        depth: opts.depth ?? 50,
++        singleBranch: opts.singleBranch ?? true,
++      });
+       if (!isLocal) await this.mkdir(this.dir);
+       await git.clone({
+         ...this.ctx,
+@@ -298,8 +331,13 @@ export class Engine {
+         lastOpenedAt: Date.now(),
+       };
+       await this.setMeta(record);
++      log.info("Remote clone completed", { id, name: record.name, url });
+       return await this.snapshot();
+     } catch (e) {
++      log.error("Remote clone failed, restoring previous workspace", {
++        url,
++        error: formatError(e),
++      });
+       this.id = prevId;
+       this.backend = prevBackend;
+       this.fs = prevFs;
+@@ -326,6 +364,7 @@ export class Engine {
+     const corsProxy = viaProxy
+       ? this.resolveProxyUrl(opts?.proxyBase || "/git")
+       : undefined;
++    log.info("Fetching remote updates", { id: this.id, url, viaProxy });
+     await git.fetch({
+       ...this.ctx,
+       http: this.http,
+@@ -343,6 +382,7 @@ export class Engine {
+     });
+     this.cache = {};
+     this.fs?.clearCache?.();
++    log.info("Fetch completed", { id: this.id, url });
+     return this.snapshot();
+   }
+   async open(id: string) {
+diff --git a/src/git.worker.ts b/src/git.worker.ts
+index d375e8eec54d2b95d4b603bb143f62ccff6326d4..b551156bed25b64bbdee4e7bb6469a82020aeeb8 100644
+--- a/src/git.worker.ts
++++ b/src/git.worker.ts
+@@ -2,18 +2,65 @@ import "./polyfills";
+ import FS from "@isomorphic-git/lightning-fs";
+ import { Engine } from "./engine";
+ import { createDefaultRegistry } from "./fs/registry";
++import {
++  createLogger,
++  formatError,
++  installGlobalErrorHandlers,
++  onLogEntry,
++  setLogLevel,
++  summarizeValue,
++  type LogLevel,
++} from "./logger";
++
++const log = createLogger("worker");
++
++installGlobalErrorHandlers("worker");
++
++onLogEntry((entry) => {
++  try {
++    self.postMessage({ type: "log", entry });
++  } catch {
++    // Ignore serialization failures for log forwarding
++  }
++});
++
++log.info("Git worker initialized");
++
++let lastProgressPhase = "";
+ const engine = new Engine(new FS("gitscope-v1"), createDefaultRegistry(), {
+   onProgress(progress) {
++    if (progress.phase !== lastProgressPhase) {
++      lastProgressPhase = progress.phase;
++      log.debug("Progress phase", progress);
++    }
+     self.postMessage({ type: "progress", progress });
+   },
+ });
++
+ let chain = Promise.resolve();
+ self.onmessage = ({
+   data,
+ }: {
+-  data: { id: number; method: string; args: any[] };
++  data: {
++    type?: string;
++    level?: LogLevel;
++    id: number;
++    method: string;
++    args: any[];
++  };
+ }) => {
++  if (data?.type === "setLogLevel" && data.level) {
++    setLogLevel(data.level);
++    log.debug("Worker log level updated", { level: data.level });
++    return;
++  }
+   chain = chain.then(async () => {
++    const started = performance.now();
++    lastProgressPhase = "";
++    log.debug(`RPC start: ${data.method}`, {
++      id: data.id,
++      args: summarizeValue(data.args),
++    });
+     try {
+       const result = await navigator.locks.request(
+         "gitscope-repository-write",
+@@ -25,9 +72,23 @@ self.onmessage = ({
+           }
+         },
+       );
++      const elapsedMs = Math.round(performance.now() - started);
++      log.debug(`RPC ok: ${data.method}`, { id: data.id, elapsedMs });
+       self.postMessage({ id: data.id, result });
+     } catch (e: any) {
+-      self.postMessage({ id: data.id, error: e.message || String(e) });
++      const elapsedMs = Math.round(performance.now() - started);
++      const errInfo = formatError(e);
++      log.error(`RPC failed: ${data.method} (${elapsedMs}ms)`, {
++        id: data.id,
++        args: summarizeValue(data.args),
++        ...errInfo,
++      });
++      self.postMessage({
++        id: data.id,
++        error: errInfo.message,
++        errorName: errInfo.name,
++        stack: errInfo.stack,
++      });
+     }
+   });
+ };
+diff --git a/src/logger.ts b/src/logger.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2fc39960a69dd32d07e67a7039346fc1ec548cc
+--- /dev/null
++++ b/src/logger.ts
+@@ -0,0 +1,245 @@
++export type LogLevel = "debug" | "info" | "warn" | "error" | "silent";
++
++export interface LogEntry {
++  ts: string;
++  level: Exclude<LogLevel, "silent">;
++  scope: string;
++  message: string;
++  data?: unknown;
++}
++
++const LEVEL_RANK: Record<LogLevel, number> = {
++  debug: 10,
++  info: 20,
++  warn: 30,
++  error: 40,
++  silent: 100,
++};
++
++const MAX_HISTORY = 300;
++const STORAGE_KEY = "gitscope-log-level";
++
++const history: LogEntry[] = [];
++const listeners = new Set<(entry: LogEntry) => void>();
++
++function detectInitialLevel(): LogLevel {
++  try {
++    if (typeof globalThis.location !== "undefined") {
++      const params = new URLSearchParams(globalThis.location.search);
++      const qLevel = params.get("log") || (params.has("debug") ? "debug" : null);
++      if (qLevel && qLevel in LEVEL_RANK) return qLevel as LogLevel;
++    }
++  } catch {
++    // Ignore URL parsing errors in non-standard environments
++  }
++  try {
++    if (typeof globalThis.localStorage !== "undefined") {
++      const saved = globalThis.localStorage.getItem(STORAGE_KEY);
++      if (saved && saved in LEVEL_RANK) return saved as LogLevel;
++    }
++  } catch {
++    // Ignore storage access errors (e.g. worker or restricted contexts)
++  }
++  try {
++    if ((import.meta as any)?.env?.DEV) return "debug";
++  } catch {
++    // Ignore
++  }
++  return "info";
++}
++
++let currentLevel: LogLevel = detectInitialLevel();
++
++export function getLogLevel(): LogLevel {
++  return currentLevel;
++}
++
++export function setLogLevel(level: LogLevel): void {
++  if (!(level in LEVEL_RANK)) return;
++  currentLevel = level;
++  try {
++    if (typeof globalThis.localStorage !== "undefined") {
++      globalThis.localStorage.setItem(STORAGE_KEY, level);
++    }
++  } catch {
++    // Ignore
++  }
++}
++
++export function onLogEntry(listener: (entry: LogEntry) => void): () => void {
++  listeners.add(listener);
++  return () => listeners.delete(listener);
++}
++
++export function getLogHistory(): readonly LogEntry[] {
++  return history;
++}
++
++export function clearLogHistory(): void {
++  history.length = 0;
++}
++
++export function recordExternalLog(entry: LogEntry): void {
++  history.push(entry);
++  if (history.length > MAX_HISTORY) {
++    history.splice(0, history.length - MAX_HISTORY);
++  }
++}
++
++export function summarizeValue(val: unknown, depth = 0): unknown {
++  if (val === null || val === undefined) return val;
++  if (typeof val === "boolean" || typeof val === "number") return val;
++  if (typeof val === "string") {
++    return val.length > 160 ? `${val.slice(0, 120)}… (${val.length} chars)` : val;
++  }
++  if (val instanceof Uint8Array) {
++    return `Uint8Array(${val.byteLength} bytes)`;
++  }
++  if (val instanceof ArrayBuffer) {
++    return `ArrayBuffer(${val.byteLength} bytes)`;
++  }
++  if (val instanceof Error) {
++    return {
++      name: val.name,
++      message: val.message,
++      stack: val.stack,
++    };
++  }
++  if (typeof val === "object") {
++    if ("kind" in (val as any) && "name" in (val as any) && typeof (val as any).getDirectoryHandle === "function") {
++      return `FileSystemDirectoryHandle(${(val as any).name})`;
++    }
++    if (depth >= 2) {
++      return Array.isArray(val) ? `Array(${val.length})` : "[Object]";
++    }
++    if (Array.isArray(val)) {
++      if (val.length > 8) {
++        return [...val.slice(0, 6).map((v) => summarizeValue(v, depth + 1)), `…+${val.length - 6} more`];
++      }
++      return val.map((v) => summarizeValue(v, depth + 1));
++    }
++    const out: Record<string, unknown> = {};
++    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
++      out[k] = summarizeValue(v, depth + 1);
++    }
++    return out;
++  }
++  return String(val);
++}
++
++export function formatError(err: unknown): {
++  name: string;
++  message: string;
++  stack?: string;
++} {
++  if (err instanceof Error) {
++    return {
++      name: err.name || "Error",
++      message: err.message || String(err),
++      stack: err.stack,
++    };
++  }
++  return {
++    name: "Error",
++    message: typeof err === "string" ? err : String(err),
++  };
++}
++
++function emit(
++  level: Exclude<LogLevel, "silent">,
++  scope: string,
++  message: string,
++  data?: unknown,
++): void {
++  const entry: LogEntry = {
++    ts: new Date().toISOString(),
++    level,
++    scope,
++    message,
++    ...(data !== undefined ? { data: summarizeValue(data) } : {}),
++  };
++
++  history.push(entry);
++  if (history.length > MAX_HISTORY) {
++    history.splice(0, history.length - MAX_HISTORY);
++  }
++
++  for (const listener of listeners) {
++    try {
++      listener(entry);
++    } catch {
++      // Never let a log listener break execution
++    }
++  }
++
++  if (LEVEL_RANK[level] < LEVEL_RANK[currentLevel]) return;
++
++  const prefix = `[GitScope:${scope}]`;
++  const fn =
++    level === "error"
++      ? console.error
++      : level === "warn"
++        ? console.warn
++        : level === "info"
++          ? console.info
++          : console.debug;
++
++  if (entry.data !== undefined) {
++    fn(prefix, message, entry.data);
++  } else {
++    fn(prefix, message);
++  }
++}
++
++export interface Logger {
++  debug(message: string, data?: unknown): void;
++  info(message: string, data?: unknown): void;
++  warn(message: string, data?: unknown): void;
++  error(message: string, data?: unknown): void;
++}
++
++export function createLogger(scope: string): Logger {
++  return {
++    debug: (message, data) => emit("debug", scope, message, data),
++    info: (message, data) => emit("info", scope, message, data),
++    warn: (message, data) => emit("warn", scope, message, data),
++    error: (message, data) => emit("error", scope, message, data),
++  };
++}
++
++export function buildDiagnosticsReport(context: Record<string, unknown> = {}): string {
++  const report = {
++    generatedAt: new Date().toISOString(),
++    url: typeof window !== "undefined" ? window.location.href : undefined,
++    userAgent: typeof navigator !== "undefined" ? navigator.userAgent : undefined,
++    online: typeof navigator !== "undefined" ? navigator.onLine : undefined,
++    logLevel: currentLevel,
++    supportsFileSystemAccess:
++      typeof window !== "undefined" && "showDirectoryPicker" in window,
++    context,
++    recentLogs: history.slice(-100),
++  };
++  return JSON.stringify(report, null, 2);
++}
++
++export function installGlobalErrorHandlers(scope = "global"): () => void {
++  const log = createLogger(scope);
++  const onError = (event: ErrorEvent) => {
++    log.error("Uncaught error", {
++      message: event.message,
++      filename: event.filename,
++      lineno: event.lineno,
++      colno: event.colno,
++      error: event.error ? formatError(event.error) : undefined,
++    });
++  };
++  const onRejection = (event: PromiseRejectionEvent) => {
++    log.error("Unhandled promise rejection", formatError(event.reason));
++  };
++  globalThis.addEventListener("error", onError);
++  globalThis.addEventListener("unhandledrejection", onRejection);
++  return () => {
++    globalThis.removeEventListener("error", onError);
++    globalThis.removeEventListener("unhandledrejection", onRejection);
++  };
++}
+diff --git a/src/main.tsx b/src/main.tsx
+index de52d81e739cc313ee0c5bf9c16dcce62f78f7b3..4b8ea72b9bed09a9e78445eae98fd979646e5005 100644
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -32,10 +32,28 @@ import {
+   WifiOff,
+   RefreshCw,
+   CloudDownload,
++  Info,
++  Copy,
+ } from "lucide-react";
+ import { registerSW } from "virtual:pwa-register";
+ import { rpc, useStore } from "./store";
+ import { requestLocalWorkspacePermission } from "./fs/registry";
++import { ErrorBoundary } from "./ErrorBoundary";
++import { AboutModal } from "./AboutModal";
++import {
++  buildDiagnosticsReport,
++  createLogger,
++  formatError,
++  installGlobalErrorHandlers,
++} from "./logger";
++import {
++  isLinkableModal,
++  parseUrlState,
++  resolveCommitOid,
++  syncBrowserUrl,
++  type UrlState,
++  type ViewName,
++} from "./urlState";
+ import type {
+   Snapshot,
+   Detail,
+@@ -43,6 +61,9 @@ import type {
+   CatalogRepo,
+ } from "./types";
+ 
++const log = createLogger("ui");
++installGlobalErrorHandlers("window");
++
+ interface BeforeInstallPromptEvent extends Event {
+   prompt(): Promise<void>;
+   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+@@ -86,6 +107,8 @@ function App() {
+     [query, setQuery] = useState(""),
+     [detail, setDetail] = useState<Detail | null>(null),
+     [diffPath, setDiffPath] = useState(""),
++    [panelFile, setPanelFile] = useState(""),
++    [panelCommit, setPanelCommit] = useState(""),
+     [compare, setCompare] = useState(""),
+     [modal, setModal] = useState(""),
+     [name, setName] = useState(""),
+@@ -113,15 +136,161 @@ function App() {
+   const proxyBase = (import.meta as any).env?.VITE_GIT_PROXY_URL || "/git";
+   const upload = useRef<HTMLInputElement>(null);
+   const mounted = useRef(false);
++  const hydrated = useRef(false);
++  const applyingPopstate = useRef(false);
++  const snapRef = useRef<Snapshot | null>(null);
++  const workspacesRef = useRef<WorkspaceSummary[]>([]);
++  snapRef.current = s;
++  workspacesRef.current = workspaces;
+   const selectedCommit = s?.commits.find((c) => c.oid === selected);
+   const changed =
+     detail?.changed.find((f) => f.path === diffPath) || detail?.changed[0];
++
++  function buildUrlState(overrides: Partial<UrlState> = {}): UrlState {
++    const nextView = (overrides.view ?? view) as ViewName;
++    const nextWs = "ws" in overrides ? overrides.ws : s?.id;
++    const nextModal =
++      "modal" in overrides
++        ? overrides.modal
++        : isLinkableModal(modal)
++          ? modal
++          : undefined;
++    const nextCommit =
++      "commit" in overrides
++        ? overrides.commit
++        : nextView === "History"
++          ? selected || undefined
++          : nextView === "Time machine" || nextView === "Detective"
++            ? panelCommit || undefined
++            : undefined;
++    const nextCompare =
++      "compare" in overrides
++        ? overrides.compare
++        : nextView === "History"
++          ? compare || undefined
++          : undefined;
++    const nextFile =
++      "file" in overrides
++        ? overrides.file
++        : nextView === "History"
++          ? diffPath || undefined
++          : nextView === "Working files" ||
++              nextView === "Time machine" ||
++              nextView === "Detective" ||
++              nextView === "Merge lab"
++            ? panelFile || undefined
++            : undefined;
++    const nextQ =
++      "q" in overrides
++        ? overrides.q
++        : nextView === "History"
++          ? query || undefined
++          : undefined;
++    return {
++      ws: nextWs,
++      view: nextView,
++      commit: nextCommit,
++      compare: nextCompare,
++      file: nextFile,
++      q: nextQ,
++      modal: nextModal,
++    };
++  }
++
++  function commitUrl(
++    overrides: Partial<UrlState>,
++    mode: "push" | "replace" = "push",
++  ) {
++    if (!hydrated.current || applyingPopstate.current) return;
++    const next = buildUrlState(overrides);
++    const updated = syncBrowserUrl(next, mode);
++    if (updated) {
++      log.debug(`URL ${mode}`, { url: updated });
++    }
++  }
++
++  function applyUrlStateToSnapshot(snap: Snapshot, urlState: UrlState) {
++    const nextView: ViewName = urlState.view || "History";
++    const resolvedCommit =
++      resolveCommitOid(snap.commits, urlState.commit) || snap.head;
++    const resolvedCompare =
++      resolveCommitOid(snap.commits, urlState.compare) || "";
++
++    setView(nextView);
++    setModal(urlState.modal || "");
++    setQuery(nextView === "History" ? urlState.q || "" : "");
++    select(resolvedCommit);
++    setCompare(nextView === "History" ? resolvedCompare : "");
++    setDiffPath(nextView === "History" ? urlState.file || "" : "");
++    setPanelFile(nextView !== "History" ? urlState.file || "" : "");
++    setPanelCommit(
++      nextView === "Time machine" || nextView === "Detective"
++        ? urlState.commit || ""
++        : "",
++    );
++    return {
++      ws: snap.id,
++      view: nextView,
++      commit:
++        nextView === "History"
++          ? resolvedCommit || undefined
++          : nextView === "Time machine" || nextView === "Detective"
++            ? urlState.commit || undefined
++            : undefined,
++      compare:
++        nextView === "History" ? resolvedCompare || undefined : undefined,
++      file: urlState.file || undefined,
++      q: nextView === "History" ? urlState.q || undefined : undefined,
++      modal: urlState.modal,
++    } satisfies UrlState;
++  }
++
++  function openModal(next: string) {
++    const prevLinkable = isLinkableModal(modal);
++    const nextLinkable = isLinkableModal(next);
++    setModal(next);
++    if (prevLinkable || nextLinkable) {
++      commitUrl({ modal: nextLinkable ? next : undefined }, "push");
++    }
++  }
++
++  function copyErrorDiagnostics() {
++    const report = buildDiagnosticsReport({
++      error,
++      view,
++      workspace: s
++        ? {
++            id: s.id,
++            name: s.name,
++            backend: s.backend,
++            branch: s.branch,
++            head: s.head,
++            commits: s.commits.length,
++          }
++        : null,
++    });
++    navigator.clipboard
++      ?.writeText(report)
++      .then(() => setToast("Diagnostics copied to clipboard."))
++      .catch(() => {
++        console.info("[GitScope:diagnostics]\n" + report);
++        setToast("Clipboard unavailable — diagnostics written to console.");
++      });
++  }
++
+   async function refresh() {
+     const snap = await rpc<Snapshot>("snapshot");
+     setSnapshot(snap);
+     return snap;
+   }
+   async function run(method: string, ...args: any[]) {
++    return runWithOptions(method, args);
++  }
++  async function runWithOptions(
++    method: string,
++    args: any[],
++    opts?: { preserveUrl?: UrlState; urlMode?: "push" | "replace" },
++  ) {
+     setBusy(true);
+     setError("");
+     try {
+@@ -140,23 +309,70 @@ function App() {
+       ) {
+         localStorage.setItem("gitscope-active", snap.id);
+         setReconnect(null);
+-        select(snap.head);
+-        setCompare("");
+-        setView("History");
+         setWorkspaces(await rpc("list"));
++        if (opts?.preserveUrl) {
++          const canonical = applyUrlStateToSnapshot(snap, opts.preserveUrl);
++          if (opts.urlMode) {
++            syncBrowserUrl(canonical, opts.urlMode);
++          }
++        } else {
++          select(snap.head);
++          setCompare("");
++          setDiffPath("");
++          setPanelFile("");
++          setPanelCommit("");
++          setQuery("");
++          setView("History");
++          commitUrl(
++            {
++              ws: snap.id,
++              view: "History",
++              commit: snap.head || undefined,
++              compare: undefined,
++              file: undefined,
++              q: undefined,
++              modal: undefined,
++            },
++            opts?.urlMode || "push",
++          );
++        }
++        log.info(`Workspace ready (${method})`, {
++          id: snap.id,
++          name: snap.name,
++          backend: snap.backend,
++          branch: snap.branch,
++          commits: snap.commits.length,
++        });
+       } else if (
+         ["commit", "finish", "merge", "terminal", "checkout"].includes(method)
+-      )
++      ) {
+         select(snap.head);
+-      if (snap.pending && ["merge", "terminal"].includes(method))
++        if (view === "History") {
++          commitUrl({ commit: snap.head || undefined }, "replace");
++        }
++      }
++      if (snap.pending && ["merge", "terminal"].includes(method)) {
+         setView("Merge lab");
++        commitUrl(
++          {
++            view: "Merge lab",
++            commit: undefined,
++            compare: undefined,
++            file: undefined,
++            q: undefined,
++          },
++          "push",
++        );
++      }
+       return result;
+     } catch (e: any) {
+       const msg = e?.message || String(e);
+       if (msg.startsWith("PERMISSION_REQUIRED:")) {
+         const [, recId, ...rest] = msg.split(":");
++        log.warn("Local folder permission required", { id: recId });
+         setReconnect({ id: recId, name: rest.join(":") || "local folder" });
+       } else {
++        log.error(`Action failed: ${method}`, formatError(e));
+         setError(msg);
+       }
+       return undefined;
+@@ -190,8 +406,28 @@ function App() {
+         setReconnect(null);
+         select(snap.head);
+         setCompare("");
++        setDiffPath("");
++        setPanelFile("");
++        setPanelCommit("");
++        setQuery("");
+         setView("History");
+         setWorkspaces(await rpc("list"));
++        commitUrl(
++          {
++            ws: snap.id,
++            view: "History",
++            commit: snap.head || undefined,
++            compare: undefined,
++            file: undefined,
++            q: undefined,
++            modal: undefined,
++          },
++          "push",
++        );
++        log.info("Opened local directory workspace", {
++          id: snap.id,
++          name: snap.name,
++        });
+         setToast(`Opened "${snap.name}" directly from disk.`);
+       } catch (err: any) {
+         if (err?.message?.startsWith("NOT_A_GIT_REPO:")) {
+@@ -212,22 +448,46 @@ function App() {
+             setReconnect(null);
+             select(snap.head);
+             setCompare("");
++            setDiffPath("");
++            setPanelFile("");
++            setPanelCommit("");
++            setQuery("");
+             setView("History");
+             setWorkspaces(await rpc("list"));
++            commitUrl(
++              {
++                ws: snap.id,
++                view: "History",
++                commit: snap.head || undefined,
++                compare: undefined,
++                file: undefined,
++                q: undefined,
++                modal: undefined,
++              },
++              "push",
++            );
++            log.info("Initialized Git repository in local folder", {
++              id: snap.id,
++              name: snap.name,
++            });
+             setToast(`Initialized Git repository in "${snap.name}".`);
+           }
+         } else {
++          log.error("Failed to open local directory", formatError(err));
+           setError(err?.message || String(err));
+         }
+       } finally {
+         setBusy(false);
+       }
+     } catch (e: any) {
+-      if (e?.name !== "AbortError") setError(e?.message || String(e));
++      if (e?.name !== "AbortError") {
++        log.error("Directory picker failed", formatError(e));
++        setError(e?.message || String(e));
++      }
+     }
+   }
+   async function openCloneModal() {
+-    setModal("clone");
++    openModal("clone");
+     setError("");
+     if (catalog.length) return;
+     setCatalogLoading(true);
+@@ -235,6 +495,7 @@ function App() {
+       const repos = await rpc<CatalogRepo[]>("catalog", proxyBase);
+       setCatalog(repos);
+     } catch (e: any) {
++      log.error("Failed to load repository catalog", formatError(e));
+       setError(e?.message || "Unable to load SimiaCryptus repository catalog.");
+     } finally {
+       setCatalogLoading(false);
+@@ -292,45 +553,111 @@ function App() {
+   useEffect(() => {
+     if (mounted.current) return;
+     mounted.current = true;
++    const initialUrl = parseUrlState(window.location.search);
++    log.info("GitScope starting", {
++      url: window.location.href,
++      initialUrl,
++      online: navigator.onLine,
++      supportsLocalFs,
++    });
+     (async () => {
+       try {
+-        const all = await rpc<any[]>("list");
++        const all = await rpc<WorkspaceSummary[]>("list");
+         setWorkspaces(all);
+         const remembered = localStorage.getItem("gitscope-active");
+-        if (all.length)
+-          await run(
+-            "open",
+-            all.find((w) => w.id === remembered)?.id || all[0].id,
+-          );
+-        else await run("demo");
++        const fromUrl = initialUrl.ws
++          ? all.find((w) => w.id === initialUrl.ws)
++          : undefined;
++        if (initialUrl.ws && !fromUrl) {
++          log.warn("Workspace from URL not found in local registry", {
++            requestedWs: initialUrl.ws,
++            available: all.map((w) => w.id),
++          });
++        }
++        const targetId =
++          fromUrl?.id ||
++          all.find((w) => w.id === remembered)?.id ||
++          all[0]?.id;
++        if (targetId) {
++          await runWithOptions("open", [targetId], {
++            preserveUrl: initialUrl,
++            urlMode: "replace",
++          });
++        } else {
++          await runWithOptions("demo", [], {
++            preserveUrl: initialUrl,
++            urlMode: "replace",
++          });
++        }
++        hydrated.current = true;
+       } catch (e: any) {
++        log.error("Failed to bootstrap workspace", formatError(e));
+         setError(e.message);
+         setBusy(false);
++        hydrated.current = true;
+       }
+     })();
+-    const update = () => setOffline(!navigator.onLine);
++    const onPopState = () => {
++      const next = parseUrlState(window.location.search);
++      log.info("Browser history navigation (popstate)", { next });
++      applyingPopstate.current = true;
++      const currentSnap = snapRef.current;
++      const targetWs =
++        next.ws &&
++        next.ws !== currentSnap?.id &&
++        workspacesRef.current.some((w) => w.id === next.ws)
++          ? next.ws
++          : null;
++      if (targetWs) {
++        runWithOptions("open", [targetWs], { preserveUrl: next }).finally(
++          () => {
++            applyingPopstate.current = false;
++          },
++        );
++      } else {
++        if (currentSnap) {
++          applyUrlStateToSnapshot(currentSnap, next);
++        } else {
++          setView(next.view || "History");
++          setModal(next.modal || "");
++        }
++        applyingPopstate.current = false;
++      }
++    };
++    const update = () => {
++      log.info("Network connectivity changed", { online: navigator.onLine });
++      setOffline(!navigator.onLine);
++    };
+     const onBeforeInstall = (e: Event) => {
+       e.preventDefault();
++      log.debug("PWA install prompt available");
+       setInstallPrompt(e as BeforeInstallPromptEvent);
+     };
+     const onAppInstalled = () => {
++      log.info("PWA installed");
+       setInstallPrompt(null);
+       setInstalled(true);
+       setToast("GitScope installed on this device.");
+     };
+     const applyUpdate = registerSW({
+       onNeedRefresh() {
++        log.info("Service worker update available");
+         setUpdateSW(() => () => applyUpdate(true));
+       },
+       onOfflineReady() {
+-        console.info("GitScope is ready offline.");
++        log.info("GitScope is ready offline.");
++      },
++      onRegisterError(err) {
++        log.warn("Service worker registration failed", formatError(err));
+       },
+     });
++    window.addEventListener("popstate", onPopState);
+     window.addEventListener("online", update);
+     window.addEventListener("offline", update);
+     window.addEventListener("beforeinstallprompt", onBeforeInstall);
+     window.addEventListener("appinstalled", onAppInstalled);
+     return () => {
++      window.removeEventListener("popstate", onPopState);
+       window.removeEventListener("online", update);
+       window.removeEventListener("offline", update);
+       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+@@ -345,10 +672,21 @@ function App() {
+       .then((d) => {
+         if (valid) {
+           setDetail(d);
+-          setDiffPath(d.changed[0]?.path || "");
++          setDiffPath((cur) =>
++            cur && d.changed.some((f) => f.path === cur)
++              ? cur
++              : d.changed[0]?.path || "",
++          );
+         }
+       })
+-      .catch((e) => valid && setError(e.message));
++      .catch((e) => {
++        log.error("Failed to load commit detail", {
++          selected,
++          compare,
++          error: formatError(e),
++        });
++        if (valid) setError(e.message);
++      });
+     return () => {
+       valid = false;
+     };
+@@ -357,9 +695,12 @@ function App() {
+     if (s?.backend !== "local-fs") return;
+     const onFocus = () => {
+       if (document.visibilityState === "visible" && !busy) {
++        log.debug("Window became visible, refreshing local-fs workspace");
+         rpc<Snapshot>("refresh")
+           .then((snap) => setSnapshot(snap))
+-          .catch(() => {});
++          .catch((e) =>
++            log.warn("Background local-fs refresh failed", formatError(e)),
++          );
+       }
+     };
+     document.addEventListener("visibilitychange", onFocus);
+@@ -383,13 +724,19 @@ function App() {
+       a.click();
+       setTimeout(() => URL.revokeObjectURL(url), 1000);
+       setToast("Backup exported with Git history and working files.");
++      log.info("Exported workspace backup", {
++        workspace: s?.name,
++        bytes: bytes.byteLength,
++      });
+     } catch (e: any) {
++      log.error("Backup export failed", formatError(e));
+       setError(e.message);
+     } finally {
+       setBusy(false);
+     }
+   }
+   async function importZip(file: File) {
++    log.info("Importing ZIP archive", { name: file.name, size: file.size });
+     const result = await run(
+       "import",
+       new Uint8Array(await file.arrayBuffer()),
+@@ -398,8 +745,28 @@ function App() {
+     if (result) setToast("Imported into a new local workspace.");
+   }
+   function go(v: string) {
++    log.debug("Switching view", { from: view, to: v });
+     setView(v);
++    setModal("");
+     setMobile(false);
++    setPanelFile("");
++    setPanelCommit("");
++    commitUrl(
++      {
++        view: v as ViewName,
++        commit: v === "History" ? selected || undefined : undefined,
++        compare: v === "History" ? compare || undefined : undefined,
++        file: v === "History" ? diffPath || undefined : undefined,
++        q: v === "History" ? query || undefined : undefined,
++        modal: undefined,
++      },
++      "push",
++    );
++  }
++  function selectCommit(oid: string) {
++    select(oid);
++    setDiffPath("");
++    commitUrl({ view: "History", commit: oid, file: undefined }, "push");
+   }
+   const changes =
+     s?.status.filter((x) => x.head !== x.work || x.work !== x.stage).length ||
+@@ -486,8 +853,9 @@ function App() {
+             <button
+               key={b.name}
+               onClick={() => {
+-                select(b.oid);
+-                go("History");
++                setView("History");
++                setMobile(false);
++                selectCommit(b.oid);
+               }}
+             >
+               <GitBranch size={13} />
+@@ -504,19 +872,19 @@ function App() {
+             <br />
+             No server. No uploads.
+           </p>
+-          <button onClick={() => setModal("guide")}>
++          <button onClick={() => openModal("guide")}>
+             How local storage works <ArrowUpRight size={13} />
+           </button>
+         </div>
+-        <button className="sidebar-help" onClick={() => setModal("guide")}>
+-          <BookOpen size={16} />
+-          Quick guide <span>↗</span>
+-        </button>
+-        <div className="author">
+-          <span>AU</span>
+-          <div>
+-            Built by Aditya<small>Open-source developer tool</small>
+-          </div>
++        <div className="sidebar-footer">
++          <button className="sidebar-help" onClick={() => openModal("guide")}>
++            <BookOpen size={16} />
++            Quick guide <span>↗</span>
++          </button>
++          <button className="sidebar-help" onClick={() => openModal("about")}>
++            <Info size={16} />
++            About
++          </button>
+         </div>
+       </aside>
+       <div className="main">
+@@ -565,7 +933,7 @@ function App() {
+               {offline ? "Offline workspace" : "Local-first"}
+             </span>
+             <a
+-              href="https://github.com/aadi90392/gitscope"
++              href="https://github.com/SimiaCryptus/gitscope"
+               target="_blank"
+               rel="noreferrer"
+               className="source-link"
+@@ -575,7 +943,7 @@ function App() {
+             <button
+               className="icon-button"
+               aria-label="Open quick guide"
+-              onClick={() => setModal("guide")}
++              onClick={() => openModal("guide")}
+             >
+               <BookOpen size={17} />
+             </button>
+@@ -713,9 +1081,19 @@ function App() {
+           {error && (
+             <div role="alert" className="alert">
+               <span>{error}</span>
+-              <button aria-label="Dismiss error" onClick={() => setError("")}>
+-                <X size={17} />
+-              </button>
++              <div className="alert-actions">
++                <button
++                  className="alert-diag"
++                  onClick={copyErrorDiagnostics}
++                  title="Copy URL, workspace info, and recent console logs for bug reports"
++                >
++                  <Copy size={12} />
++                  Copy diagnostics
++                </button>
++                <button aria-label="Dismiss error" onClick={() => setError("")}>
++                  <X size={17} />
++                </button>
++              </div>
+             </div>
+           )}
+           {busy && !s ? (
+@@ -796,7 +1174,11 @@ function App() {
+                                 aria-label="Search commits"
+                                 placeholder="Find a commit…"
+                                 value={query}
+-                                onChange={(e) => setQuery(e.target.value)}
++                                onChange={(e) => {
++                                  const v = e.target.value;
++                                  setQuery(v);
++                                  commitUrl({ q: v || undefined }, "replace");
++                                }}
+                               />
+                             </label>
+                             <button
+@@ -835,7 +1217,7 @@ function App() {
+                             <Graph
+                               snapshot={s}
+                               selected={selected}
+-                              onSelect={select}
++                              onSelect={selectCommit}
+                               query={query}
+                             />
+                           ) : (
+@@ -915,7 +1297,7 @@ function App() {
+                                     ? selectedCommit.parents.map((p) => (
+                                         <button
+                                           key={p}
+-                                          onClick={() => select(p)}
++                                          onClick={() => selectCommit(p)}
+                                         >
+                                           <code>{p.slice(0, 7)}</code>
+                                         </button>
+@@ -954,7 +1336,10 @@ function App() {
+                                   className={
+                                     changed?.path === f.path ? "active" : ""
+                                   }
+-                                  onClick={() => setDiffPath(f.path)}
++                                  onClick={() => {
++                                    setDiffPath(f.path);
++                                    commitUrl({ file: f.path }, "push");
++                                  }}
+                                   key={f.path}
+                                 >
+                                   <FileCode2 size={13} />
+@@ -985,7 +1370,14 @@ function App() {
+                             <select
+                               aria-label="Compare commit against"
+                               value={compare}
+-                              onChange={(e) => setCompare(e.target.value)}
++                              onChange={(e) => {
++                                const v = e.target.value;
++                                setCompare(v);
++                                commitUrl(
++                                  { compare: v || undefined },
++                                  "push",
++                                );
++                              }}
+                             >
+                               <option value="">First parent</option>
+                               {s.commits
+@@ -1045,15 +1437,63 @@ function App() {
+                   </>
+                 )}
+                 {view === "Working files" && (
+-                  <Changes key={s.id} snapshot={s} run={run} busy={busy} />
++                  <Changes
++                    key={s.id}
++                    snapshot={s}
++                    run={run}
++                    busy={busy}
++                    initialFile={panelFile || undefined}
++                    onFileChange={(p) => {
++                      setPanelFile(p);
++                      commitUrl({ file: p }, "push");
++                    }}
++                  />
+                 )}
+                 {view === "Merge lab" && (
+-                  <MergeLab snapshot={s} run={run} busy={busy} />
++                  <MergeLab
++                    snapshot={s}
++                    run={run}
++                    busy={busy}
++                    initialFile={panelFile || undefined}
++                    onFileChange={(p) => {
++                      setPanelFile(p);
++                      commitUrl({ file: p }, "push");
++                    }}
++                  />
+                 )}
+                 {view === "Time machine" && (
+-                  <TimeMachine key={s.id} snapshot={s} />
++                  <TimeMachine
++                    key={s.id}
++                    snapshot={s}
++                    initialCommit={panelCommit || undefined}
++                    initialFile={panelFile || undefined}
++                    onCommitChange={(oid) => {
++                      setPanelCommit(oid);
++                      commitUrl({ commit: oid }, "replace");
++                    }}
++                    onFileChange={(p) => {
++                      setPanelFile(p);
++                      commitUrl({ file: p }, "push");
++                    }}
++                  />
++                )}
++                {view === "Detective" && (
++                  <Detective
++                    key={s.id}
++                    snapshot={s}
++                    initialFile={panelFile || undefined}
++                    initialCommit={panelCommit || undefined}
++                    onFileChange={(p) => {
++                      setPanelFile(p);
++                      setPanelCommit("");
++                      commitUrl({ file: p, commit: undefined }, "push");
++                    }}
++                    onCommitChange={(oid) => {
++                      setPanelCommit(oid);
++                      commitUrl({ commit: oid }, "push");
++                    }}
++                  />
+                 )}
+-                {view === "Detective" && <Detective key={s.id} snapshot={s} />}
+                 {view === "Rewrite simulator" && (
+                   <Simulator key={s.id + s.head} snapshot={s} />
+                 )}
+@@ -1072,8 +1512,13 @@ function App() {
+               Stored on this device · Export backups to keep your work
+             </span>
+             <span>
+-              GitScope <span className="version">v1.0</span> · Made for curious
+-              developers
++              GitScope <span className="version">v1.0</span> ·{" "}
++              <button
++                className="footer-about"
++                onClick={() => openModal("about")}
++              >
++                About &amp; attribution
++              </button>
+             </span>
+           </footer>
+         </main>
+@@ -1132,7 +1577,7 @@ function App() {
+         <div
+           className="modal-backdrop"
+           onMouseDown={(e) => {
+-            if (e.target === e.currentTarget) setModal("");
++            if (e.target === e.currentTarget) openModal("");
+           }}
+         >
+           <section
+@@ -1140,23 +1585,27 @@ function App() {
+             role="dialog"
+             aria-modal="true"
+             aria-label={
+-              modal === "guide"
+-                ? "GitScope quick guide"
+-                : modal === "clone"
+-                  ? "Clone from SimiaCryptus"
+-                  : modal === "workspace"
+-                    ? "New workspace"
+-                    : "New branch"
++              modal === "about"
++                ? "About GitScope"
++                : modal === "guide"
++                  ? "GitScope quick guide"
++                  : modal === "clone"
++                    ? "Clone from SimiaCryptus"
++                    : modal === "workspace"
++                      ? "New workspace"
++                      : "New branch"
+             }
+           >
+             <button
+               className="close"
+               aria-label="Close dialog"
+-              onClick={() => setModal("")}
++              onClick={() => openModal("")}
+             >
+               <X size={20} />
+             </button>
+-            {modal === "guide" ? (
++            {modal === "about" ? (
++              <AboutModal snapshot={s} view={view} onCopySuccess={setToast} />
++            ) : modal === "guide" ? (
+               <>
+                 <span className="eyebrow">
+                   A SMALL GUIDE TO YOUR NEW TOOLBOX
+@@ -1200,10 +1649,7 @@ function App() {
+                 </div>
+                 <button
+                   className="primary"
+-                  onClick={() => {
+-                    setModal("");
+-                    go("Challenges");
+-                  }}
++                  onClick={() => go("Challenges")}
+                 >
+                   Try a challenge <ArrowRight size={15} />
+                 </button>
+@@ -1387,4 +1833,8 @@ function App() {
+ function CheckCircle2Fallback() {
+   return <Check size={18} />;
+ }
+-createRoot(document.getElementById("root")!).render(<App />);
++createRoot(document.getElementById("root")!).render(
++  <ErrorBoundary>
++    <App />
++  </ErrorBoundary>,
++);
+diff --git a/src/store.ts b/src/store.ts
+index d458e85c1e265ff708b9d1a92ef942dff7570a71..3b251f282112be254b27a9ef24cad5c9681b15f0 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -1,38 +1,101 @@
+ import { create } from "zustand";
+ import type { CloneProgress, Snapshot } from "./types";
++import {
++  createLogger,
++  getLogLevel,
++  recordExternalLog,
++  setLogLevel,
++  summarizeValue,
++  type LogLevel,
++} from "./logger";
++
++const log = createLogger("rpc");
++
+ const worker = new Worker(new URL("./git.worker.ts", import.meta.url), {
+   type: "module",
+ });
++
++// Sync initial log level with worker
++worker.postMessage({ type: "setLogLevel", level: getLogLevel() });
++
++export function updateLogLevel(level: LogLevel) {
++  setLogLevel(level);
++  worker.postMessage({ type: "setLogLevel", level });
++  log.info("Log level updated", { level });
++}
++
+ let seq = 0;
+ const requests = new Map<
+   number,
+-  { resolve: (x: any) => void; reject: (e: Error) => void }
++  {
++    method: string;
++    started: number;
++    resolve: (x: any) => void;
++    reject: (e: Error) => void;
++  }
+ >();
++
+ worker.onmessage = ({ data }) => {
++  if (data?.type === "log" && data.entry) {
++    recordExternalLog(data.entry);
++    return;
++  }
+   if (data?.type === "progress") {
+     useStore.getState().setProgress(data.progress || null);
+     return;
+   }
+   const r = requests.get(data.id);
+-  if (!r) return;
++  if (!r) {
++    log.warn("Received response for unknown RPC id", { id: data?.id });
++    return;
++  }
+   requests.delete(data.id);
+   useStore.getState().setProgress(null);
+-  data.error ? r.reject(Error(data.error)) : r.resolve(data.result);
++  const elapsedMs = Math.round(performance.now() - r.started);
++  if (data.error) {
++    const err = new Error(data.error);
++    if (data.errorName) err.name = data.errorName;
++    if (data.stack) err.stack = data.stack;
++    log.error(`RPC error: ${r.method} (${elapsedMs}ms)`, {
++      id: data.id,
++      error: data.error,
++      stack: data.stack,
++    });
++    r.reject(err);
++  } else {
++    log.debug(`RPC done: ${r.method} (${elapsedMs}ms)`, { id: data.id });
++    r.resolve(data.result);
++  }
+ };
++
+ worker.onerror = (event) => {
++  log.error("Git worker crashed", {
++    message: event.message,
++    filename: event.filename,
++    lineno: event.lineno,
++    colno: event.colno,
++  });
+   requests.forEach((r) =>
+     r.reject(Error("Git worker stopped: " + event.message)),
+   );
+   requests.clear();
+   useStore.getState().setProgress(null);
+ };
++
++worker.onmessageerror = (event) => {
++  log.error("Git worker message deserialization error", { event });
++};
++
+ export function rpc<T = any>(method: string, ...args: any[]): Promise<T> {
+   return new Promise((resolve, reject) => {
+     const id = ++seq;
+-    requests.set(id, { resolve, reject });
++    const started = performance.now();
++    log.debug(`RPC call: ${method}`, { id, args: summarizeValue(args) });
++    requests.set(id, { method, started, resolve, reject });
+     worker.postMessage({ id, method, args });
+   });
+ }
++
+ export const useStore = create<{
+   snapshot: Snapshot | null;
+   selected: string;
+diff --git a/src/style.css b/src/style.css
+index 217d549b6f0373f155a750155dd0295663643eea..71dab02a935a992cbc645a626d870333205fc09f 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -287,15 +287,13 @@ svg {
+ .sidebar-help span {
+   margin-left: auto;
+ }
+-.author {
++.sidebar-footer {
+   border-top: 1px solid var(--border);
+   margin-top: auto;
+-  padding: 22px 6px 0;
+-  display: flex;
+-  gap: 10px;
+-  font-size: 11px;
++  padding-top: 12px;
++  display: grid;
++  gap: 2px;
+ }
+-.author > span,
+ .avatar {
+   background: #313b31;
+   color: #cae2b7;
+@@ -306,11 +304,154 @@ svg {
+   border-radius: 50%;
+   font-size: 10px;
+ }
+-.author small {
+-  display: block;
+-  color: #6b788b;
++.footer-about {
++  color: #8b98aa;
++  font-size: inherit;
++  padding: 0 2px;
++  text-decoration: underline;
++  text-underline-offset: 3px;
++}
++.footer-about:hover {
++  color: #dce1e8;
++}
++.alert-actions {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  margin-left: auto;
++  flex-shrink: 0;
++}
++.alert-diag {
++  font-size: 10px;
++  padding: 4px 8px;
++  border: 1px solid #6c4650;
++  border-radius: 4px;
++  color: #f4c6cd;
++}
++.alert-diag:hover {
++  background: #4e2f37;
++  color: white;
++}
++.about-modal {
++  display: grid;
++  gap: 16px;
++  max-height: 78vh;
++  overflow: auto;
++  padding-right: 4px;
++}
++.about-section {
++  border-top: 1px solid var(--border);
++  padding-top: 14px;
++  display: grid;
++  gap: 10px;
++}
++.about-section h3 {
++  display: flex;
++  align-items: center;
++  gap: 7px;
++  font-size: 12px;
++  color: #d5dce6;
++}
++.about-links {
++  margin: 0;
++  display: grid;
++  grid-template-columns: 95px minmax(0, 1fr);
++  gap: 8px 12px;
++  font-size: 11px;
++}
++.about-links dt {
++  color: #7c899b;
++}
++.about-links dd {
++  margin: 0;
++  color: #cbd3df;
++  overflow-wrap: anywhere;
++}
++.about-links a {
++  color: #b5f477;
++  display: inline-flex;
++  align-items: center;
++  gap: 3px;
++}
++.about-links a:hover {
++  text-decoration: underline;
++}
++.library-list {
++  list-style: none;
++  margin: 0;
++  padding: 0;
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 8px;
++}
++.library-list li {
++  background: #14181f;
++  border: 1px solid #292e38;
++  border-radius: 5px;
++  padding: 8px 10px;
++  display: grid;
++  gap: 3px;
++}
++.library-list li a {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 6px;
++  font-size: 11px;
++  color: #dce1e8;
++}
++.library-list li a:hover {
++  color: var(--green);
++}
++.library-list li code {
+   font-size: 9px;
+-  margin-top: 5px;
++  color: #91a37f;
++}
++.library-list li span {
++  font-size: 10px;
++  color: #7c899b;
++}
++.toolchain-note {
++  font-size: 10px;
++  color: #7c899b;
++}
++.diagnostics-row {
++  display: flex;
++  align-items: end;
++  justify-content: space-between;
++  gap: 12px;
++  flex-wrap: wrap;
++}
++.diag-level {
++  flex: 1;
++  min-width: 150px;
++}
++.crash-screen {
++  min-height: 100vh;
++  display: grid;
++  place-items: center;
++  padding: 24px;
++  background: #101319;
++}
++.crash-card {
++  max-width: 640px;
++  width: 100%;
++  background: #171b23;
++  border: 1px solid #3a2d33;
++  border-radius: 8px;
++  padding: 32px;
++  display: grid;
++  gap: 16px;
++}
++.crash-stack {
++  background: #0e1117;
++  border: 1px solid var(--border);
++  border-radius: 5px;
++  padding: 12px;
++  font-size: 11px;
++  color: #f0b1ba;
++  max-height: 220px;
++  overflow: auto;
+ }
+ .main {
+   margin-left: 232px;
+@@ -1993,6 +2134,12 @@ footer > span {
+   .modal {
+     padding: 28px 22px;
+   }
++  .library-list {
++    grid-template-columns: 1fr;
++  }
++  .about-links {
++    grid-template-columns: 1fr;
++  }
+   .toast {
+     width: 90vw;
+   }
+diff --git a/src/urlState.ts b/src/urlState.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..67ca6c9c9af6a0dea9ac21f74c0bc4d969609396
+--- /dev/null
++++ b/src/urlState.ts
+@@ -0,0 +1,151 @@
++export const VIEW_SLUGS = {
++  History: "history",
++  "Working files": "files",
++  "Time machine": "timeline",
++  "Merge lab": "merge",
++  Detective: "detective",
++  "Rewrite simulator": "simulator",
++  Challenges: "challenges",
++  Terminal: "terminal",
++} as const;
++
++export type ViewName = keyof typeof VIEW_SLUGS;
++export type ViewSlug = (typeof VIEW_SLUGS)[ViewName];
++
++export const LINKABLE_MODALS = ["about", "guide", "clone"] as const;
++export type LinkableModal = (typeof LINKABLE_MODALS)[number];
++
++const SLUG_TO_VIEW = Object.fromEntries(
++  Object.entries(VIEW_SLUGS).map(([name, slug]) => [slug, name]),
++) as Record<string, ViewName>;
++
++export interface UrlState {
++  ws?: string;
++  view?: ViewName;
++  commit?: string;
++  compare?: string;
++  file?: string;
++  q?: string;
++  modal?: LinkableModal;
++}
++
++export function viewToSlug(view: string): ViewSlug | undefined {
++  return (VIEW_SLUGS as Record<string, ViewSlug>)[view];
++}
++
++export function slugToView(slug: string | null | undefined): ViewName | undefined {
++  if (!slug) return undefined;
++  return SLUG_TO_VIEW[slug.toLowerCase()];
++}
++
++export function isLinkableModal(modal: string | null | undefined): modal is LinkableModal {
++  return Boolean(modal && (LINKABLE_MODALS as readonly string[]).includes(modal));
++}
++
++export function parseUrlState(search: string): UrlState {
++  const params = new URLSearchParams(search);
++  const state: UrlState = {};
++
++  const ws = params.get("ws")?.trim();
++  if (ws) state.ws = ws;
++
++  const view = slugToView(params.get("view"));
++  if (view) state.view = view;
++
++  const commit = params.get("commit")?.trim();
++  if (commit) state.commit = commit;
++
++  const compare = params.get("compare")?.trim();
++  if (compare) state.compare = compare;
++
++  const file = params.get("file")?.trim();
++  if (file) state.file = file;
++
++  const q = params.get("q");
++  if (q) state.q = q;
++
++  const modal = params.get("modal")?.trim();
++  if (isLinkableModal(modal)) state.modal = modal;
++
++  return state;
++}
++
++export function serializeUrlState(
++  state: UrlState,
++  pathname = typeof window !== "undefined" ? window.location.pathname : "/",
++  currentSearch = typeof window !== "undefined" ? window.location.search : "",
++): string {
++  const params = new URLSearchParams();
++
++  // Preserve diagnostic flags across navigations
++  if (currentSearch) {
++    const existing = new URLSearchParams(currentSearch);
++    const log = existing.get("log");
++    if (log) params.set("log", log);
++    if (existing.has("debug")) params.set("debug", existing.get("debug") || "1");
++  }
++
++  if (state.ws) params.set("ws", state.ws);
++  const slug = state.view ? viewToSlug(state.view) : undefined;
++  if (slug && slug !== "history") params.set("view", slug);
++  if (state.commit) params.set("commit", state.commit);
++  if (state.compare && (!state.view || state.view === "History")) {
++    params.set("compare", state.compare);
++  }
++  if (state.file) params.set("file", state.file);
++  if (state.q && (!state.view || state.view === "History")) {
++    params.set("q", state.q);
++  }
++  if (state.modal && isLinkableModal(state.modal)) {
++    params.set("modal", state.modal);
++  }
++
++  const qs = params.toString();
++  return qs ? `${pathname}?${qs}` : pathname;
++}
++
++export function urlStatesEqual(a: UrlState, b: UrlState): boolean {
++  return (
++    (a.ws || "") === (b.ws || "") &&
++    (a.view || "History") === (b.view || "History") &&
++    (a.commit || "") === (b.commit || "") &&
++    (a.compare || "") === (b.compare || "") &&
++    (a.file || "") === (b.file || "") &&
++    (a.q || "") === (b.q || "") &&
++    (a.modal || "") === (b.modal || "")
++  );
++}
++
++export function resolveCommitOid(
++  commits: { oid: string }[],
++  ref: string | undefined,
++): string | undefined {
++  if (!ref) return undefined;
++  const exact = commits.find((c) => c.oid === ref);
++  if (exact) return exact.oid;
++  if (ref.length >= 4) {
++    const prefix = commits.find((c) => c.oid.startsWith(ref));
++    if (prefix) return prefix.oid;
++  }
++  return undefined;
++}
++
++export function syncBrowserUrl(
++  state: UrlState,
++  mode: "push" | "replace" = "push",
++): string | null {
++  if (typeof window === "undefined" || !window.history) return null;
++  const nextUrl = serializeUrlState(
++    state,
++    window.location.pathname,
++    window.location.search,
++  );
++  const currentUrl = window.location.pathname + window.location.search;
++  if (nextUrl === currentUrl) return null;
++  if (mode === "push") {
++    window.history.pushState(state, "", nextUrl);
++  } else {
++    window.history.replaceState(state, "", nextUrl);
++  }
++  return nextUrl;
++}
+diff --git a/tests/logger.test.ts b/tests/logger.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..84cd6d69f8f7ae5d90007058bff58e70f9810d57
+--- /dev/null
++++ b/tests/logger.test.ts
+@@ -0,0 +1,70 @@
++import { describe, it, expect, beforeEach, vi } from "vitest";
++import {
++  buildDiagnosticsReport,
++  clearLogHistory,
++  createLogger,
++  formatError,
++  getLogHistory,
++  setLogLevel,
++  summarizeValue,
++} from "../src/logger";
++
++describe("logger", () => {
++  beforeEach(() => {
++    clearLogHistory();
++    setLogLevel("debug");
++  });
++
++  it("records structured log entries and respects log levels", () => {
++    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
++    const debugSpy = vi.spyOn(console, "debug").mockImplementation(() => {});
++    const log = createLogger("test-scope");
++
++    setLogLevel("info");
++    log.debug("hidden debug");
++    log.info("visible info", { count: 3 });
++
++    expect(debugSpy).not.toHaveBeenCalled();
++    expect(infoSpy).toHaveBeenCalledWith(
++      "[GitScope:test-scope]",
++      "visible info",
++      { count: 3 },
++    );
++
++    // History still retains entries for diagnostics
++    const entries = getLogHistory();
++    expect(entries.length).toBe(2);
++    expect(entries[1].scope).toBe("test-scope");
++    expect(entries[1].message).toBe("visible info");
++
++    infoSpy.mockRestore();
++    debugSpy.mockRestore();
++  });
++
++  it("summarizes large strings and binary buffers safely", () => {
++    const bigBytes = new Uint8Array(4096);
++    expect(summarizeValue(bigBytes)).toBe("Uint8Array(4096 bytes)");
++
++    const longText = "a".repeat(300);
++    const summarized = summarizeValue(longText) as string;
++    expect(summarized).toContain("300 chars");
++    expect(summarized.length).toBeLessThan(200);
++  });
++
++  it("formats errors and builds JSON diagnostics reports", () => {
++    const err = formatError(new TypeError("bad input"));
++    expect(err.name).toBe("TypeError");
++    expect(err.message).toBe("bad input");
++    expect(err.stack).toBeTruthy();
++
++    const log = createLogger("diag");
++    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
++    log.warn("sample warning");
++    warnSpy.mockRestore();
++
++    const report = JSON.parse(buildDiagnosticsReport({ view: "History" }));
++    expect(report.context).toEqual({ view: "History" });
++    expect(report.recentLogs.length).toBe(1);
++    expect(report.recentLogs[0].message).toBe("sample warning");
++  });
++});
+diff --git a/tests/url-state.test.ts b/tests/url-state.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0d58de011ed7e8e9d0b012eed9d8b46b6fead207
+--- /dev/null
++++ b/tests/url-state.test.ts
+@@ -0,0 +1,78 @@
++import { describe, it, expect } from "vitest";
++import {
++  parseUrlState,
++  serializeUrlState,
++  resolveCommitOid,
++  urlStatesEqual,
++  viewToSlug,
++  slugToView,
++} from "../src/urlState";
++
++describe("urlState", () => {
++  it("maps views and slugs round-trip", () => {
++    expect(viewToSlug("History")).toBe("history");
++    expect(viewToSlug("Working files")).toBe("files");
++    expect(viewToSlug("Time machine")).toBe("timeline");
++    expect(viewToSlug("Merge lab")).toBe("merge");
++    expect(viewToSlug("Detective")).toBe("detective");
++    expect(viewToSlug("Rewrite simulator")).toBe("simulator");
++    expect(viewToSlug("Challenges")).toBe("challenges");
++    expect(viewToSlug("Terminal")).toBe("terminal");
++
++    expect(slugToView("merge")).toBe("Merge lab");
++    expect(slugToView("FILES")).toBe("Working files");
++    expect(slugToView("unknown")).toBeUndefined();
++  });
++
++  it("parses and serializes URL state cleanly", () => {
++    const parsed = parseUrlState(
++      "?ws=abc-123&view=merge&commit=deadbeef&file=src%2Fapp.ts&modal=about",
++    );
++    expect(parsed).toEqual({
++      ws: "abc-123",
++      view: "Merge lab",
++      commit: "deadbeef",
++      file: "src/app.ts",
++      modal: "about",
++    });
++
++    const url = serializeUrlState(parsed, "/gitscope/", "");
++    expect(url).toBe(
++      "/gitscope/?ws=abc-123&view=merge&commit=deadbeef&file=src%2Fapp.ts&modal=about",
++    );
++  });
++
++  it("omits default History view slug and preserves debug/log query flags", () => {
++    const url = serializeUrlState(
++      { ws: "lab-1", view: "History", commit: "1234567", q: "fix" },
++      "/",
++      "?debug=1&log=debug",
++    );
++    expect(url).toBe("/?log=debug&debug=1&ws=lab-1&commit=1234567&q=fix");
++  });
++
++  it("ignores non-linkable modals when parsing", () => {
++    const parsed = parseUrlState("?modal=workspace&view=terminal");
++    expect(parsed).toEqual({ view: "Terminal" });
++  });
++
++  it("resolves exact and prefix commit OIDs", () => {
++    const commits = [
++      { oid: "abcdef1234567890abcdef1234567890abcdef12" },
++      { oid: "1234567890abcdef1234567890abcdef12345678" },
++    ];
++    expect(resolveCommitOid(commits, commits[0].oid)).toBe(commits[0].oid);
++    expect(resolveCommitOid(commits, "1234567")).toBe(commits[1].oid);
++    expect(resolveCommitOid(commits, "abc")).toBeUndefined();
++    expect(resolveCommitOid(commits, "ffffff")).toBeUndefined();
++  });
++
++  it("compares UrlState values accurately", () => {
++    expect(
++      urlStatesEqual({ ws: "a", view: "History" }, { ws: "a" }),
++    ).toBe(true);
++    expect(
++      urlStatesEqual({ ws: "a", view: "History" }, { ws: "a", view: "Terminal" }),
++    ).toBe(false);
++  });
++});
+__MCS_RESIDUAL_EOF__
