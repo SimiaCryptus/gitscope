@@ -1,0 +1,3458 @@
+#!/usr/bin/env bash
+# mcs:version 1
+# mcs:base f4f2953c2b272be6b06a655045dd5f87e181fdb1
+# mcs:tip 3707bad0dc2514537fe039265c33e5c61116de34
+# mcs:base-tree bad5f8c9a92fd75157ccf06e1478fa8004527933
+# mcs:tip-tree 00e6ac1ae74e9e460d9a586b51e6eea4ca5fcd16
+# mcs:metric bytes
+# mcs:baseline-cost 121253
+# mcs:body-cost 2964
+# mcs:residual-cost 115632
+# mcs:total-cost 118596
+# mcs:ratio 0.9781
+# mcs:tools sed,cat,diff,true
+# mcs:model anthropic::claude-haiku-5-5
+set -euo pipefail
+
+# --- MCS BODY ---
+: > notes.md
+sed -i 's#https://aadi90392.github.io/gitscope/#https://gitscope.cognotik.com/#;s#https://github.com/aadi90392/gitscope/actions#https://github.com/SimiaCryptus/gitscope#;s#5175/gitscope/#5175/#' README.md
+sed -i 's#"https://gitscope.cognotik.com"#"https://gitscope.cognotik.com/"#' src/AboutModal.tsx
+cat > docs/compare-against-memory-issue.md <<'EOF'
+# Commit Diff "Compare Against" Selector — Chrome Memory Corruption / Crash Investigation
+
+## Summary
+
+The **Compare against** `<select>` dropdown in the former **Commit Diff** panel could trigger severe memory corruption, renderer OOM crashes, or UI freezes in Chromium-based browsers (Chrome, Edge, Brave). The selector has been removed and replaced by a dedicated **Compare branches** mode in the History view and a general-purpose **File Viewer** panel.
+
+## Root Causes
+
+1. **Unbounded `<select>` inside a draggable dock header**:
+   - The selector rendered an `<option>` element for every loaded commit (`s.commits`, 500+ entries) with full commit messages directly inside a `draggable="true"` `.dock-panel-header`.
+   - Opening a native Chromium `<select>` popup with hundreds of long option strings inside a draggable flex container with backdrop/compositing layers has been observed to trigger Blink popup layout/compositor instability and heap corruption.
+
+2. **Arbitrary cross-history full-blob diff hydration**:
+   - Selecting an arbitrary distant commit in **Compare against** invoked `engine.detail(selected, compare)`, which diffed two potentially distant trees and eagerly read **every** changed blob in parallel (`Promise.all(diffs.map(...))`).
+   - All `before` and `after` file contents were then serialized across the Web Worker boundary via structured clone (`postMessage`), retained in React state, and cached in `Engine.detailCache` (up to 50 entries).
+   - Comparing commits separated by hundreds of changes could allocate hundreds of megabytes across both the Worker and main-thread V8 heaps simultaneously, culminating in Monaco DiffEditor model allocation spikes and tab crashes.
+
+3. **Redundant UX**:
+   - Comparing a single commit against an arbitrary unrelated commit from a flat 500-item dropdown was rarely useful compared to comparing two branches.
+
+## Mitigation & Fix
+
+- **Removed** the "Compare against" `<select>` from the panel header and eliminated arbitrary commit-to-commit selection from the File Viewer panel.
+- **Replaced** the "Commit Diff" panel with a general **File Viewer** panel that toggles between **Diff** (against the commit's first parent, or branch merge-base in branch comparison mode) and **File** (the resulting file content at the commit).
+- **Added** a dedicated **Compare branches** mode in the History view to compare two branches cleanly with shared graph, inspector, and file viewer panels.
+EOF
+sed -i 's#\[Checks\]#[Source]#' README.md
+sed -i '143s/toHaveCount(8)/toHaveCount(9)/;146s/toHaveCount(8)/toHaveCount(9)/' e2e/app.spec.ts
+
+# --- MCS RESIDUAL ---
+git apply --binary --allow-empty - <<'__MCS_RESIDUAL_EOF__'
+diff --git a/e2e/app.spec.ts b/e2e/app.spec.ts
+index 400f32d5d0652114769e9e6f05f90b964aa9698f..9113c0e928b513e0bc56678e23c62c351cf4243b 100644
+--- a/e2e/app.spec.ts
++++ b/e2e/app.spec.ts
+@@ -53,6 +53,45 @@ test("real worker, floating nav, dockable history, directory tree, persistence,
+   await page.getByRole("button", { name: "Dock Commit inspector" }).first().click();
+   await expect(page.locator(".dock-floating-window")).toHaveCount(0);
+ 
++  // Verify Commit Diff "Compare against" selector is removed, File Viewer supports Diff/File toggle + next/prev change + File history
++  await expect(page.getByLabel("Compare commit against")).toHaveCount(0);
++  await expect(page.getByRole("button", { name: "Next change" })).toBeVisible();
++  await expect(page.getByRole("button", { name: "Previous change" })).toBeVisible();
++  await page.getByRole("button", { name: "Next change" }).click();
++  await page.getByRole("group", { name: "File viewer mode" }).getByRole("button", { name: "File" }).click();
++  await expect(page.getByLabel("Read-only code")).toBeVisible();
++  await page.getByRole("group", { name: "File viewer mode" }).getByRole("button", { name: "Diff" }).click();
++  await expect(page.locator(".monaco-diff-editor")).toBeVisible();
++
++  // Verify path prefix filter and File history focus button
++  await page.getByRole("button", { name: "Focus file history" }).click();
++  await expect(page.locator(".path-filter-banner")).toBeVisible();
++  await expect(page.locator(".path-filter-banner")).not.toContainText("filtering");
++  const filteredCount = await page.locator(".commit-row").count();
++  expect(filteredCount).toBeGreaterThan(0);
++  expect(filteredCount).toBeLessThan(8);
++  await page.getByRole("button", { name: "Clear filter" }).click();
++  await expect(page.locator(".commit-row")).toHaveCount(8);
++
++  // Verify Compare branches mode shares History UI
++  await page.getByRole("group", { name: "History mode" }).getByRole("button", { name: "Compare branches" }).click();
++  await expect(page.getByLabel("Base branch")).toBeVisible();
++  await expect(page.getByLabel("Compare branch")).toBeVisible();
++  await expect(page.locator(".compare-summary")).toBeVisible();
++  await page.getByRole("group", { name: "History mode" }).getByRole("button", { name: "All" }).click();
++  await expect(page.locator(".commit-row")).toHaveCount(8);
++
++  // Verify Changed Files Tree/List toggle in Commit Inspector
++  await page.getByRole("group", { name: "Changed files view mode" }).getByRole("button", { name: "Tree" }).click();
++  await expect(page.locator(".inspector-files .changed-files-tree")).toBeVisible();
++  await page.getByRole("group", { name: "Changed files view mode" }).getByRole("button", { name: "List" }).click();
++
++  // Verify selected file is preserved across commit changes (switches to File mode when unchanged in target commit)
++  const initialViewerTitle = await page.locator('[data-panel-id="diff"] h2').textContent();
++  await page.locator(".commit-row", { hasText: "Make search case insensitive" }).click();
++  await expect(page.locator('[data-panel-id="diff"] h2')).toHaveText(initialViewerTitle!);
++  await expect(page.getByLabel("Read-only code")).toBeVisible();
++
+   // Verify graph commit nodes are directly selectable
+   const secondNode = page.locator(".graph-node").nth(1);
+   const secondOid = await secondNode.getAttribute("data-oid");
+@@ -97,9 +136,10 @@ test("real worker, floating nav, dockable history, directory tree, persistence,
+   mkdirSync("artifacts", { recursive: true });
+   await page.screenshot({ path: "artifacts/history.png", fullPage: true });
+ 
+-  // Switch to Working files and verify directory tree and branch selector
++  // Switch to Working files and verify movable dock panels, directory tree, and branch selector
+   await openNavAndClick("Working files");
+   await expect(page).toHaveURL(/view=files/);
++  await expect(page.locator(".dock-panel")).toHaveCount(3);
+   await expect(page.locator(".file-sidebar").getByLabel("Check out branch")).toBeVisible();
+   await expect(page.locator(".file-tree")).toBeVisible();
+   const srcDir = page.locator(".tree-dir", { hasText: "src" });
+@@ -121,6 +161,22 @@ test("real worker, floating nav, dockable history, directory tree, persistence,
+   await page.reload();
+   await expect(page).toHaveURL(/view=files/);
+ 
++  // Verify Working files Diff/Source modes, Changes to commit Tree/List toggle, and non-blank diff selection
++  await page.getByLabel("New file path").fill("src/notes.txt");
++  await page.getByRole("button", { name: "New file" }).click();
++  await expect(page.locator('[data-panel-id="staging"] .stage-row')).toHaveCount(1);
++  await page.getByRole("group", { name: "Changes to commit view mode" }).getByRole("button", { name: "Tree" }).click();
++  await expect(page.locator('[data-panel-id="staging"] .changed-files-tree')).toBeVisible();
++  await page.getByRole("group", { name: "Changes to commit view mode" }).getByRole("button", { name: "List" }).click();
++  await page.locator(".stage-file-link").first().click();
++  await expect(page.locator('[data-panel-id="editor"] .monaco-diff-editor')).toBeVisible();
++  await page.locator(".tree-file", { hasText: "README.md" }).click();
++  await expect(page.locator('[data-panel-id="editor"] [aria-label="Code editor"]')).toBeVisible();
++  await page.getByRole("button", { name: "Stage all" }).click();
++  await page.getByLabel("Commit message").fill("Add notes");
++  await page.getByRole("button", { name: "Commit staged" }).click();
++  await expect(page.locator('[data-panel-id="staging"] .stage-row')).toHaveCount(0);
++
+   // Terminal branch creation
+   await openNavAndClick("Terminal");
+   await page.getByLabel("Git command").fill("git branch release/v2");
+diff --git a/src/DockWorkspace.tsx b/src/DockWorkspace.tsx
+index d733151045f4377e1f0a83e58625978dbb50eda9..a459c628fad957a9545a8b8c025f730ebaf4cd4b 100644
+--- a/src/DockWorkspace.tsx
++++ b/src/DockWorkspace.tsx
+@@ -28,6 +28,13 @@ export interface DockPanelConfig {
+   defaultHidden?: boolean;
+ }
+ 
++export interface DockLayoutPreset {
++  label: string;
++  title: string;
++  icon: ReactNode;
++  layout: () => LayoutNode;
++}
++
+ export type LayoutNode =
+   | { type: "panel"; id: string }
+   | {
+@@ -227,9 +234,13 @@ function loadPersistedLayout(
+ export function DockWorkspace({
+   panels,
+   storageKey = "gitscope-history-dock-v2",
++  defaultLayout = createDefaultHistoryLayout,
++  presets,
+ }: {
+   panels: DockPanelConfig[];
+   storageKey?: string;
++  defaultLayout?: () => LayoutNode;
++  presets?: DockLayoutPreset[];
+ }) {
+   const panelMap = new Map(panels.map((p) => [p.id, p]));
+   const expectedIds = panels.map((p) => p.id);
+@@ -239,7 +250,7 @@ export function DockWorkspace({
+ 
+   const [root, setRoot] = useState<LayoutNode | null>(() => {
+     const saved = loadPersistedLayout(storageKey, expectedIds);
+-    return saved ? saved.root : createDefaultHistoryLayout();
++    return saved ? saved.root : defaultLayout();
+   });
+   const [floating, setFloating] = useState<FloatingWindow[]>(() => {
+     const saved = loadPersistedLayout(storageKey, expectedIds);
+@@ -751,38 +762,44 @@ export function DockWorkspace({
+               </button>
+             );
+           })}
+-          <button
+-            type="button"
+-            className="dock-preset-btn"
+-            title="Default layout"
+-            onClick={() => applyPreset(createDefaultHistoryLayout())}
+-          >
+-            <PanelBottom size={13} />
+-            Default
+-          </button>
+-          <button
+-            type="button"
+-            className="dock-preset-btn"
+-            title="Three-column layout"
+-            onClick={() => applyPreset(createColumnsLayout())}
+-          >
+-            <Columns3 size={13} />
+-            Columns
+-          </button>
+-          <button
+-            type="button"
+-            className="dock-preset-btn"
+-            title="Stacked layout"
+-            onClick={() => applyPreset(createStackedLayout())}
+-          >
+-            <Rows3 size={13} />
+-            Stacked
+-          </button>
++          {(
++            presets || [
++              {
++                label: "Default",
++                title: "Default layout",
++                icon: <PanelBottom size={13} />,
++                layout: defaultLayout,
++              },
++              {
++                label: "Columns",
++                title: "Three-column layout",
++                icon: <Columns3 size={13} />,
++                layout: createColumnsLayout,
++              },
++              {
++                label: "Stacked",
++                title: "Stacked layout",
++                icon: <Rows3 size={13} />,
++                layout: createStackedLayout,
++              },
++            ]
++          ).map((preset) => (
++            <button
++              key={preset.label}
++              type="button"
++              className="dock-preset-btn"
++              title={preset.title}
++              onClick={() => applyPreset(preset.layout())}
++            >
++              {preset.icon}
++              {preset.label}
++            </button>
++          ))}
+           <button
+             type="button"
+             className="dock-preset-btn"
+             title="Reset layout"
+-            onClick={() => applyPreset(createDefaultHistoryLayout())}
++            onClick={() => applyPreset(defaultLayout())}
+           >
+             <RotateCcw size={12} />
+             Reset
+@@ -801,7 +818,7 @@ export function DockWorkspace({
+             <button
+               type="button"
+               className="secondary small"
+-              onClick={() => applyPreset(createDefaultHistoryLayout())}
++              onClick={() => applyPreset(defaultLayout())}
+             >
+               Dock all panels
+             </button>
+diff --git a/src/Editor.tsx b/src/Editor.tsx
+index cd86a8584109112ad9fdca6aa5fbd71b1489ab84..717add01ba2a09d4ae3576401d8896892a43a7b6 100644
+--- a/src/Editor.tsx
++++ b/src/Editor.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useRef } from "react";
++import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+ import * as monaco from "monaco-editor/editor/editor.api";
+ import "monaco-editor/languages/definitions/typescript/register";
+ import "monaco-editor/languages/definitions/javascript/register";
+@@ -7,13 +7,17 @@ import "monaco-editor/languages/definitions/markdown/register";
+ import EditorWorker from "monaco-editor/editor/editor.worker?worker";
+ (self as any).MonacoEnvironment = { getWorker: () => new EditorWorker() };
+ const language = (path: string) =>
+-  path.endsWith(".ts") || path.endsWith(".js")
++  path.endsWith(".ts") || path.endsWith(".tsx") || path.endsWith(".js") || path.endsWith(".jsx")
+     ? "typescript"
+     : path.endsWith(".css")
+       ? "css"
+       : path.endsWith(".md")
+         ? "markdown"
+         : "plaintext";
++export interface DiffHandle {
++  nextChange: () => void;
++  prevChange: () => void;
++}
+ export function Code({
+   value,
+   onChange,
+@@ -68,20 +72,62 @@ export function Code({
+     />
+   );
+ }
+-export function Diff({
+-  before,
+-  after,
+-  path,
+-  height = 370,
+-}: {
+-  before: string;
+-  after: string;
+-  path: string;
+-  height?: string | number;
+-}) {
++export const Diff = forwardRef<
++  DiffHandle,
++  {
++    before: string;
++    after: string;
++    path: string;
++    height?: string | number;
++    onChangesUpdate?: (info: { count: number; current: number }) => void;
++  }
++>(function Diff({ before, after, path, height = 370, onChangesUpdate }, ref) {
+   const host = useRef<HTMLDivElement>(null);
++  const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
++  const changesRef = useRef<monaco.editor.ILineChange[]>([]);
++  const indexRef = useRef(-1);
++  const onUpdateRef = useRef(onChangesUpdate);
++  onUpdateRef.current = onChangesUpdate;
++
++  const navigate = (delta: 1 | -1) => {
++    const editor = editorRef.current;
++    const changes = changesRef.current;
++    if (!editor || !changes.length) return;
++    const nextIndex =
++      indexRef.current < 0
++        ? delta > 0
++          ? 0
++          : changes.length - 1
++        : (indexRef.current + delta + changes.length) % changes.length;
++    indexRef.current = nextIndex;
++    onUpdateRef.current?.({ count: changes.length, current: nextIndex + 1 });
++    const ch = changes[nextIndex];
++    if (ch.modifiedStartLineNumber > 0) {
++      const mod = editor.getModifiedEditor();
++      mod.revealLineInCenter(ch.modifiedStartLineNumber);
++      mod.setPosition({ lineNumber: ch.modifiedStartLineNumber, column: 1 });
++      mod.focus();
++    } else {
++      const orig = editor.getOriginalEditor();
++      const origLine = Math.max(1, ch.originalStartLineNumber);
++      orig.revealLineInCenter(origLine);
++      orig.setPosition({ lineNumber: origLine, column: 1 });
++      if (ch.modifiedEndLineNumber > 0) {
++        editor.getModifiedEditor().revealLineInCenter(ch.modifiedEndLineNumber);
++      }
++    }
++  };
++
++  useImperativeHandle(ref, () => ({
++    nextChange: () => navigate(1),
++    prevChange: () => navigate(-1),
++  }));
++
+   useEffect(() => {
+     if (!host.current) return;
++    indexRef.current = -1;
++    changesRef.current = [];
++    onUpdateRef.current?.({ count: 0, current: 0 });
+     const original = monaco.editor.createModel(before, language(path)),
+       modified = monaco.editor.createModel(after, language(path));
+     const e = monaco.editor.createDiffEditor(host.current, {
+@@ -94,12 +140,25 @@ export function Diff({
+       renderSideBySide: true,
+       scrollBeyondLastLine: false,
+     });
++    editorRef.current = e;
++    const diffSub = e.onDidUpdateDiff(() => {
++      const changes = e.getLineChanges() || [];
++      changesRef.current = changes;
++      if (indexRef.current >= changes.length) indexRef.current = -1;
++      onUpdateRef.current?.({
++        count: changes.length,
++        current: indexRef.current >= 0 ? indexRef.current + 1 : 0,
++      });
++    });
+     e.setModel({ original, modified });
+     return () => {
++      diffSub.dispose();
+       e.setModel(null);
+       e.dispose();
+       original.dispose();
+       modified.dispose();
++      editorRef.current = null;
++      changesRef.current = [];
+     };
+   }, [before, after, path]);
+   return (
+@@ -109,4 +168,4 @@ export function Diff({
+       aria-label={"Diff for " + path}
+     />
+   );
+-}
++});
+diff --git a/src/FileTree.tsx b/src/FileTree.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..57a70c18893e9083596eef89a77ca606bffb4728
+--- /dev/null
++++ b/src/FileTree.tsx
+@@ -0,0 +1,198 @@
++import { useState, useMemo, useEffect, type ReactNode } from "react";
++import {
++  ChevronDown,
++  ChevronRight,
++  FileCode2,
++  Folder,
++  FolderOpen,
++} from "lucide-react";
++
++export type FileTreeNode =
++  | { kind: "dir"; name: string; path: string; children: FileTreeNode[] }
++  | { kind: "file"; name: string; path: string };
++
++export function buildFileTree(files: string[]): FileTreeNode[] {
++  type DirMap = Map<
++    string,
++    { kind: "dir"; name: string; path: string; map: DirMap; files: FileTreeNode[] }
++  >;
++  const rootMap: DirMap = new Map();
++  const rootFiles: FileTreeNode[] = [];
++
++  for (const fullPath of files) {
++    const parts = fullPath.split("/").filter(Boolean);
++    if (!parts.length) continue;
++    let currentMap = rootMap;
++    let currentFiles = rootFiles;
++    let prefix = "";
++
++    for (let i = 0; i < parts.length; i++) {
++      const part = parts[i];
++      prefix = prefix ? `${prefix}/${part}` : part;
++      if (i === parts.length - 1) {
++        currentFiles.push({ kind: "file", name: part, path: fullPath });
++      } else {
++        let dir = currentMap.get(part);
++        if (!dir) {
++          dir = {
++            kind: "dir",
++            name: part,
++            path: prefix,
++            map: new Map(),
++            files: [],
++          };
++          currentMap.set(part, dir);
++        }
++        currentMap = dir.map;
++        currentFiles = dir.files;
++      }
++    }
++  }
++
++  const toSortedNodes = (map: DirMap, fileNodes: FileTreeNode[]): FileTreeNode[] => {
++    const dirs: FileTreeNode[] = [...map.values()]
++      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
++      .map((d) => ({
++        kind: "dir",
++        name: d.name,
++        path: d.path,
++        children: toSortedNodes(d.map, d.files),
++      }));
++    const sortedFiles = [...fileNodes].sort((a, b) =>
++      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
++    );
++    return [...dirs, ...sortedFiles];
++  };
++
++  return toSortedNodes(rootMap, rootFiles);
++}
++
++export function collectAllDirPaths(
++  nodes: FileTreeNode[],
++  out: string[] = [],
++): string[] {
++  for (const node of nodes) {
++    if (node.kind === "dir") {
++      out.push(node.path);
++      collectAllDirPaths(node.children, out);
++    }
++  }
++  return out;
++}
++
++export function ancestorDirs(filePath: string): string[] {
++  const parts = filePath.split("/").filter(Boolean);
++  const dirs: string[] = [];
++  for (let i = 0; i < parts.length - 1; i++) {
++    dirs.push(parts.slice(0, i + 1).join("/"));
++  }
++  return dirs;
++}
++
++export function ChangedFilesTree<T extends { path: string }>({
++  items,
++  activePath,
++  onSelect,
++  renderMeta,
++}: {
++  items: T[];
++  activePath?: string;
++  onSelect: (item: T) => void;
++  renderMeta?: (item: T) => ReactNode;
++}) {
++  const itemByPath = useMemo(
++    () => new Map(items.map((item) => [item.path, item])),
++    [items],
++  );
++  const tree = useMemo(
++    () => buildFileTree(items.map((i) => i.path)),
++    [items],
++  );
++  const allDirs = useMemo(() => collectAllDirPaths(tree), [tree]);
++  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(allDirs));
++
++  useEffect(() => {
++    setExpanded((prev) => {
++      const next = new Set(prev);
++      let changed = false;
++      for (const dir of allDirs) {
++        if (!next.has(dir)) {
++          next.add(dir);
++          changed = true;
++        }
++      }
++      return changed ? next : prev;
++    });
++  }, [allDirs]);
++
++  const toggle = (dirPath: string) => {
++    setExpanded((prev) => {
++      const next = new Set(prev);
++      if (next.has(dirPath)) next.delete(dirPath);
++      else next.add(dirPath);
++      return next;
++    });
++  };
++
++  const renderNodes = (nodes: FileTreeNode[], depth = 0): ReactNode =>
++    nodes.map((node) => {
++      if (node.kind === "dir") {
++        const isOpen = expanded.has(node.path);
++        return (
++          <div className="tree-group" key={node.path}>
++            <button
++              type="button"
++              className="tree-row tree-dir"
++              style={{ paddingLeft: 6 + depth * 14 }}
++              aria-expanded={isOpen}
++              title={node.path}
++              onClick={() => toggle(node.path)}
++            >
++              {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
++              {isOpen ? (
++                <FolderOpen size={13} className="tree-folder-icon" />
++              ) : (
++                <Folder size={13} className="tree-folder-icon" />
++              )}
++              <span className="tree-name">{node.name}</span>
++            </button>
++            {isOpen && (
++              <div className="tree-children">
++                {renderNodes(node.children, depth + 1)}
++              </div>
++            )}
++          </div>
++        );
++      }
++      const item = itemByPath.get(node.path);
++      if (!item) return null;
++      return (
++        <div
++          key={node.path}
++          className={
++            "changed-tree-row " + (node.path === activePath ? "active" : "")
++          }
++          style={{ paddingLeft: 20 + depth * 14 }}
++        >
++          <button
++            type="button"
++            className="changed-tree-file-btn"
++            title={node.path}
++            onClick={() => onSelect(item)}
++          >
++            <FileCode2 size={13} />
++            <span className="tree-name">{node.name}</span>
++          </button>
++          {renderMeta && (
++            <span className="changed-tree-meta">{renderMeta(item)}</span>
++          )}
++        </div>
++      );
++    });
++
++  return (
++    <div className="changed-files-tree" role="tree">
++      {renderNodes(tree)}
++    </div>
++  );
++}
+diff --git a/src/Graph.tsx b/src/Graph.tsx
+index 47d649e870f2be642b50f660dd837ad9b4a84cba..db409dac6f7312cc7c396913670f07b0efa3438e 100644
+--- a/src/Graph.tsx
++++ b/src/Graph.tsx
+@@ -1,7 +1,7 @@
+ import { useMemo } from "react";
+ import { linkVertical } from "d3";
+ import { layout } from "./algorithms";
+-import type { Snapshot } from "./types";
++import type { Commit, Snapshot } from "./types";
+ 
+ const colors = ["#b5f477", "#b69bff", "#70c6ff", "#ffb580", "#fb92bc"];
+ const ROW_HEIGHT = 62;
+@@ -11,18 +11,23 @@ const LABEL_GAP = 16;
+ 
+ export default function Graph({
+   snapshot,
++  commits,
++  badges,
+   selected,
+   onSelect,
+   query,
+ }: {
+   snapshot: Snapshot;
++  commits?: Commit[];
++  badges?: Map<string, { label: string; kind: "ahead" | "behind" | "base" }>;
+   selected: string;
+   onSelect: (oid: string) => void;
+   query: string;
+ }) {
++  const sourceCommits = commits ?? snapshot.commits;
+   const { nodes, edges, graphWidth, minTableWidth, totalHeight } =
+     useMemo(() => {
+-      const laidOut = layout(snapshot.commits);
++      const laidOut = layout(sourceCommits);
+       const map = new Map(laidOut.map((n) => [n.oid, n]));
+       const link = linkVertical<
+         { source: { x: number; y: number }; target: { x: number; y: number } },
+@@ -67,7 +72,7 @@ export default function Graph({
+         minTableWidth: minWidth,
+         totalHeight: laidOut.length * ROW_HEIGHT,
+       };
+-    }, [snapshot.commits]);
++    }, [sourceCommits]);
+ 
+   const branchesByOid = useMemo(() => {
+     const map = new Map<string, Snapshot["branches"]>();
+@@ -125,6 +130,7 @@ export default function Graph({
+               .includes(normalizedQuery);
+           const nodeBranches = branchesByOid.get(n.oid) || [];
+           const nodeTags = tagsByOid.get(n.oid) || [];
++          const badge = badges?.get(n.oid);
+ 
+           return (
+             <button
+@@ -141,8 +147,14 @@ export default function Graph({
+                   <b title={n.message}>{n.message}</b>
+                   {(nodeBranches.length > 0 ||
+                     nodeTags.length > 0 ||
+-                    snapshot.head === n.oid) && (
++                    snapshot.head === n.oid ||
++                    badge) && (
+                     <span className="ref-list">
++                      {badge && (
++                        <em className={`ref compare-${badge.kind}`}>
++                          {badge.label}
++                        </em>
++                      )}
+                       {nodeBranches.map((b) => (
+                         <em
+                           className={
+diff --git a/src/Panels.tsx b/src/Panels.tsx
+index dd4f130eefb9fd03ffb69a95b4dfa0c9192fd9d4..0634bb60ffc36575bb25ce8e381f150f440a5c00 100644
+--- a/src/Panels.tsx
++++ b/src/Panels.tsx
+@@ -1,6 +1,7 @@
+-import { useState, useEffect, useMemo } from "react";
++import { useState, useEffect, useMemo, useRef } from "react";
+ import {
+   GitBranch,
++  GitCommitHorizontal,
+   LoaderCircle,
+   TerminalSquare,
+   FileCode2,
+@@ -9,106 +10,123 @@ import {
+   ChevronRight,
+   ChevronDown,
+   Plus,
++  History,
++  PanelLeft,
++  Columns3,
++  Rows3,
++  ArrowUp,
++  ArrowDown,
+ } from "lucide-react";
+ import { rpcCancelable } from "./store";
+-import { Code } from "./Editor";
++import { Code, Diff, type DiffHandle } from "./Editor";
++import {
++  DockWorkspace,
++  type DockPanelConfig,
++  type DockLayoutPreset,
++  type LayoutNode,
++} from "./DockWorkspace";
++import {
++  buildFileTree,
++  collectAllDirPaths,
++  ancestorDirs,
++  ChangedFilesTree,
++  type FileTreeNode,
++} from "./FileTree";
+ import { createLogger, formatError } from "./logger";
+ import type { Snapshot } from "./types";
+ 
+-const log = createLogger("panels");
+-type Run = (method: string, ...args: any[]) => Promise<any>;
+-
+-type FileTreeNode =
+-  | { kind: "dir"; name: string; path: string; children: FileTreeNode[] }
+-  | { kind: "file"; name: string; path: string };
+-
+-function buildFileTree(files: string[]): FileTreeNode[] {
+-  type DirMap = Map<
+-    string,
+-    { kind: "dir"; name: string; path: string; map: DirMap; files: FileTreeNode[] }
+-  >;
+-  const rootMap: DirMap = new Map();
+-  const rootFiles: FileTreeNode[] = [];
+-
+-  for (const fullPath of files) {
+-    const parts = fullPath.split("/").filter(Boolean);
+-    if (!parts.length) continue;
+-    let currentMap = rootMap;
+-    let currentFiles = rootFiles;
+-    let prefix = "";
+-
+-    for (let i = 0; i < parts.length; i++) {
+-      const part = parts[i];
+-      prefix = prefix ? `${prefix}/${part}` : part;
+-      if (i === parts.length - 1) {
+-        currentFiles.push({ kind: "file", name: part, path: fullPath });
+-      } else {
+-        let dir = currentMap.get(part);
+-        if (!dir) {
+-          dir = {
+-            kind: "dir",
+-            name: part,
+-            path: prefix,
+-            map: new Map(),
+-            files: [],
+-          };
+-          currentMap.set(part, dir);
+-        }
+-        currentMap = dir.map;
+-        currentFiles = dir.files;
+-      }
+-    }
+-  }
+-
+-  const toSortedNodes = (map: DirMap, fileNodes: FileTreeNode[]): FileTreeNode[] => {
+-    const dirs: FileTreeNode[] = [...map.values()]
+-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+-      .map((d) => ({
+-        kind: "dir",
+-        name: d.name,
+-        path: d.path,
+-        children: toSortedNodes(d.map, d.files),
+-      }));
+-    const sortedFiles = [...fileNodes].sort((a, b) =>
+-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+-    );
+-    return [...dirs, ...sortedFiles];
++function createDefaultWorkingLayout(): LayoutNode {
++  return {
++    type: "split",
++    id: "wf-root-row",
++    direction: "row",
++    ratio: 0.25,
++    a: { type: "panel", id: "files" },
++    b: {
++      type: "split",
++      id: "wf-right-col",
++      direction: "column",
++      ratio: 0.62,
++      a: { type: "panel", id: "editor" },
++      b: { type: "panel", id: "staging" },
++    },
+   };
+-
+-  return toSortedNodes(rootMap, rootFiles);
+ }
+ 
+-function collectAllDirPaths(nodes: FileTreeNode[], out: string[] = []): string[] {
+-  for (const node of nodes) {
+-    if (node.kind === "dir") {
+-      out.push(node.path);
+-      collectAllDirPaths(node.children, out);
+-    }
+-  }
+-  return out;
++function createColumnsWorkingLayout(): LayoutNode {
++  return {
++    type: "split",
++    id: "wf-cols-outer",
++    direction: "row",
++    ratio: 0.24,
++    a: { type: "panel", id: "files" },
++    b: {
++      type: "split",
++      id: "wf-cols-inner",
++      direction: "row",
++      ratio: 0.62,
++      a: { type: "panel", id: "editor" },
++      b: { type: "panel", id: "staging" },
++    },
++  };
+ }
+ 
+-function ancestorDirs(filePath: string): string[] {
+-  const parts = filePath.split("/").filter(Boolean);
+-  const dirs: string[] = [];
+-  for (let i = 0; i < parts.length - 1; i++) {
+-    dirs.push(parts.slice(0, i + 1).join("/"));
+-  }
+-  return dirs;
++function createStackedWorkingLayout(): LayoutNode {
++  return {
++    type: "split",
++    id: "wf-stack-outer",
++    direction: "column",
++    ratio: 0.3,
++    a: { type: "panel", id: "files" },
++    b: {
++      type: "split",
++      id: "wf-stack-inner",
++      direction: "column",
++      ratio: 0.58,
++      a: { type: "panel", id: "editor" },
++      b: { type: "panel", id: "staging" },
++    },
++  };
+ }
+ 
++const workingPresets: DockLayoutPreset[] = [
++  {
++    label: "Default",
++    title: "Sidebar + editor & staging",
++    icon: <PanelLeft size={13} />,
++    layout: createDefaultWorkingLayout,
++  },
++  {
++    label: "Columns",
++    title: "Three-column layout",
++    icon: <Columns3 size={13} />,
++    layout: createColumnsWorkingLayout,
++  },
++  {
++    label: "Stacked",
++    title: "Stacked layout",
++    icon: <Rows3 size={13} />,
++    layout: createStackedWorkingLayout,
++  },
++];
++
++const log = createLogger("panels");
++type Run = (method: string, ...args: any[]) => Promise<any>;
++
+ export function Changes({
+   snapshot,
+   run,
+   busy,
+   initialFile,
+   onFileChange,
++  onFocusHistory,
+ }: {
+   snapshot: Snapshot;
+   run: Run;
+   busy: boolean;
+   initialFile?: string;
+   onFileChange?: (path: string) => void;
++  onFocusHistory?: (path: string) => void;
+ }) {
+   const [path, setPath] = useState(
+       () =>
+@@ -118,10 +136,17 @@ export function Changes({
+     ),
+     [text, setText] = useState(""),
+     [original, setOriginal] = useState(""),
++    [headText, setHeadText] = useState(""),
++    [editorMode, setEditorMode] = useState<"source" | "diff">("source"),
++    [stagingView, setStagingView] = useState<"list" | "tree">("list"),
++    [diffChanges, setDiffChanges] = useState<{ count: number; current: number }>(
++      { count: 0, current: 0 },
++    ),
+     [fileLoading, setFileLoading] = useState(true),
+     [message, setMessage] = useState(""),
+     [newPath, setNewPath] = useState(""),
+     [error, setError] = useState("");
++  const diffRef = useRef<DiffHandle>(null);
+ 
+   const tree = useMemo(() => buildFileTree(snapshot.files), [snapshot.files]);
+   const allDirPaths = useMemo(() => collectAllDirPaths(tree), [tree]);
+@@ -187,12 +212,19 @@ export function Changes({
+     const started = performance.now();
+     setFileLoading(true);
+     setError("");
+-    const req = rpcCancelable<string>("file", path);
+-    req.promise
+-      .then((t) => {
++    const workReq = rpcCancelable<string>("file", path);
++    const headReq = snapshot.head
++      ? rpcCancelable<string>("file", path, "HEAD")
++      : null;
++    Promise.all([
++      workReq.promise,
++      headReq ? headReq.promise.catch(() => "") : Promise.resolve(""),
++    ])
++      .then(([t, h]) => {
+         if (active) {
+           setText(t);
+           setOriginal(t);
++          setHeadText(h);
+           setError("");
+           setFileLoading(false);
+           const elapsedMs = Math.round(performance.now() - started);
+@@ -213,14 +245,17 @@ export function Changes({
+       });
+     return () => {
+       active = false;
+-      req.cancel();
++      workReq.cancel();
++      headReq?.cancel();
+     };
+-  }, [path, snapshot.id]);
++  }, [path, snapshot.id, snapshot.head]);
+ 
+   const dirty = text !== original;
+-  const choose = (p: string) => {
+-    if (dirty && !confirm("Discard unsaved editor changes?")) return;
++  const choose = (p: string, mode?: "source" | "diff") => {
++    if (p !== path && dirty && !confirm("Discard unsaved editor changes?"))
++      return;
+     setPath(p);
++    if (mode) setEditorMode(mode);
+     onFileChange?.(p);
+   };
+ 
+@@ -276,7 +311,7 @@ export function Changes({
+           className={"tree-row tree-file " + (node.path === path ? "active" : "")}
+           style={{ paddingLeft: 24 + depth * 14 }}
+           title={node.path}
+-          onClick={() => choose(node.path)}
++          onClick={() => choose(node.path, "source")}
+         >
+           <FileCode2 size={14} />
+           <span className="tree-name">{node.name}</span>
+@@ -285,149 +320,298 @@ export function Changes({
+       );
+     });
+ 
+-  return (
+-    <div className="changes-grid">
+-      <aside className="file-sidebar">
+-        <label className="working-branch-bar">
+-          <GitBranch size={13} />
+-          <select
+-            aria-label="Check out branch"
+-            value={snapshot.branch}
+-            disabled={busy}
+-            onChange={(e) => run("checkout", e.target.value)}
++  const changedStatusEntries = useMemo(
++    () =>
++      snapshot.status.filter(
++        (s) => s.head !== s.work || s.work !== s.stage,
++      ),
++    [snapshot.status],
++  );
++
++  const workingPanels: DockPanelConfig[] = [
++    {
++      id: "files",
++      title: `Working files (${snapshot.files.length})`,
++      icon: <FolderOpen size={15} />,
++      headerExtra:
++        allDirPaths.length > 0 ? (
++          <button
++            type="button"
++            className="tree-toggle-all"
++            title={allExpanded ? "Collapse all folders" : "Expand all folders"}
++            onClick={() =>
++              setExpandedDirs(allExpanded ? new Set() : new Set(allDirPaths))
++            }
++          >
++            {allExpanded ? "Collapse" : "Expand"}
++          </button>
++        ) : undefined,
++      content: (
++        <aside className="file-sidebar dock-file-sidebar">
++          <label className="working-branch-bar">
++            <GitBranch size={13} />
++            <select
++              aria-label="Check out branch"
++              value={snapshot.branch}
++              disabled={busy}
++              onChange={(e) => run("checkout", e.target.value)}
++            >
++              {snapshot.branch === "detached" && <option>detached</option>}
++              {snapshot.branches.map((b) => (
++                <option key={b.name}>{b.name}</option>
++              ))}
++            </select>
++          </label>
++          <div className="file-tree" role="tree" aria-label="Working directory">
++            {renderNodes(tree)}
++          </div>
++          <form
++            onSubmit={(e) => {
++              e.preventDefault();
++              if (!newPath) return;
++              if (snapshot.files.includes(newPath)) {
++                choose(newPath);
++                return;
++              }
++              run("save", newPath, "").then((s) => {
++                if (s) {
++                  setPath(newPath);
++                  onFileChange?.(newPath);
++                  setNewPath("");
++                }
++              });
++            }}
++          >
++            <input
++              aria-label="New file path"
++              placeholder="src/new-file.ts"
++              value={newPath}
++              onChange={(e) => setNewPath(e.target.value)}
++            />
++            <button disabled={busy} className="secondary">
++              <Plus size={14} />
++              New file
++            </button>
++          </form>
++          <div className="note">
++            Files stay in this browser. Export a ZIP backup before clearing site
++            data.
++          </div>
++        </aside>
++      ),
++    },
++    {
++      id: "editor",
++      title: `${path || "File viewer"}${dirty ? " • unsaved" : ""}`,
++      icon: <FileCode2 size={15} />,
++      headerExtra: (
++        <div className="toolbar file-viewer-controls">
++          <div
++            className="segmented-toggle"
++            role="group"
++            aria-label="Working file viewer mode"
+           >
+-            {snapshot.branch === "detached" && <option>detached</option>}
+-            {snapshot.branches.map((b) => (
+-              <option key={b.name}>{b.name}</option>
+-            ))}
+-          </select>
+-        </label>
+-        <div className="file-sidebar-header">
+-          <h3>
+-            Working files <span>{snapshot.files.length}</span>
+-          </h3>
+-          {allDirPaths.length > 0 && (
+             <button
+               type="button"
+-              className="tree-toggle-all"
+-              title={allExpanded ? "Collapse all folders" : "Expand all folders"}
+-              onClick={() =>
+-                setExpandedDirs(allExpanded ? new Set() : new Set(allDirPaths))
+-              }
++              className={editorMode === "source" ? "active" : ""}
++              onClick={() => setEditorMode("source")}
++            >
++              File
++            </button>
++            <button
++              type="button"
++              className={editorMode === "diff" ? "active" : ""}
++              onClick={() => setEditorMode("diff")}
+             >
+-              {allExpanded ? "Collapse" : "Expand"}
++              Diff
+             </button>
++          </div>
++          {editorMode === "diff" && !fileLoading && !error && (
++            <div
++              className="diff-nav-group"
++              role="group"
++              aria-label="Working diff change navigation"
++            >
++              <button
++                type="button"
++                className="dock-ctrl-btn"
++                title="Previous change"
++                aria-label="Previous change"
++                disabled={diffChanges.count === 0}
++                onClick={() => diffRef.current?.prevChange()}
++              >
++                <ArrowUp size={13} />
++              </button>
++              <span className="diff-nav-count">
++                {diffChanges.count > 0
++                  ? diffChanges.current > 0
++                    ? `${diffChanges.current}/${diffChanges.count}`
++                    : `${diffChanges.count}`
++                  : "0"}
++              </span>
++              <button
++                type="button"
++                className="dock-ctrl-btn"
++                title="Next change"
++                aria-label="Next change"
++                disabled={diffChanges.count === 0}
++                onClick={() => diffRef.current?.nextChange()}
++              >
++                <ArrowDown size={13} />
++              </button>
++            </div>
+           )}
++          {onFocusHistory && path && (
++            <button
++              type="button"
++              className="secondary small"
++              title={`Focus History on ${path}`}
++              onClick={() => onFocusHistory(path)}
++            >
++              <History size={13} />
++              History
++            </button>
++          )}
++          <button
++            disabled={busy || fileLoading || !path || !!error}
++            onClick={async () => {
++              if (await run("save", path, text)) setOriginal(text);
++            }}
++            className="primary small"
++          >
++            Save file
++          </button>
++          <button
++            className="secondary small"
++            disabled={busy || fileLoading || !snapshot.files.includes(path)}
++            onClick={() =>
++              confirm("Delete " + path + " from the working tree?") &&
++              run("remove", path)
++            }
++          >
++            Delete
++          </button>
+         </div>
+-        <div className="file-tree" role="tree" aria-label="Working directory">
+-          {renderNodes(tree)}
++      ),
++      content: error ? (
++        <p className="error-inline">{error}</p>
++      ) : fileLoading ? (
++        <div className="panel-loading working-editor-loading">
++          <LoaderCircle size={18} className="spin" />
++          <span>Loading {path}…</span>
+         </div>
+-        <form
+-          onSubmit={(e) => {
+-            e.preventDefault();
+-            if (!newPath) return;
+-            if (snapshot.files.includes(newPath)) {
+-              choose(newPath);
+-              return;
+-            }
+-            run("save", newPath, "").then((s) => {
+-              if (s) {
+-                setPath(newPath);
+-                onFileChange?.(newPath);
+-                setNewPath("");
+-              }
+-            });
+-          }}
+-        >
+-          <input
+-            aria-label="New file path"
+-            placeholder="src/new-file.ts"
+-            value={newPath}
+-            onChange={(e) => setNewPath(e.target.value)}
++      ) : editorMode === "diff" ? (
++        <div className="dock-diff-body">
++          <Diff
++            ref={diffRef}
++            before={headText}
++            after={text}
++            path={path}
++            height="100%"
++            onChangesUpdate={setDiffChanges}
+           />
+-          <button disabled={busy} className="secondary">
+-            <Plus size={14} />
+-            New file
+-          </button>
+-        </form>
+-        <div className="note">
+-          Files stay in this browser. Export a ZIP backup before clearing site
+-          data.
+         </div>
+-      </aside>
+-      <section className="working-editor">
+-        <div className="panel-heading">
+-          <span>
+-            <FileCode2 size={15} />
+-            {path}
+-            {dirty && " • unsaved"}
+-          </span>
+-          <div>
++      ) : (
++        <div className="dock-diff-body">
++          <Code value={text} onChange={setText} path={path} height="100%" />
++        </div>
++      ),
++    },
++    {
++      id: "staging",
++      title: `Changes to commit (${changedStatusEntries.length})`,
++      icon: <GitCommitHorizontal size={15} />,
++      headerExtra: (
++        <div className="toolbar">
++          <div
++            className="segmented-toggle"
++            role="group"
++            aria-label="Changes to commit view mode"
++          >
+             <button
+-              disabled={busy || fileLoading || !path || !!error}
+-              onClick={async () => {
+-                if (await run("save", path, text)) setOriginal(text);
+-              }}
+-              className="primary"
++              type="button"
++              className={stagingView === "list" ? "active" : ""}
++              onClick={() => setStagingView("list")}
+             >
+-              Save file
++              List
+             </button>
+             <button
+-              className="secondary"
+-              disabled={busy || fileLoading || !snapshot.files.includes(path)}
+-              onClick={() =>
+-                confirm("Delete " + path + " from the working tree?") &&
+-                run("remove", path)
+-              }
++              type="button"
++              className={stagingView === "tree" ? "active" : ""}
++              onClick={() => setStagingView("tree")}
+             >
+-              Delete
++              Tree
+             </button>
+           </div>
++          <button
++            className="secondary small"
++            disabled={busy}
++            onClick={() => run("stage", ".")}
++          >
++            Stage all
++          </button>
+         </div>
+-        {error ? (
+-          <p className="error-inline">{error}</p>
+-        ) : fileLoading ? (
+-          <div className="panel-loading working-editor-loading">
+-            <LoaderCircle size={18} className="spin" />
+-            <span>Loading {path}…</span>
+-          </div>
+-        ) : (
+-          <Code value={text} onChange={setText} path={path} height="350px" />
+-        )}
+-        <div className="staging">
+-          <div className="panel-heading">
+-            <h3>Changes to commit</h3>
+-            <button
+-              className="secondary"
+-              disabled={busy}
+-              onClick={() => run("stage", ".")}
+-            >
+-              Stage all
+-            </button>
++      ),
++      content: (
++        <div className="staging dock-staging">
++          <div className="staging-list">
++            {changedStatusEntries.length === 0 ? (
++              <p className="muted">
++                Your working tree is clean. Save a file edit to begin.
++              </p>
++            ) : stagingView === "tree" ? (
++              <ChangedFilesTree
++                items={changedStatusEntries}
++                activePath={path}
++                onSelect={(entry) => choose(entry.path, "diff")}
++                renderMeta={(entry) => (
++                  <>
++                    <span className="pill">
++                      {entry.head !== entry.stage ? "Staged" : "Unstaged"}
++                      {entry.work !== entry.stage && entry.head !== entry.stage
++                        ? " + new edits"
++                        : ""}
++                    </span>
++                    <button
++                      type="button"
++                      className="stage-action-btn"
++                      disabled={busy}
++                      onClick={(e) => {
++                        e.stopPropagation();
++                        run("stage", entry.path);
++                      }}
++                    >
++                      Stage
++                    </button>
++                  </>
++                )}
++              />
++            ) : (
++              changedStatusEntries.map((s) => (
++                <div
++                  className={"stage-row " + (s.path === path ? "active" : "")}
++                  key={s.path}
++                >
++                  <button
++                    type="button"
++                    className="stage-file-link"
++                    onClick={() => choose(s.path, "diff")}
++                  >
++                    <code>{s.path}</code>
++                  </button>
++                  <span className="pill">
++                    {s.head !== s.stage ? "Staged" : "Unstaged"}
++                    {s.work !== s.stage && s.head !== s.stage
++                      ? " + new edits"
++                      : ""}
++                  </span>
++                  <button disabled={busy} onClick={() => run("stage", s.path)}>
++                    Stage
++                  </button>
++                </div>
++              ))
++            )}
+           </div>
+-          {snapshot.status
+-            .filter((s) => s.head !== s.work || s.work !== s.stage)
+-            .map((s) => (
+-              <div className="stage-row" key={s.path}>
+-                <code>{s.path}</code>
+-                <span className="pill">
+-                  {s.head !== s.stage ? "Staged" : "Unstaged"}
+-                  {s.work !== s.stage && s.head !== s.stage
+-                    ? " + new edits"
+-                    : ""}
+-                </span>
+-                <button disabled={busy} onClick={() => run("stage", s.path)}>
+-                  Stage
+-                </button>
+-              </div>
+-            ))}
+-          {!snapshot.status.some(
+-            (s) => s.head !== s.work || s.work !== s.stage,
+-          ) && (
+-            <p className="muted">
+-              Your working tree is clean. Save a file edit to begin.
+-            </p>
+-          )}
+           <form
+             className="commit-form"
+             onSubmit={async (e) => {
+@@ -447,8 +631,17 @@ export function Changes({
+             </button>
+           </form>
+         </div>
+-      </section>
+-    </div>
++      ),
++    },
++  ];
++
++  return (
++    <DockWorkspace
++      panels={workingPanels}
++      storageKey="gitscope-working-dock-v1"
++      defaultLayout={createDefaultWorkingLayout}
++      presets={workingPresets}
++    />
+   );
+ }
+ 
+diff --git a/src/algorithms.ts b/src/algorithms.ts
+index 1146d555c644763b9cf36439bc64cf38bff02622..22a06dd93d6ab3ed61c0874fd905f465fbec7abb 100644
+--- a/src/algorithms.ts
++++ b/src/algorithms.ts
+@@ -74,6 +74,59 @@ export function layout(commits: Commit[]) {
+   });
+   return nodes;
+ }
++export function filterCommitGraph(
++  commits: Commit[],
++  matchingOids: Set<string>,
++): Commit[] {
++  const byOid = new Map(commits.map((c) => [c.oid, c]));
++  const memo = new Map<string, string[]>();
++
++  const nearestMatching = (oid: string): string[] => {
++    const cached = memo.get(oid);
++    if (cached) return cached;
++    if (matchingOids.has(oid)) {
++      const res = [oid];
++      memo.set(oid, res);
++      return res;
++    }
++    const commit = byOid.get(oid);
++    if (!commit) {
++      memo.set(oid, []);
++      return [];
++    }
++    // Guard against cycles with a placeholder
++    memo.set(oid, []);
++    const out: string[] = [];
++    const seen = new Set<string>();
++    for (const p of commit.parents) {
++      for (const hit of nearestMatching(p)) {
++        if (!seen.has(hit)) {
++          seen.add(hit);
++          out.push(hit);
++        }
++      }
++    }
++    memo.set(oid, out);
++    return out;
++  };
++
++  const result: Commit[] = [];
++  for (const c of commits) {
++    if (!matchingOids.has(c.oid)) continue;
++    const parents: string[] = [];
++    const seen = new Set<string>();
++    for (const p of c.parents) {
++      for (const hit of nearestMatching(p)) {
++        if (hit !== c.oid && !seen.has(hit)) {
++          seen.add(hit);
++          parents.push(hit);
++        }
++      }
++    }
++    result.push({ ...c, parents });
++  }
++  return result;
++}
+ export function tokenize(input: string) {
+   const parts = input.match(/"[^"\n]*"|'[^'\n]*'|[^\s]+/g) || [];
+   if (parts.join("").split('"').length % 2 === 0) throw Error("Unclosed quote");
+diff --git a/src/engine.ts b/src/engine.ts
+index c913b4ea174082bb03071be2b19555993dd5e70b..0791c716b9ad102df976d43dfd005d1c378b477c 100644
+--- a/src/engine.ts
++++ b/src/engine.ts
+@@ -13,6 +13,7 @@ import type {
+   Snapshot,
+   Commit,
+   Detail,
++  BranchComparison,
+   WorkspaceBackendKind,
+   WorkspaceSummary,
+   CatalogRepo,
+@@ -877,6 +878,34 @@ export class Engine {
+       throw e;
+     }
+   }
++  async fileAtCommit(
++    path: string,
++    ref: string,
++  ): Promise<{ exists: boolean; content: string }> {
++    safePath(path);
++    try {
++      const oid = await this.oid(ref);
++      const { blob } = await git.readBlob({
++        ...this.ctx,
++        oid,
++        filepath: path,
++      });
++      try {
++        return { exists: true, content: decode(blob) };
++      } catch {
++        return { exists: true, content: "[Binary file — export to inspect]" };
++      }
++    } catch (e: any) {
++      if (
++        e?.code === "NotFoundError" ||
++        e?.name === "NotFoundError" ||
++        e?.code === "ENOENT"
++      ) {
++        return { exists: false, content: "" };
++      }
++      throw e;
++    }
++  }
+   async save(path: string, text: string) {
+     safePath(path);
+     if (new TextEncoder().encode(text).length > 1024 * 1024)
+@@ -1140,6 +1169,180 @@ export class Engine {
+     }
+     return result;
+   }
++  async filterCommitsByPath(prefix: string, oids?: string[]): Promise<string[]> {
++    const normalized = (prefix || "").trim().replace(/^\/+|\/+$/g, "");
++    const targetOids = oids && oids.length ? oids : (await this.snapshot()).commits.map((c) => c.oid);
++    if (!normalized) return targetOids;
++
++    const parts = normalized.split("/").filter(Boolean);
++    if (!parts.length) return targetOids;
++
++    const commitCache = new Map<string, { tree: string; parent: string[] } | null>();
++    const treeCache = new Map<string, { path: string; oid: string; mode: string; type: string }[]>();
++    const sigCache = new Map<string, string | null>();
++
++    const getCommit = async (oid: string) => {
++      if (commitCache.has(oid)) return commitCache.get(oid)!;
++      try {
++        const { commit } = await git.readCommit({ ...this.ctx, oid });
++        const info = { tree: commit.tree, parent: commit.parent };
++        commitCache.set(oid, info);
++        return info;
++      } catch {
++        commitCache.set(oid, null);
++        return null;
++      }
++    };
++
++    const getTree = async (oid: string) => {
++      if (!oid) return [];
++      const cached = treeCache.get(oid);
++      if (cached) return cached;
++      try {
++        const { tree } = await git.readTree({ ...this.ctx, oid });
++        treeCache.set(oid, tree);
++        return tree;
++      } catch {
++        treeCache.set(oid, []);
++        return [];
++      }
++    };
++
++    const resolveSignature = async (rootTreeOid: string): Promise<string | null> => {
++      if (!rootTreeOid) return null;
++      if (sigCache.has(rootTreeOid)) return sigCache.get(rootTreeOid)!;
++      let currentTreeOid = rootTreeOid;
++      for (let i = 0; i < parts.length - 1; i++) {
++        const entries = await getTree(currentTreeOid);
++        const next = entries.find((e) => e.path === parts[i] && e.type === "tree");
++        if (!next) {
++          sigCache.set(rootTreeOid, null);
++          return null;
++        }
++        currentTreeOid = next.oid;
++      }
++      const last = parts[parts.length - 1];
++      const entries = await getTree(currentTreeOid);
++      const exact = entries.find((e) => e.path === last);
++      if (exact) {
++        const sig = `${exact.type}:${exact.oid}`;
++        sigCache.set(rootTreeOid, sig);
++        return sig;
++      }
++      const partial = entries
++        .filter((e) => e.path.startsWith(last))
++        .sort((a, b) => a.path.localeCompare(b.path));
++      if (!partial.length) {
++        sigCache.set(rootTreeOid, null);
++        return null;
++      }
++      const sig = partial.map((e) => `${e.path}:${e.type}:${e.oid}`).join("|");
++      sigCache.set(rootTreeOid, sig);
++      return sig;
++    };
++
++    const matched: string[] = [];
++    for (const oid of targetOids) {
++      const info = await getCommit(oid);
++      if (!info) continue;
++      const curSig = await resolveSignature(info.tree);
++      if (!info.parent.length) {
++        if (curSig !== null) matched.push(oid);
++        continue;
++      }
++      const parentSigs = await Promise.all(
++        info.parent.map(async (pOid) => {
++          const pInfo = await getCommit(pOid);
++          return pInfo ? resolveSignature(pInfo.tree) : null;
++        }),
++      );
++      // Git TREESAME semantics: include if signature differs from all parents
++      if (parentSigs.every((pSig) => pSig !== curSig)) {
++        matched.push(oid);
++      }
++    }
++    return matched;
++  }
++  async compareBranches(
++    baseBranch: string,
++    compareBranch: string,
++  ): Promise<BranchComparison> {
++    const baseOid = await this.oid(baseBranch);
++    const compareOid = await this.oid(compareBranch);
++    let mergeBase: string | null = null;
++    try {
++      const bases = await git.findMergeBase({
++        ...this.ctx,
++        oids: [baseOid, compareOid],
++      });
++      mergeBase = bases[0] || null;
++    } catch {
++      mergeBase = null;
++    }
++
++    const walkReachable = async (startOid: string) => {
++      const visited = new Map<string, Commit>();
++      const queue = [startOid];
++      while (queue.length && visited.size < this.commitLimit) {
++        const oid = queue.shift()!;
++        if (visited.has(oid)) continue;
++        try {
++          const { commit: c } = await git.readCommit({ ...this.ctx, oid });
++          visited.set(oid, {
++            oid,
++            message: c.message.trim(),
++            parents: c.parent,
++            author: c.author.name,
++            time: c.author.timestamp,
++          });
++          queue.push(...c.parent);
++        } catch {
++          // Shallow boundary
++        }
++      }
++      return visited;
++    };
++
++    const [baseMap, compareMap] = await Promise.all([
++      walkReachable(baseOid),
++      walkReachable(compareOid),
++    ]);
++
++    const aheadOids: string[] = [];
++    const behindOids: string[] = [];
++    const combined = new Map<string, Commit>();
++
++    for (const [oid, commit] of compareMap) {
++      if (!baseMap.has(oid)) {
++        aheadOids.push(oid);
++        combined.set(oid, commit);
++      }
++    }
++    for (const [oid, commit] of baseMap) {
++      if (!compareMap.has(oid)) {
++        behindOids.push(oid);
++        combined.set(oid, commit);
++      }
++    }
++    if (mergeBase) {
++      const mbCommit = baseMap.get(mergeBase) || compareMap.get(mergeBase);
++      if (mbCommit) combined.set(mergeBase, mbCommit);
++    } else if (baseOid === compareOid) {
++      const sameCommit = baseMap.get(baseOid);
++      if (sameCommit) combined.set(baseOid, sameCommit);
++    }
++
++    return {
++      base: baseBranch,
++      compare: compareBranch,
++      baseOid,
++      compareOid,
++      mergeBase,
++      aheadOids,
++      behindOids,
++      commits: topo([...combined.values()]),
++    };
++  }
+   async merge(target: string, kind: "merge" | "cherry-pick" = "merge") {
+     await this.clean();
+     const branch = await git.currentBranch({ ...this.ctx, fullname: false });
+@@ -1420,6 +1623,7 @@ export class Engine {
+       "create",
+       "snapshot",
+       "file",
++      "fileAtCommit",
+       "save",
+       "remove",
+       "stage",
+@@ -1428,6 +1632,8 @@ export class Engine {
+       "checkout",
+       "tag",
+       "detail",
++      "filterCommitsByPath",
++      "compareBranches",
+       "merge",
+       "export",
+       "import",
+diff --git a/src/git.worker.ts b/src/git.worker.ts
+index 7463af796722a8a95216056c7635398245aae8b7..ec1eada9fc7c39a3f5505960f138f7c3061cf1c4 100644
+--- a/src/git.worker.ts
++++ b/src/git.worker.ts
+@@ -42,7 +42,10 @@ const READ_ONLY_METHODS = new Set([
+   "catalog",
+   "detail",
+   "file",
++  "fileAtCommit",
+   "snapshot",
++  "filterCommitsByPath",
++  "compareBranches",
+ ]);
+ 
+ interface QueuedTask {
+diff --git a/src/main.tsx b/src/main.tsx
+index 74276ec715cc560c54ccb689bcfdd97bc1ec67d4..b32fc457dc1c2013f788412b3a9976882c8a4554 100644
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -1,8 +1,9 @@
+-import { useState, useEffect, useRef } from "react";
++import { useState, useEffect, useRef, useMemo } from "react";
+ import { createRoot } from "react-dom/client";
+ import {
+   GitBranch,
+   GitCommitHorizontal,
++  GitCompareArrows,
+   Search,
+   TerminalSquare,
+   FlaskConical,
+@@ -12,12 +13,16 @@ import {
+   Plus,
+   ArrowRight,
+   ArrowUpRight,
++  ArrowUp,
++  ArrowDown,
++  ArrowLeftRight,
+   Download,
+   Upload,
+   HardDrive,
+   Check,
+   X,
+   FileCode2,
++  FileText,
+   BarChart3,
+   Tag,
+   LoaderCircle,
+@@ -25,9 +30,12 @@ import {
+   CloudDownload,
+   Info,
+   Copy,
++  Filter,
++  History,
+ } from "lucide-react";
+ import { registerSW } from "virtual:pwa-register";
+ import { rpc, rpcCancelable, useStore } from "./store";
++import { filterCommitGraph } from "./algorithms";
+ import { requestLocalWorkspacePermission } from "./fs/registry";
+ import { ErrorBoundary } from "./ErrorBoundary";
+ import { AboutModal } from "./AboutModal";
+@@ -49,12 +57,14 @@ import {
+ import type {
+   Snapshot,
+   Detail,
++  BranchComparison,
+   WorkspaceSummary,
+   CatalogRepo,
+ } from "./types";
+ import Graph from "./Graph";
+-import { Diff } from "./Editor";
++import { Code, Diff, type DiffHandle } from "./Editor";
+ import { Changes, Terminal } from "./Panels";
++import { ChangedFilesTree } from "./FileTree";
+ import "./style.css";
+ 
+ const log = createLogger("ui");
+@@ -86,11 +96,32 @@ function App() {
+     [error, setError] = useState(""),
+     [toast, setToast] = useState(""),
+     [query, setQuery] = useState(""),
++    [pathFilter, setPathFilter] = useState(""),
++    [pathMatchedOids, setPathMatchedOids] = useState<Set<string> | null>(null),
++    [pathFilterLoading, setPathFilterLoading] = useState(false),
++    [historyMode, setHistoryMode] = useState<"all" | "compare">("all"),
++    [baseBranch, setBaseBranch] = useState(""),
++    [compareBranch, setCompareBranch] = useState(""),
++    [branchComparison, setBranchComparison] = useState<BranchComparison | null>(
++      null,
++    ),
++    [compareLoading, setCompareLoading] = useState(false),
++    [branchDiffActive, setBranchDiffActive] = useState(false),
++    [viewerMode, setViewerMode] = useState<"diff" | "file">("diff"),
++    [inspectorFilesView, setInspectorFilesView] = useState<"list" | "tree">(
++      "list",
++    ),
++    [unchangedFile, setUnchangedFile] = useState<{
++      path: string;
++      content: string;
++    } | null>(null),
++    [diffChanges, setDiffChanges] = useState<{ count: number; current: number }>(
++      { count: 0, current: 0 },
++    ),
+     [detail, setDetail] = useState<Detail | null>(null),
+     [detailLoading, setDetailLoading] = useState(false),
+     [diffPath, setDiffPath] = useState(""),
+     [panelFile, setPanelFile] = useState(""),
+-    [compare, setCompare] = useState(""),
+     [modal, setModal] = useState(""),
+     [name, setName] = useState(""),
+     [navOpen, setNavOpen] = useState(false),
+@@ -116,17 +147,70 @@ function App() {
+     typeof window !== "undefined" && "showDirectoryPicker" in window;
+   const proxyBase = (import.meta as any).env?.VITE_GIT_PROXY_URL || "/git";
+   const upload = useRef<HTMLInputElement>(null);
++  const diffRef = useRef<DiffHandle>(null);
+   const navMenuRef = useRef<HTMLDivElement>(null);
+   const mounted = useRef(false);
+   const hydrated = useRef(false);
+   const applyingPopstate = useRef(false);
+   const snapRef = useRef<Snapshot | null>(null);
+   const workspacesRef = useRef<WorkspaceSummary[]>([]);
++  const diffPathRef = useRef(diffPath);
+   snapRef.current = s;
+   workspacesRef.current = workspaces;
+-  const selectedCommit = s?.commits.find((c) => c.oid === selected);
+-  const changed =
+-    detail?.changed.find((f) => f.path === diffPath) || detail?.changed[0];
++  diffPathRef.current = diffPath;
++
++  const sourceCommits = useMemo(() => {
++    if (historyMode === "compare" && branchComparison) {
++      return branchComparison.commits;
++    }
++    return s?.commits || [];
++  }, [historyMode, branchComparison, s?.commits]);
++
++  const displayedCommits = useMemo(() => {
++    if (pathFilter.trim() && pathMatchedOids !== null) {
++      return filterCommitGraph(sourceCommits, pathMatchedOids);
++    }
++    return sourceCommits;
++  }, [sourceCommits, pathFilter, pathMatchedOids]);
++
++  const compareBadges = useMemo(() => {
++    if (historyMode !== "compare" || !branchComparison) return undefined;
++    const map = new Map<
++      string,
++      { label: string; kind: "ahead" | "behind" | "base" }
++    >();
++    for (const oid of branchComparison.aheadOids) {
++      map.set(oid, { label: branchComparison.compare, kind: "ahead" });
++    }
++    for (const oid of branchComparison.behindOids) {
++      map.set(oid, { label: branchComparison.base, kind: "behind" });
++    }
++    if (branchComparison.mergeBase) {
++      map.set(branchComparison.mergeBase, {
++        label: "merge-base",
++        kind: "base",
++      });
++    }
++    return map;
++  }, [historyMode, branchComparison]);
++
++  const selectedCommit =
++    sourceCommits.find((c) => c.oid === selected) ||
++    s?.commits.find((c) => c.oid === selected);
++  const matchedChanged = detail?.changed.find((f) => f.path === diffPath);
++  const activeFile = matchedChanged
++    ? { ...matchedChanged, hasDiff: true }
++    : unchangedFile && unchangedFile.path === diffPath
++      ? {
++          path: unchangedFile.path,
++          before: unchangedFile.content,
++          after: unchangedFile.content,
++          hasDiff: false,
++        }
++      : detail?.changed[0]
++        ? { ...detail.changed[0], hasDiff: true }
++        : null;
++  const changed = activeFile;
+ 
+   useEffect(() => {
+     if (!navOpen) return;
+@@ -164,11 +248,23 @@ function App() {
+         : nextView === "History"
+           ? selected || undefined
+           : undefined;
+-    const nextCompare =
+-      "compare" in overrides
+-        ? overrides.compare
++    const nextBase =
++      "base" in overrides
++        ? overrides.base
++        : nextView === "History" && historyMode === "compare"
++          ? baseBranch || undefined
++          : undefined;
++    const nextHead =
++      "head" in overrides
++        ? overrides.head
++        : nextView === "History" && historyMode === "compare"
++          ? compareBranch || undefined
++          : undefined;
++    const nextPath =
++      "path" in overrides
++        ? overrides.path
+         : nextView === "History"
+-          ? compare || undefined
++          ? pathFilter.trim() || undefined
+           : undefined;
+     const nextFile =
+       "file" in overrides
+@@ -188,7 +284,9 @@ function App() {
+       ws: nextWs,
+       view: nextView,
+       commit: nextCommit,
+-      compare: nextCompare,
++      base: nextBase,
++      head: nextHead,
++      path: nextPath,
+       file: nextFile,
+       q: nextQ,
+       modal: nextModal,
+@@ -211,22 +309,37 @@ function App() {
+     const nextView: ViewName = urlState.view || "History";
+     const resolvedCommit =
+       resolveCommitOid(snap.commits, urlState.commit) || snap.head;
+-    const resolvedCompare =
+-      resolveCommitOid(snap.commits, urlState.compare) || "";
++    const branchNames = new Set(snap.branches.map((b) => b.name));
++    const hasCompare =
++      nextView === "History" &&
++      Boolean(
++        urlState.base &&
++          urlState.head &&
++          branchNames.has(urlState.base) &&
++          branchNames.has(urlState.head),
++      );
++    const resolvedBase = hasCompare ? urlState.base! : "";
++    const resolvedHead = hasCompare ? urlState.head! : "";
++    const resolvedPath = nextView === "History" ? urlState.path || "" : "";
+ 
+     setView(nextView);
+     setModal(urlState.modal || "");
+     setQuery(nextView === "History" ? urlState.q || "" : "");
++    setPathFilter(resolvedPath);
++    setHistoryMode(hasCompare ? "compare" : "all");
++    setBaseBranch(resolvedBase);
++    setCompareBranch(resolvedHead);
++    setBranchDiffActive(false);
+     select(resolvedCommit);
+-    setCompare(nextView === "History" ? resolvedCompare : "");
+     setDiffPath(nextView === "History" ? urlState.file || "" : "");
+     setPanelFile(nextView === "Working files" ? urlState.file || "" : "");
+     return {
+       ws: snap.id,
+       view: nextView,
+       commit: nextView === "History" ? resolvedCommit || undefined : undefined,
+-      compare:
+-        nextView === "History" ? resolvedCompare || undefined : undefined,
++      base: hasCompare ? resolvedBase : undefined,
++      head: hasCompare ? resolvedHead : undefined,
++      path: resolvedPath || undefined,
+       file:
+         nextView === "History" || nextView === "Working files"
+           ? urlState.file || undefined
+@@ -309,7 +422,13 @@ function App() {
+           }
+         } else {
+           select(snap.head);
+-          setCompare("");
++          setHistoryMode("all");
++          setBaseBranch("");
++          setCompareBranch("");
++          setBranchComparison(null);
++          setBranchDiffActive(false);
++          setPathFilter("");
++          setPathMatchedOids(null);
+           setDiffPath("");
+           setPanelFile("");
+           setQuery("");
+@@ -319,7 +438,9 @@ function App() {
+               ws: snap.id,
+               view: "History",
+               commit: snap.head || undefined,
+-              compare: undefined,
++              base: undefined,
++              head: undefined,
++              path: undefined,
+               file: undefined,
+               q: undefined,
+               modal: undefined,
+@@ -381,7 +502,13 @@ function App() {
+         localStorage.setItem("gitscope-active", snap.id);
+         setReconnect(null);
+         select(snap.head);
+-        setCompare("");
++        setHistoryMode("all");
++        setBaseBranch("");
++        setCompareBranch("");
++        setBranchComparison(null);
++        setBranchDiffActive(false);
++        setPathFilter("");
++        setPathMatchedOids(null);
+         setDiffPath("");
+         setPanelFile("");
+         setQuery("");
+@@ -392,7 +519,9 @@ function App() {
+             ws: snap.id,
+             view: "History",
+             commit: snap.head || undefined,
+-            compare: undefined,
++            base: undefined,
++            head: undefined,
++            path: undefined,
+             file: undefined,
+             q: undefined,
+             modal: undefined,
+@@ -422,7 +551,13 @@ function App() {
+             localStorage.setItem("gitscope-active", snap.id);
+             setReconnect(null);
+             select(snap.head);
+-            setCompare("");
++            setHistoryMode("all");
++            setBaseBranch("");
++            setCompareBranch("");
++            setBranchComparison(null);
++            setBranchDiffActive(false);
++            setPathFilter("");
++            setPathMatchedOids(null);
+             setDiffPath("");
+             setPanelFile("");
+             setQuery("");
+@@ -433,7 +568,9 @@ function App() {
+                 ws: snap.id,
+                 view: "History",
+                 commit: snap.head || undefined,
+-                compare: undefined,
++                base: undefined,
++                head: undefined,
++                path: undefined,
+                 file: undefined,
+                 q: undefined,
+                 modal: undefined,
+@@ -641,39 +778,146 @@ function App() {
+     };
+   }, []);
+   useEffect(() => {
+-    if (!selected || !s) {
++    if (historyMode !== "compare" || !s || !baseBranch || !compareBranch) {
++      setBranchComparison(null);
++      setCompareLoading(false);
++      return;
++    }
++    let valid = true;
++    setCompareLoading(true);
++    const req = rpcCancelable<BranchComparison>(
++      "compareBranches",
++      baseBranch,
++      compareBranch,
++    );
++    req.promise
++      .then((res) => {
++        if (!valid) return;
++        setBranchComparison(res);
++        setCompareLoading(false);
++        if (
++          res.commits.length &&
++          !res.commits.some((c) => c.oid === selected)
++        ) {
++          select(res.aheadOids[0] || res.commits[0].oid);
++        }
++      })
++      .catch((e) => {
++        if (!valid) return;
++        setCompareLoading(false);
++        setError(e.message);
++      });
++    return () => {
++      valid = false;
++      req.cancel();
++    };
++  }, [historyMode, baseBranch, compareBranch, s?.id, s?.head]);
++
++  useEffect(() => {
++    const trimmed = pathFilter.trim();
++    if (!trimmed || !s) {
++      setPathMatchedOids(null);
++      setPathFilterLoading(false);
++      return;
++    }
++    let valid = true;
++    setPathFilterLoading(true);
++    const oids = sourceCommits.map((c) => c.oid);
++    const req = rpcCancelable<string[]>("filterCommitsByPath", trimmed, oids);
++    req.promise
++      .then((matched) => {
++        if (!valid) return;
++        const set = new Set(matched);
++        setPathMatchedOids(set);
++        setPathFilterLoading(false);
++        if (matched.length && !set.has(selected)) {
++          select(matched[0]);
++        }
++      })
++      .catch((e) => {
++        if (!valid) return;
++        setPathFilterLoading(false);
++        setError(e.message);
++      });
++    return () => {
++      valid = false;
++      req.cancel();
++    };
++  }, [pathFilter, sourceCommits, s?.id]);
++
++  useEffect(() => {
++    if (!s) {
++      setDetailLoading(false);
++      return;
++    }
++    const useBranchDiff =
++      branchDiffActive && historyMode === "compare" && branchComparison;
++    const targetOid = useBranchDiff ? branchComparison.compareOid : selected;
++    const compareAgainst = useBranchDiff
++      ? branchComparison.mergeBase || branchComparison.baseOid
++      : undefined;
++    if (!targetOid) {
+       setDetailLoading(false);
+       return;
+     }
+     let valid = true;
++    let fileReq: { cancel: () => void } | null = null;
+     const started = performance.now();
+     setDetail(null);
++    setUnchangedFile(null);
+     setDetailLoading(true);
+-    const req = rpcCancelable<Detail>("detail", selected, compare || undefined);
++    const req = rpcCancelable<Detail>("detail", targetOid, compareAgainst);
+     req.promise
+       .then((d) => {
+-        if (valid) {
+-          setDetail(d);
++        if (!valid) return;
++        setDetail(d);
++        const curPath = diffPathRef.current;
++        if (curPath && d.changed.some((f) => f.path === curPath)) {
++          setUnchangedFile(null);
+           setDetailLoading(false);
+-          setDiffPath((cur) =>
+-            cur && d.changed.some((f) => f.path === cur)
+-              ? cur
+-              : d.changed[0]?.path || "",
++        } else if (curPath) {
++          const check = rpcCancelable<{ exists: boolean; content: string }>(
++            "fileAtCommit",
++            curPath,
++            targetOid,
+           );
+-          const elapsedMs = Math.round(performance.now() - started);
+-          if (elapsedMs > 500) {
+-            log.info("Commit detail loaded in UI", {
+-              selected: selected.slice(0, 7),
+-              changed: d.changed.length,
+-              elapsedMs,
++          fileReq = check;
++          check.promise
++            .then((res) => {
++              if (!valid) return;
++              if (res.exists) {
++                setUnchangedFile({ path: curPath, content: res.content });
++                setViewerMode("file");
++              } else {
++                setUnchangedFile(null);
++                setDiffPath(d.changed[0]?.path || "");
++              }
++              setDetailLoading(false);
++            })
++            .catch(() => {
++              if (!valid) return;
++              setUnchangedFile(null);
++              setDiffPath(d.changed[0]?.path || "");
++              setDetailLoading(false);
+             });
+-          }
++        } else {
++          setUnchangedFile(null);
++          setDiffPath(d.changed[0]?.path || "");
++          setDetailLoading(false);
++        }
++        const elapsedMs = Math.round(performance.now() - started);
++        if (elapsedMs > 500) {
++          log.info("Commit detail loaded in UI", {
++            selected: targetOid.slice(0, 7),
++            changed: d.changed.length,
++            elapsedMs,
++          });
+         }
+       })
+       .catch((e) => {
+         log.error("Failed to load commit detail", {
+-          selected,
+-          compare,
++          selected: targetOid,
++          compareAgainst,
+           error: formatError(e),
+         });
+         if (valid) {
+@@ -684,8 +928,16 @@ function App() {
+     return () => {
+       valid = false;
+       req.cancel();
++      fileReq?.cancel();
+     };
+-  }, [selected, s?.id, compare, s?.head]);
++  }, [
++    selected,
++    s?.id,
++    s?.head,
++    branchDiffActive,
++    historyMode,
++    branchComparison,
++  ]);
+   useEffect(() => {
+     if (s?.backend !== "local-fs") return;
+     const onFocus = () => {
+@@ -749,7 +1001,15 @@ function App() {
+       {
+         view: v as ViewName,
+         commit: v === "History" ? selected || undefined : undefined,
+-        compare: v === "History" ? compare || undefined : undefined,
++        base:
++          v === "History" && historyMode === "compare"
++            ? baseBranch || undefined
++            : undefined,
++        head:
++          v === "History" && historyMode === "compare"
++            ? compareBranch || undefined
++            : undefined,
++        path: v === "History" ? pathFilter.trim() || undefined : undefined,
+         file: v === "History" ? diffPath || undefined : undefined,
+         q: v === "History" ? query || undefined : undefined,
+         modal: undefined,
+@@ -758,22 +1018,169 @@ function App() {
+     );
+   }
+   function selectCommit(oid: string) {
++    setBranchDiffActive(false);
+     select(oid);
+-    setDiffPath("");
+-    commitUrl({ view: "History", commit: oid, file: undefined }, "push");
++    commitUrl({ view: "History", commit: oid }, "push");
++  }
++  function focusFileHistory(filePath: string) {
++    const clean = filePath.trim();
++    if (!clean) return;
++    setView("History");
++    setModal("");
++    setNavOpen(false);
++    setBranchDiffActive(false);
++    setPathFilter(clean);
++    setDiffPath(clean);
++    commitUrl(
++      {
++        view: "History",
++        path: clean,
++        file: clean,
++        modal: undefined,
++      },
++      "push",
++    );
++  }
++  function switchHistoryMode(nextMode: "all" | "compare") {
++    if (!s) return;
++    if (nextMode === "all") {
++      setHistoryMode("all");
++      setBranchDiffActive(false);
++      commitUrl({ base: undefined, head: undefined }, "push");
++      return;
++    }
++    const defaultBase =
++      baseBranch && s.branches.some((b) => b.name === baseBranch)
++        ? baseBranch
++        : s.branches.find((b) => b.name === s.branch)?.name ||
++          s.branches[0]?.name ||
++          "";
++    const defaultCompare =
++      compareBranch && s.branches.some((b) => b.name === compareBranch)
++        ? compareBranch
++        : s.branches.find((b) => b.name !== defaultBase)?.name || defaultBase;
++    setHistoryMode("compare");
++    setBaseBranch(defaultBase);
++    setCompareBranch(defaultCompare);
++    setBranchDiffActive(false);
++    commitUrl(
++      {
++        base: defaultBase || undefined,
++        head: defaultCompare || undefined,
++      },
++      "push",
++    );
+   }
+   const changes =
+     s?.status.filter((x) => x.head !== x.work || x.work !== x.stage).length ||
+     0;
+ 
++  const renderInspectorChangedFiles = () => {
++    const items = detail?.changed || [];
++    const onPickFile = (f: { path: string }) => {
++      setUnchangedFile(null);
++      setDiffPath(f.path);
++      if (activeFile && !activeFile.hasDiff) {
++        setViewerMode("diff");
++      }
++      commitUrl({ file: f.path }, "push");
++    };
++    return (
++      <div className="inspector-files">
++        <div className="inspector-files-header">
++          <h4>
++            CHANGED FILES{" "}
++            <span>{detailLoading ? "…" : items.length}</span>
++          </h4>
++          <div
++            className="segmented-toggle"
++            role="group"
++            aria-label="Changed files view mode"
++          >
++            <button
++              type="button"
++              className={inspectorFilesView === "list" ? "active" : ""}
++              onClick={() => setInspectorFilesView("list")}
++            >
++              List
++            </button>
++            <button
++              type="button"
++              className={inspectorFilesView === "tree" ? "active" : ""}
++              onClick={() => setInspectorFilesView("tree")}
++            >
++              Tree
++            </button>
++          </div>
++        </div>
++        {detailLoading ? (
++          <div className="panel-loading compact">
++            <LoaderCircle size={14} className="spin" />
++            <span>Loading changed files…</span>
++          </div>
++        ) : inspectorFilesView === "tree" ? (
++          <ChangedFilesTree
++            items={items}
++            activePath={changed?.path}
++            onSelect={onPickFile}
++            renderMeta={(f) => (
++              <span className="changed-status-badge">
++                {!f.before ? "A" : !f.after ? "D" : "M"}
++              </span>
++            )}
++          />
++        ) : (
++          items.map((f) => (
++            <button
++              className={changed?.path === f.path ? "active" : ""}
++              onClick={() => onPickFile(f)}
++              key={f.path}
++            >
++              <FileCode2 size={13} />
++              {f.path}
++              <span>{!f.before ? "A" : !f.after ? "D" : "M"}</span>
++            </button>
++          ))
++        )}
++      </div>
++    );
++  };
++
+   const historyPanels: DockPanelConfig[] = s
+     ? [
+         {
+           id: "graph",
+-          title: "Commit graph",
+-          icon: <GitBranch size={15} />,
++          title:
++            historyMode === "compare" ? "Branch comparison" : "Commit graph",
++          icon:
++            historyMode === "compare" ? (
++              <GitCompareArrows size={15} />
++            ) : (
++              <GitBranch size={15} />
++            ),
+           headerExtra: (
+             <div className="toolbar">
++              <div
++                className="segmented-toggle"
++                role="group"
++                aria-label="History mode"
++              >
++                <button
++                  type="button"
++                  className={historyMode === "all" ? "active" : ""}
++                  onClick={() => switchHistoryMode("all")}
++                >
++                  All
++                </button>
++                <button
++                  type="button"
++                  className={historyMode === "compare" ? "active" : ""}
++                  disabled={s.branches.length < 1}
++                  onClick={() => switchHistoryMode("compare")}
++                >
++                  Compare branches
++                </button>
++              </div>
+               <label className="search-box">
+                 <Search size={14} />
+                 <input
+@@ -787,6 +1194,33 @@ function App() {
+                   }}
+                 />
+               </label>
++              <label className="search-box path-filter-box">
++                <Filter size={13} />
++                <input
++                  aria-label="Filter history by path prefix"
++                  placeholder="Path prefix (e.g. src/)"
++                  value={pathFilter}
++                  onChange={(e) => {
++                    const v = e.target.value;
++                    setPathFilter(v);
++                    commitUrl({ path: v.trim() || undefined }, "replace");
++                  }}
++                />
++                {pathFilter && (
++                  <button
++                    type="button"
++                    className="filter-clear-btn"
++                    aria-label="Clear path filter"
++                    title="Clear path filter"
++                    onClick={() => {
++                      setPathFilter("");
++                      commitUrl({ path: undefined }, "push");
++                    }}
++                  >
++                    <X size={12} />
++                  </button>
++                )}
++              </label>
+               <button
+                 className="secondary small"
+                 disabled={busy}
+@@ -802,6 +1236,112 @@ function App() {
+           ),
+           content: (
+             <div className="dock-graph-content">
++              {historyMode === "compare" && (
++                <div className="branch-compare-bar">
++                  <label className="branch-select-label">
++                    <span>Base</span>
++                    <select
++                      aria-label="Base branch"
++                      value={baseBranch}
++                      onChange={(e) => {
++                        const v = e.target.value;
++                        setBaseBranch(v);
++                        setBranchDiffActive(false);
++                        commitUrl({ base: v || undefined }, "push");
++                      }}
++                    >
++                      {s.branches.map((b) => (
++                        <option key={b.name} value={b.name}>
++                          {b.name}
++                        </option>
++                      ))}
++                    </select>
++                  </label>
++                  <button
++                    type="button"
++                    className="dock-ctrl-btn"
++                    title="Swap base and compare branches"
++                    aria-label="Swap branches"
++                    onClick={() => {
++                      const nextBase = compareBranch;
++                      const nextCompare = baseBranch;
++                      setBaseBranch(nextBase);
++                      setCompareBranch(nextCompare);
++                      setBranchDiffActive(false);
++                      commitUrl(
++                        {
++                          base: nextBase || undefined,
++                          head: nextCompare || undefined,
++                        },
++                        "push",
++                      );
++                    }}
++                  >
++                    <ArrowLeftRight size={13} />
++                  </button>
++                  <label className="branch-select-label">
++                    <span>Compare</span>
++                    <select
++                      aria-label="Compare branch"
++                      value={compareBranch}
++                      onChange={(e) => {
++                        const v = e.target.value;
++                        setCompareBranch(v);
++                        setBranchDiffActive(false);
++                        commitUrl({ head: v || undefined }, "push");
++                      }}
++                    >
++                      {s.branches.map((b) => (
++                        <option key={b.name} value={b.name}>
++                          {b.name}
++                        </option>
++                      ))}
++                    </select>
++                  </label>
++                  {branchComparison && (
++                    <span className="compare-summary">
++                      <strong>{branchComparison.aheadOids.length}</strong> ahead
++                      · <strong>{branchComparison.behindOids.length}</strong>{" "}
++                      behind
++                    </span>
++                  )}
++                  {branchComparison && (
++                    <button
++                      type="button"
++                      className={
++                        "secondary small " +
++                        (branchDiffActive ? "active-filter-btn" : "")
++                      }
++                      onClick={() => setBranchDiffActive((cur) => !cur)}
++                    >
++                      {branchDiffActive
++                        ? "Viewing combined diff"
++                        : "Combined diff"}
++                    </button>
++                  )}
++                </div>
++              )}
++              {pathFilter.trim() && (
++                <div className="path-filter-banner">
++                  <Filter size={12} />
++                  <span>
++                    Subtree filter: <code>{pathFilter.trim()}</code>
++                    {pathFilterLoading
++                      ? " (filtering…)"
++                      : ` (${displayedCommits.length} ${displayedCommits.length === 1 ? "commit" : "commits"})`}
++                  </span>
++                  <button
++                    type="button"
++                    className="filter-clear-link"
++                    onClick={() => {
++                      setPathFilter("");
++                      commitUrl({ path: undefined }, "push");
++                    }}
++                  >
++                    Clear filter
++                  </button>
++                </div>
++              )}
+               <div className="graph-legend">
+                 <span>
+                   <i className="dot green" />
+@@ -819,13 +1359,51 @@ function App() {
+                 <span>SHA</span>
+               </div>
+               <div className="graph-scroll">
+-                {s.commits.length ? (
++                {compareLoading || pathFilterLoading ? (
++                  <div className="panel-loading">
++                    <LoaderCircle size={16} className="spin" />
++                    <span>
++                      {compareLoading
++                        ? "Comparing branches…"
++                        : "Filtering commit history…"}
++                    </span>
++                  </div>
++                ) : displayedCommits.length ? (
+                   <Graph
+                     snapshot={s}
++                    commits={displayedCommits}
++                    badges={compareBadges}
+                     selected={selected}
+                     onSelect={selectCommit}
+                     query={query}
+                   />
++                ) : pathFilter.trim() ? (
++                  <div className="empty">
++                    <Filter />
++                    <h3>No commits match “{pathFilter.trim()}”.</h3>
++                    <p>
++                      Try a broader folder prefix or clear the path filter to
++                      see all commits.
++                    </p>
++                    <button
++                      className="secondary"
++                      onClick={() => {
++                        setPathFilter("");
++                        commitUrl({ path: undefined }, "push");
++                      }}
++                    >
++                      Clear path filter
++                    </button>
++                  </div>
++                ) : historyMode === "compare" ? (
++                  <div className="empty">
++                    <GitCompareArrows />
++                    <h3>Branches are identical.</h3>
++                    <p>
++                      No diverging commits between {baseBranch} and{" "}
++                      {compareBranch}.
++                    </p>
++                  </div>
+                 ) : (
+                   <div className="empty">
+                     <GitCommitHorizontal />
+@@ -844,10 +1422,18 @@ function App() {
+               </div>
+               <div className="graph-bottom">
+                 <span>
+-                  <Check size={13} /> {s.commits.length} commits
+-                  {s.hasMoreCommits ? "+" : ""} • topological order
++                  <Check size={13} /> {displayedCommits.length} commits
++                  {historyMode === "all" &&
++                  !pathFilter.trim() &&
++                  s.hasMoreCommits
++                    ? "+"
++                    : ""}{" "}
++                  •{" "}
++                  {historyMode === "compare"
++                    ? `${baseBranch} … ${compareBranch}`
++                    : "topological order"}
+                 </span>
+-                {s.hasMoreCommits && (
++                {historyMode === "all" && s.hasMoreCommits && (
+                   <div className="graph-bottom-actions">
+                     <button
+                       disabled={busy}
+@@ -863,132 +1449,251 @@ function App() {
+         },
+         {
+           id: "inspector",
+-          title: "Commit inspector",
+-          icon: <GitCommitHorizontal size={15} />,
+-          content: selectedCommit ? (
+-            <div className="inspector-scroll">
+-              <div className="inspector-body">
+-                <span className="pill hash">{selected.slice(0, 7)}</span>
+-                {selected === s.head && <span className="pill">HEAD</span>}
+-                <h3>{selectedCommit.message}</h3>
+-                <div className="author-line">
+-                  <span className="avatar">
+-                    {selectedCommit.author.slice(0, 2).toUpperCase()}
++          title:
++            branchDiffActive && historyMode === "compare"
++              ? "Branch diff inspector"
++              : "Commit inspector",
++          icon:
++            branchDiffActive && historyMode === "compare" ? (
++              <GitCompareArrows size={15} />
++            ) : (
++              <GitCommitHorizontal size={15} />
++            ),
++          content:
++            branchDiffActive && historyMode === "compare" && branchComparison ? (
++              <div className="inspector-scroll">
++                <div className="inspector-body">
++                  <span className="pill hash">
++                    {branchComparison.base} … {branchComparison.compare}
+                   </span>
+-                  <div>
+-                    {selectedCommit.author}
+-                    <small>
+-                      {new Date(selectedCommit.time * 1000).toLocaleString()}
+-                    </small>
+-                  </div>
++                  <h3>
++                    Combined branch diff ({branchComparison.aheadOids.length}{" "}
++                    ahead, {branchComparison.behindOids.length} behind)
++                  </h3>
++                  <dl>
++                    <dt>Base</dt>
++                    <dd>
++                      {branchComparison.base} (
++                      <code>{branchComparison.baseOid.slice(0, 7)}</code>)
++                    </dd>
++                    <dt>Compare</dt>
++                    <dd>
++                      {branchComparison.compare} (
++                      <code>{branchComparison.compareOid.slice(0, 7)}</code>)
++                    </dd>
++                    <dt>Merge base</dt>
++                    <dd>
++                      {branchComparison.mergeBase ? (
++                        <code>{branchComparison.mergeBase.slice(0, 7)}</code>
++                      ) : (
++                        "None"
++                      )}
++                    </dd>
++                  </dl>
+                 </div>
+-                <dl>
+-                  <dt>Parents</dt>
+-                  <dd>
+-                    {selectedCommit.parents.length
+-                      ? selectedCommit.parents.map((p) => (
+-                          <button key={p} onClick={() => selectCommit(p)}>
+-                            <code>{p.slice(0, 7)}</code>
+-                          </button>
+-                        ))
+-                      : "Root commit"}
+-                  </dd>
+-                  <dt>Current refs</dt>
+-                  <dd>{detail?.refs.join(", ") || "No branch / tag tip"}</dd>
+-                </dl>
+-                <button
+-                  className="secondary full"
+-                  onClick={() => {
+-                    navigator.clipboard
+-                      .writeText(selected)
+-                      .then(() => setToast("Full commit hash copied."))
+-                      .catch(() => setError("Clipboard access unavailable."));
+-                  }}
+-                >
+-                  Copy full commit hash
+-                </button>
++                {renderInspectorChangedFiles()}
+               </div>
+-              <div className="inspector-files">
+-                <h4>
+-                  CHANGED FILES{" "}
+-                  <span>
+-                    {detailLoading ? "…" : (detail?.changed.length ?? 0)}
+-                  </span>
+-                </h4>
+-                {detailLoading ? (
+-                  <div className="panel-loading compact">
+-                    <LoaderCircle size={14} className="spin" />
+-                    <span>Loading changed files…</span>
++            ) : selectedCommit ? (
++              <div className="inspector-scroll">
++                <div className="inspector-body">
++                  <span className="pill hash">{selected.slice(0, 7)}</span>
++                  {selected === s.head && <span className="pill">HEAD</span>}
++                  <h3>{selectedCommit.message}</h3>
++                  <div className="author-line">
++                    <span className="avatar">
++                      {selectedCommit.author.slice(0, 2).toUpperCase()}
++                    </span>
++                    <div>
++                      {selectedCommit.author}
++                      <small>
++                        {new Date(selectedCommit.time * 1000).toLocaleString()}
++                      </small>
++                    </div>
+                   </div>
+-                ) : (
+-                  detail?.changed.map((f) => (
++                  <dl>
++                    <dt>Parents</dt>
++                    <dd>
++                      {selectedCommit.parents.length
++                        ? selectedCommit.parents.map((p) => (
++                            <button key={p} onClick={() => selectCommit(p)}>
++                              <code>{p.slice(0, 7)}</code>
++                            </button>
++                          ))
++                        : "Root commit"}
++                    </dd>
++                    <dt>Current refs</dt>
++                    <dd>{detail?.refs.join(", ") || "No branch / tag tip"}</dd>
++                  </dl>
++                  <button
++                    className="secondary full"
++                    onClick={() => {
++                      navigator.clipboard
++                        .writeText(selected)
++                        .then(() => setToast("Full commit hash copied."))
++                        .catch(() => setError("Clipboard access unavailable."));
++                    }}
++                  >
++                    Copy full commit hash
++                  </button>
++                </div>
++                {renderInspectorChangedFiles()}
++              </div>
++            ) : (
++              <p className="muted pad">Select a commit in the graph.</p>
++            ),
++        },
++        {
++          id: "diff",
++          title: changed?.path || "File viewer",
++          icon:
++            viewerMode === "file" ? (
++              <FileText size={15} />
++            ) : (
++              <FileCode2 size={15} />
++            ),
++          headerExtra:
++            selectedCommit || (branchDiffActive && branchComparison) ? (
++              <div className="toolbar file-viewer-controls">
++                <div
++                  className="segmented-toggle"
++                  role="group"
++                  aria-label="File viewer mode"
++                >
++                  <button
++                    type="button"
++                    className={
++                      viewerMode === "diff" && activeFile?.hasDiff
++                        ? "active"
++                        : ""
++                    }
++                    disabled={Boolean(activeFile && !activeFile.hasDiff)}
++                    title={
++                      activeFile && !activeFile.hasDiff
++                        ? "File was not modified in this commit"
++                        : "Show commit diff"
++                    }
++                    onClick={() => setViewerMode("diff")}
++                  >
++                    Diff
++                  </button>
++                  <button
++                    type="button"
++                    className={
++                      viewerMode === "file" ||
++                      Boolean(activeFile && !activeFile.hasDiff)
++                        ? "active"
++                        : ""
++                    }
++                    onClick={() => setViewerMode("file")}
++                  >
++                    File
++                  </button>
++                </div>
++                {viewerMode === "diff" && activeFile?.hasDiff && (
++                  <div
++                    className="diff-nav-group"
++                    role="group"
++                    aria-label="Diff change navigation"
++                  >
+                     <button
+-                      className={changed?.path === f.path ? "active" : ""}
+-                      onClick={() => {
+-                        setDiffPath(f.path);
+-                        commitUrl({ file: f.path }, "push");
+-                      }}
+-                      key={f.path}
++                      type="button"
++                      className="dock-ctrl-btn"
++                      title="Previous change"
++                      aria-label="Previous change"
++                      disabled={diffChanges.count === 0}
++                      onClick={() => diffRef.current?.prevChange()}
++                    >
++                      <ArrowUp size={13} />
++                    </button>
++                    <span className="diff-nav-count">
++                      {diffChanges.count > 0
++                        ? diffChanges.current > 0
++                          ? `${diffChanges.current}/${diffChanges.count}`
++                          : `${diffChanges.count}`
++                        : "0"}
++                    </span>
++                    <button
++                      type="button"
++                      className="dock-ctrl-btn"
++                      title="Next change"
++                      aria-label="Next change"
++                      disabled={diffChanges.count === 0}
++                      onClick={() => diffRef.current?.nextChange()}
+                     >
+-                      <FileCode2 size={13} />
+-                      {f.path}
+-                      <span>{!f.before ? "A" : !f.after ? "D" : "M"}</span>
++                      <ArrowDown size={13} />
+                     </button>
+-                  ))
++                  </div>
++                )}
++                {changed?.path && (
++                  <button
++                    type="button"
++                    className={
++                      "secondary small " +
++                      (pathFilter.trim() === changed.path
++                        ? "active-filter-btn"
++                        : "")
++                    }
++                    title={
++                      pathFilter.trim() === changed.path
++                        ? "Clear file history filter"
++                        : `Focus history on ${changed.path}`
++                    }
++                    aria-label="Focus file history"
++                    onClick={() => {
++                      if (pathFilter.trim() === changed.path) {
++                        setPathFilter("");
++                        commitUrl({ path: undefined }, "push");
++                      } else {
++                        focusFileHistory(changed.path);
++                      }
++                    }}
++                  >
++                    <History size={13} />
++                    File history
++                  </button>
+                 )}
+               </div>
+-            </div>
+-          ) : (
+-            <p className="muted pad">Select a commit in the graph.</p>
+-          ),
+-        },
+-        {
+-          id: "diff",
+-          title: changed?.path || "Commit diff",
+-          icon: <FileCode2 size={15} />,
+-          headerExtra: selectedCommit ? (
+-            <label className="compare-label">
+-              Compare against
+-              <select
+-                aria-label="Compare commit against"
+-                value={compare}
+-                onChange={(e) => {
+-                  const v = e.target.value;
+-                  setCompare(v);
+-                  commitUrl({ compare: v || undefined }, "push");
+-                }}
+-              >
+-                <option value="">First parent</option>
+-                {s.commits
+-                  .filter((c) => c.oid !== selected)
+-                  .map((c) => (
+-                    <option value={c.oid} key={c.oid}>
+-                      {c.oid.slice(0, 7)} · {c.message}
+-                    </option>
+-                  ))}
+-              </select>
+-            </label>
+-          ) : undefined,
++            ) : undefined,
+           content:
+-            selectedCommit && detailLoading ? (
++            (selectedCommit || (branchDiffActive && branchComparison)) &&
++            detailLoading ? (
+               <div className="panel-loading">
+                 <LoaderCircle size={18} className="spin" />
+-                <span>Loading commit diff…</span>
+-              </div>
+-            ) : selectedCommit && changed ? (
+-              <div className="dock-diff-body">
+-                <Diff
+-                  before={changed.before}
+-                  after={changed.after}
+-                  path={changed.path}
+-                  height="100%"
+-                />
++                <span>Loading file viewer…</span>
+               </div>
++            ) : (selectedCommit || (branchDiffActive && branchComparison)) &&
++              changed ? (
++              viewerMode === "diff" && changed.hasDiff ? (
++                <div className="dock-diff-body">
++                  <Diff
++                    ref={diffRef}
++                    before={changed.before}
++                    after={changed.after}
++                    path={changed.path}
++                    height="100%"
++                    onChangesUpdate={setDiffChanges}
++                  />
++                </div>
++              ) : changed.hasDiff && !changed.after && changed.before ? (
++                <p className="muted pad">
++                  This file was deleted in this commit. Switch to Diff to view
++                  the removed content.
++                </p>
++              ) : (
++                <div className="dock-diff-body">
++                  <Code
++                    value={changed.after}
++                    path={changed.path}
++                    readOnly
++                    height="100%"
++                  />
++                </div>
++              )
+             ) : (
+               <p className="muted pad">
+-                {selectedCommit
++                {selectedCommit || (branchDiffActive && branchComparison)
+                   ? "No changed files in this comparison."
+-                  : "Select a commit to inspect its diff."}
++                  : "Select a commit to inspect its files."}
+               </p>
+             ),
+         },
+@@ -1369,6 +2074,7 @@ function App() {
+                       setPanelFile(p);
+                       commitUrl({ file: p }, "push");
+                     }}
++                    onFocusHistory={focusFileHistory}
+                   />
+                 )}
+                 {view === "Terminal" && (
+diff --git a/src/style.css b/src/style.css
+index d439001ec21d60d207be8335381554f7621e9578..2261691a0db266803162e3e96f68089228b255d9 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -758,8 +758,14 @@ main {
+ .dock-diff-body {
+   flex: 1;
+   min-height: 220px;
++  height: 100%;
+   width: 100%;
+   display: flex;
++  flex-direction: column;
++}
++.dock-diff-body > div {
++  flex: 1;
++  min-height: 0;
+ }
+ .dock-drop-overlay {
+   position: absolute;
+@@ -1246,6 +1252,234 @@ main {
+   font-size: 9px;
+ }
+ 
++/* ── Segmented toggles, path filter, branch compare & diff navigation ── */
++.segmented-toggle {
++  display: inline-flex;
++  align-items: center;
++  background: #10141b;
++  border: 1px solid #2b3440;
++  border-radius: 5px;
++  padding: 2px;
++  gap: 2px;
++}
++.segmented-toggle button {
++  padding: 3px 8px;
++  border-radius: 3px;
++  font-size: 10px;
++  font-weight: 500;
++  color: #8a97aa;
++  white-space: nowrap;
++}
++.segmented-toggle button:hover:not(:disabled) {
++  color: #e6ecf5;
++}
++.segmented-toggle button.active {
++  background: #25331d;
++  color: #c8f39d;
++  box-shadow: inset 0 0 0 1px #425d31;
++}
++.path-filter-box input {
++  width: 140px;
++}
++.filter-clear-btn {
++  padding: 2px;
++  border-radius: 3px;
++  color: #8594aa;
++}
++.filter-clear-btn:hover {
++  background: #232a36;
++  color: #ffffff;
++}
++.path-filter-banner {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  padding: 7px 14px;
++  background: #1b2419;
++  border-bottom: 1px solid #304429;
++  color: #c3e6a3;
++  font-size: 10px;
++  flex-shrink: 0;
++}
++.path-filter-banner code {
++  background: #24331e;
++  padding: 1px 5px;
++  border-radius: 3px;
++  color: #dcf8bf;
++}
++.filter-clear-link {
++  margin-left: auto;
++  font-size: 10px;
++  color: #9ec57f;
++  text-decoration: underline;
++  text-underline-offset: 2px;
++}
++.branch-compare-bar {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  flex-wrap: wrap;
++  padding: 8px 14px;
++  background: #141923;
++  border-bottom: 1px solid #28303e;
++  flex-shrink: 0;
++}
++.branch-select-label {
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  font-size: 10px;
++  color: #8a97ab;
++}
++.branch-select-label select {
++  padding: 4px 8px;
++  font-size: 10px;
++  max-width: 180px;
++}
++.compare-summary {
++  font-size: 10px;
++  color: #96a4b8;
++  margin-left: auto;
++}
++.compare-summary strong {
++  color: #d6e4cc;
++}
++.active-filter-btn {
++  background: #25331d;
++  border-color: #4a6837;
++  color: #ccf5a4;
++}
++.ref.compare-ahead {
++  background: #22351d;
++  border-color: #3f6332;
++  color: #bdf08f;
++}
++.ref.compare-behind {
++  background: #36252c;
++  border-color: #5b3b49;
++  color: #eeb0c4;
++}
++.ref.compare-base {
++  background: #212e3d;
++  border-color: #39506b;
++  color: #9ec9f8;
++}
++.file-viewer-controls {
++  gap: 6px;
++}
++.diff-nav-group {
++  display: inline-flex;
++  align-items: center;
++  gap: 2px;
++  background: #10141b;
++  border: 1px solid #2b3440;
++  border-radius: 5px;
++  padding: 1px 4px;
++}
++.diff-nav-count {
++  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
++  font-size: 10px;
++  color: #95a3b8;
++  min-width: 24px;
++  text-align: center;
++}
++.dock-file-sidebar {
++  border-right: 0;
++  background: transparent;
++  flex: 1;
++  min-height: 0;
++  overflow: hidden;
++  padding: 10px;
++}
++.dock-file-sidebar .file-tree {
++  max-height: none;
++  flex: 1;
++  min-height: 0;
++}
++.dock-staging {
++  flex: 1;
++  min-height: 0;
++  display: flex;
++  flex-direction: column;
++  padding: 10px 14px 14px;
++  overflow: auto;
++}
++.staging-list {
++  flex: 1;
++  min-height: 0;
++  overflow: auto;
++}
++.stage-file-link {
++  color: #c9d5e6;
++  padding: 0;
++  font-size: 11px;
++}
++.stage-file-link:hover {
++  color: var(--green);
++  text-decoration: underline;
++}
++.stage-row.active .stage-file-link {
++  color: var(--green);
++}
++.inspector-files-header {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 8px;
++  padding: 0 6px 8px;
++}
++.inspector-files-header h4 {
++  padding: 0;
++  gap: 6px;
++}
++.changed-files-tree {
++  display: flex;
++  flex-direction: column;
++  gap: 1px;
++}
++.changed-tree-row {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  border-radius: 4px;
++  padding: 3px 6px 3px 0;
++  min-width: 0;
++}
++.changed-tree-row:hover {
++  background: #202734;
++}
++.changed-tree-row.active {
++  background: #222b30;
++}
++.changed-tree-row.active .changed-tree-file-btn {
++  color: #bad39f;
++}
++.changed-tree-file-btn {
++  flex: 1;
++  min-width: 0;
++  justify-content: flex-start;
++  padding: 4px 4px;
++  font-size: 11px;
++  color: #97a5b9;
++  text-align: left;
++}
++.changed-tree-meta {
++  display: inline-flex;
++  align-items: center;
++  gap: 8px;
++  flex-shrink: 0;
++  margin-left: auto;
++}
++.changed-status-badge {
++  color: #b5dc8d;
++  font-size: 9px;
++}
++.stage-action-btn {
++  color: #b4d594;
++  font-size: 11px;
++  padding: 2px 6px;
++}
++
+ /* ── Working Files directory tree ── */
+ .changes-grid {
+   display: grid;
+diff --git a/src/types.ts b/src/types.ts
+index 1e1b4e0b2be95bfa2612c6a763bcfeaafa036dbc..245098f9c9b0c748860f47049417789c40e4012e 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -58,3 +58,13 @@ export type Detail = {
+   changed: { path: string; before: string; after: string }[];
+   refs: string[];
+ };
++export type BranchComparison = {
++  base: string;
++  compare: string;
++  baseOid: string;
++  compareOid: string;
++  mergeBase: string | null;
++  aheadOids: string[];
++  behindOids: string[];
++  commits: Commit[];
++};
+diff --git a/src/urlState.ts b/src/urlState.ts
+index a73192624795c789798a2203c09ad9234dd3af49..6a5824b1f1a1968a320269a23c835594479fe27a 100644
+--- a/src/urlState.ts
++++ b/src/urlState.ts
+@@ -18,7 +18,9 @@ export interface UrlState {
+   ws?: string;
+   view?: ViewName;
+   commit?: string;
+-  compare?: string;
++  base?: string;
++  head?: string;
++  path?: string;
+   file?: string;
+   q?: string;
+   modal?: LinkableModal;
+@@ -50,8 +52,14 @@ export function parseUrlState(search: string): UrlState {
+   const commit = params.get("commit")?.trim();
+   if (commit) state.commit = commit;
+ 
+-  const compare = params.get("compare")?.trim();
+-  if (compare) state.compare = compare;
++  const base = params.get("base")?.trim();
++  if (base) state.base = base;
++
++  const head = params.get("head")?.trim();
++  if (head) state.head = head;
++
++  const path = params.get("path")?.trim();
++  if (path) state.path = path;
+ 
+   const file = params.get("file")?.trim();
+   if (file) state.file = file;
+@@ -84,8 +92,14 @@ export function serializeUrlState(
+   const slug = state.view ? viewToSlug(state.view) : undefined;
+   if (slug && slug !== "history") params.set("view", slug);
+   if (state.commit) params.set("commit", state.commit);
+-  if (state.compare && (!state.view || state.view === "History")) {
+-    params.set("compare", state.compare);
++  if (state.base && (!state.view || state.view === "History")) {
++    params.set("base", state.base);
++  }
++  if (state.head && (!state.view || state.view === "History")) {
++    params.set("head", state.head);
++  }
++  if (state.path && (!state.view || state.view === "History")) {
++    params.set("path", state.path);
+   }
+   if (state.file) params.set("file", state.file);
+   if (state.q && (!state.view || state.view === "History")) {
+@@ -104,7 +118,9 @@ export function urlStatesEqual(a: UrlState, b: UrlState): boolean {
+     (a.ws || "") === (b.ws || "") &&
+     (a.view || "History") === (b.view || "History") &&
+     (a.commit || "") === (b.commit || "") &&
+-    (a.compare || "") === (b.compare || "") &&
++    (a.base || "") === (b.base || "") &&
++    (a.head || "") === (b.head || "") &&
++    (a.path || "") === (b.path || "") &&
+     (a.file || "") === (b.file || "") &&
+     (a.q || "") === (b.q || "") &&
+     (a.modal || "") === (b.modal || "")
+diff --git a/tests/engine.test.ts b/tests/engine.test.ts
+index f5bece71970c6e8e0dead2fb1859ce17c36f571f..e837839349a70a44f89efe32fb72079f83d91907 100644
+--- a/tests/engine.test.ts
++++ b/tests/engine.test.ts
+@@ -4,7 +4,7 @@ import os from "node:os";
+ import path from "node:path";
+ import * as git from "isomorphic-git";
+ import { Engine } from "../src/engine";
+-import { mergeText, topo, layout, safePath } from "../src/algorithms";
++import { mergeText, topo, layout, safePath, filterCommitGraph } from "../src/algorithms";
+ import { zipSync, strToU8 } from "fflate";
+ let root: string, e: Engine;
+ beforeEach(async () => {
+@@ -208,6 +208,47 @@ describe("real Git repository operations", () => {
+       "dirB/two.txt",
+     ]);
+   });
++  it("filters commits by subtree and file path prefix", async () => {
++    const s = await e.demo();
++    const oids = s.commits.map((c) => c.oid);
++
++    const docsOnly = await e.filterCommitsByPath("docs", oids);
++    expect(docsOnly).toHaveLength(1);
++    const docsCommit = s.commits.find((c) => c.oid === docsOnly[0]);
++    expect(docsCommit?.message).toContain("getting started");
++
++    const searchFile = await e.filterCommitsByPath("src/search.ts", oids);
++    expect(searchFile).toHaveLength(2);
++
++    const srcSubtree = await e.filterCommitsByPath("src/", oids);
++    expect(srcSubtree.length).toBeGreaterThanOrEqual(5);
++    expect(srcSubtree).not.toContain(docsOnly[0]);
++
++    const none = await e.filterCommitsByPath("nonexistent/path", oids);
++    expect(none).toEqual([]);
++  });
++  it("compares two branches with ahead, behind, and merge base commits", async () => {
++    await e.demo();
++    const cmp = await e.compareBranches("main", "feature/dark-mode");
++    expect(cmp.base).toBe("main");
++    expect(cmp.compare).toBe("feature/dark-mode");
++    expect(cmp.mergeBase).toBeTruthy();
++    expect(cmp.aheadOids).toHaveLength(2);
++    expect(cmp.behindOids).toHaveLength(1);
++    expect(cmp.commits.map((c) => c.oid)).toContain(cmp.mergeBase);
++    expect(cmp.commits).toHaveLength(4);
++  });
++  it("checks file existence and content at a specific commit with fileAtCommit", async () => {
++    const s = await e.demo();
++    const headRes = await e.fileAtCommit("src/config.ts", s.head);
++    expect(headRes.exists).toBe(true);
++    expect(headRes.content).toContain('"light"');
++
++    const rootCommit = s.commits[s.commits.length - 1];
++    const missingRes = await e.fileAtCommit("src/config.ts", rootCommit.oid);
++    expect(missingRes.exists).toBe(false);
++    expect(missingRes.content).toBe("");
++  });
+ });
+ describe("merge and graph algorithms", () => {
+   it("merges non-overlapping edits and flags same-line/deletion conflicts", () => {
+@@ -240,4 +281,16 @@ describe("merge and graph algorithms", () => {
+       expect(() => safePath(p)).toThrow();
+     expect(safePath("src/a.ts")).toBe("src/a.ts");
+   });
++  it("reconnects filtered commit graph parents to nearest matching ancestors", () => {
++    const commits = [
++      { oid: "c4", parents: ["c3"], time: 4, message: "4", author: "u" },
++      { oid: "c3", parents: ["c2"], time: 3, message: "3", author: "u" },
++      { oid: "c2", parents: ["c1"], time: 2, message: "2", author: "u" },
++      { oid: "c1", parents: [], time: 1, message: "1", author: "u" },
++    ];
++    const filtered = filterCommitGraph(commits, new Set(["c4", "c1"]));
++    expect(filtered.map((c) => c.oid)).toEqual(["c4", "c1"]);
++    expect(filtered[0].parents).toEqual(["c1"]);
++    expect(filtered[1].parents).toEqual([]);
++  });
+ });
+diff --git a/tests/url-state.test.ts b/tests/url-state.test.ts
+index ef46b274d2f2eda90134459ac24f152aeeadfc7b..7ef836a54f9b793a65781ea0a02e5511f4f959b0 100644
+--- a/tests/url-state.test.ts
++++ b/tests/url-state.test.ts
+@@ -76,5 +76,26 @@ describe("urlState", () => {
+     expect(
+       urlStatesEqual({ ws: "a", view: "History" }, { ws: "a", view: "Terminal" }),
+     ).toBe(false);
++    expect(
++      urlStatesEqual(
++        { ws: "a", view: "History", path: "src/", base: "main", head: "dev" },
++        { ws: "a", view: "History", path: "src/", base: "main", head: "dev" },
++      ),
++    ).toBe(true);
++  });
++
++  it("parses and serializes path filter and branch comparison params", () => {
++    const parsed = parseUrlState(
++      "?ws=demo&base=main&head=feature%2Fdark-mode&path=src%2Fconfig.ts",
++    );
++    expect(parsed).toEqual({
++      ws: "demo",
++      base: "main",
++      head: "feature/dark-mode",
++      path: "src/config.ts",
++    });
++    expect(serializeUrlState(parsed, "/", "")).toBe(
++      "/?ws=demo&base=main&head=feature%2Fdark-mode&path=src%2Fconfig.ts",
++    );
+   });
+ });
+__MCS_RESIDUAL_EOF__
