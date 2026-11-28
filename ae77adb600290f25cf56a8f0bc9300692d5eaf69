@@ -1,0 +1,684 @@
+#!/usr/bin/env bash
+# mcs:version 1
+# mcs:base 3707bad0dc2514537fe039265c33e5c61116de34
+# mcs:tip ae77adb600290f25cf56a8f0bc9300692d5eaf69
+# mcs:base-tree 00e6ac1ae74e9e460d9a586b51e6eea4ca5fcd16
+# mcs:tip-tree 8db1871262ad07e8e7945873313490258cfdd75f
+# mcs:metric bytes
+# mcs:baseline-cost 24664
+# mcs:body-cost 0
+# mcs:residual-cost 24664
+# mcs:total-cost 24664
+# mcs:ratio 1.0000
+# mcs:tools 
+# mcs:model anthropic::claude-haiku-5-5
+set -euo pipefail
+
+# --- MCS BODY ---
+
+# --- MCS RESIDUAL ---
+git apply --binary --allow-empty - <<'__MCS_RESIDUAL_EOF__'
+diff --git a/e2e/app.spec.ts b/e2e/app.spec.ts
+index 9113c0e928b513e0bc56678e23c62c351cf4243b..1033936c878e4ad95052de7fd63ffa2f1df5c8fc 100644
+--- a/e2e/app.spec.ts
++++ b/e2e/app.spec.ts
+@@ -81,16 +81,36 @@ test("real worker, floating nav, dockable history, directory tree, persistence,
+   await page.getByRole("group", { name: "History mode" }).getByRole("button", { name: "All" }).click();
+   await expect(page.locator(".commit-row")).toHaveCount(8);
+ 
++  // Verify tabbed Commit Inspector (Details / Files, Notes hidden when absent, selected tab preserved across commit selections)
++  const inspectorTabs = page.getByRole("tablist", {
++    name: "Commit inspector tabs",
++  });
++  await expect(inspectorTabs.getByRole("tab", { name: "Details" })).toHaveAttribute(
++    "aria-selected",
++    "true",
++  );
++  await expect(inspectorTabs.getByRole("tab", { name: /Notes/ })).toHaveCount(0);
++  await inspectorTabs.getByRole("tab", { name: /Files/ }).click();
++  await expect(inspectorTabs.getByRole("tab", { name: /Files/ })).toHaveAttribute(
++    "aria-selected",
++    "true",
++  );
++
+   // Verify Changed Files Tree/List toggle in Commit Inspector
+   await page.getByRole("group", { name: "Changed files view mode" }).getByRole("button", { name: "Tree" }).click();
+   await expect(page.locator(".inspector-files .changed-files-tree")).toBeVisible();
+   await page.getByRole("group", { name: "Changed files view mode" }).getByRole("button", { name: "List" }).click();
+ 
+-  // Verify selected file is preserved across commit changes (switches to File mode when unchanged in target commit)
++  // Verify selected file AND selected inspector tab are preserved across commit changes (switches to File mode when unchanged in target commit)
+   const initialViewerTitle = await page.locator('[data-panel-id="diff"] h2').textContent();
+   await page.locator(".commit-row", { hasText: "Make search case insensitive" }).click();
++  await expect(inspectorTabs.getByRole("tab", { name: /Files/ })).toHaveAttribute(
++    "aria-selected",
++    "true",
++  );
+   await expect(page.locator('[data-panel-id="diff"] h2')).toHaveText(initialViewerTitle!);
+   await expect(page.getByLabel("Read-only code")).toBeVisible();
++  await inspectorTabs.getByRole("tab", { name: "Details" }).click();
+ 
+   // Verify graph commit nodes are directly selectable
+   const secondNode = page.locator(".graph-node").nth(1);
+@@ -177,11 +197,14 @@ test("real worker, floating nav, dockable history, directory tree, persistence,
+   await page.getByRole("button", { name: "Commit staged" }).click();
+   await expect(page.locator('[data-panel-id="staging"] .stage-row')).toHaveCount(0);
+ 
+-  // Terminal branch creation
++  // Terminal branch creation and git notes
+   await openNavAndClick("Terminal");
+   await page.getByLabel("Git command").fill("git branch release/v2");
+   await page.getByRole("button", { name: "Run command" }).click();
+   await expect(page.locator(".terminal-output")).toContainText("Done.");
++  await page.getByLabel("Git command").fill('git notes add -m "Reviewed in QA"');
++  await page.getByRole("button", { name: "Run command" }).click();
++  await expect(page.locator(".terminal-output")).toContainText("Done.");
+ 
+   // Export backup
+   const download = page.waitForEvent("download");
+@@ -190,8 +213,23 @@ test("real worker, floating nav, dockable history, directory tree, persistence,
+   await d.saveAs("artifacts/atlas.gitscope.zip");
+   expect(d.suggestedFilename()).toContain(".zip");
+ 
+-  // History + offline reload
++  // History + notes tab verification + offline reload
+   await openNavAndClick("History");
++  await page.locator(".commit-row", { hasText: "Add notes" }).click();
++  const notesTab = page
++    .getByRole("tablist", { name: "Commit inspector tabs" })
++    .getByRole("tab", { name: /Notes/ });
++  await expect(notesTab).toBeVisible();
++  await notesTab.click();
++  await expect(page.locator(".inspector-note-text")).toContainText("Reviewed in QA");
++  // Selecting a commit without notes hides the Notes tab and falls back to Details
++  await page.locator(".commit-row", { hasText: "Make search case insensitive" }).click();
++  await expect(notesTab).toHaveCount(0);
++  await expect(
++    page
++      .getByRole("tablist", { name: "Commit inspector tabs" })
++      .getByRole("tab", { name: "Details" }),
++  ).toHaveAttribute("aria-selected", "true");
+   await page.evaluate(async () => {
+     await navigator.serviceWorker.ready;
+   });
+diff --git a/src/engine.ts b/src/engine.ts
+index 0791c716b9ad102df976d43dfd005d1c378b477c..9aa1a055d1e263a4a52b3ed12337cdea81011d96 100644
+--- a/src/engine.ts
++++ b/src/engine.ts
+@@ -12,6 +12,7 @@ import {
+ import type {
+   Snapshot,
+   Commit,
++  CommitNote,
+   Detail,
+   BranchComparison,
+   WorkspaceBackendKind,
+@@ -1052,6 +1053,51 @@ export class Engine {
+     diffs.sort((a, b) => a.path.localeCompare(b.path));
+     return diffs;
+   }
++  private async readNotesForCommit(oid: string): Promise<CommitNote[]> {
++    let noteRefs: string[] = [];
++    try {
++      noteRefs = await git.listRefs({ ...this.ctx, filepath: "refs/notes" });
++    } catch {
++      return [];
++    }
++    if (!noteRefs.length) return [];
++    noteRefs.sort((a, b) =>
++      a === "commits" ? -1 : b === "commits" ? 1 : a.localeCompare(b),
++    );
++    const notes: CommitNote[] = [];
++    for (const name of noteRefs) {
++      try {
++        const raw = await git.readNote({
++          ...this.ctx,
++          ref: `refs/notes/${name}`,
++          oid,
++        });
++        let text: string;
++        try {
++          text = decode(raw);
++        } catch {
++          text = "[Binary note]";
++        }
++        if (text.length > 0) {
++          notes.push({ ref: name, text });
++        }
++      } catch (e: any) {
++        if (
++          e?.code === "NotFoundError" ||
++          e?.name === "NotFoundError" ||
++          e?.code === "ENOENT"
++        ) {
++          continue;
++        }
++        log.warn("Failed to read git note", {
++          ref: `refs/notes/${name}`,
++          oid: oid.slice(0, 7),
++          error: formatError(e),
++        });
++      }
++    }
++    return notes;
++  }
+   async detail(ref: string, compare?: string): Promise<Detail> {
+     const totalStart = performance.now();
+     const oid = await this.oid(ref);
+@@ -1139,10 +1185,13 @@ export class Engine {
+       }
+     }
+ 
++    const notes = compare ? [] : await this.readNotesForCommit(oid);
++
+     const result: Detail = {
+       files: changed.map((c) => c.path),
+       changed,
+       refs,
++      notes,
+     };
+ 
+     // Keep LRU cache bounded
+@@ -1561,7 +1610,7 @@ export class Engine {
+   async terminal(input: string) {
+     const [cmd, op, ...args] = tokenize(input);
+     if (cmd === "help")
+-      return 'Supported: git status, log, add <path|.>, commit -m "message", branch [name], checkout <branch>, merge <branch>, cherry-pick <oid>, tag <name>. No system shell, network, reset or push.';
++      return 'Supported: git status, log, add <path|.>, commit -m "message", branch [name], checkout <branch>, merge <branch>, cherry-pick <oid>, tag <name>, notes <show|add -m "note"|remove> [ref]. No system shell, network, reset or push.';
+     if (cmd !== "git")
+       throw Error("Only supported git commands are available. Type help.");
+     switch (op) {
+@@ -1603,6 +1652,41 @@ export class Engine {
+       case "tag":
+         await this.tag(args[0]);
+         break;
++      case "notes": {
++        const sub = args[0] || "show";
++        if (sub === "show") {
++          const targetOid = await this.oid(args[1] || "HEAD");
++          const notes = await this.readNotesForCommit(targetOid);
++          return notes.length
++            ? notes.map((n) => n.text).join("\n\n")
++            : "No notes found for commit.";
++        }
++        if (sub === "add") {
++          if (args[1] !== "-m" || !args[2])
++            throw Error('Use git notes add -m "note" [ref]');
++          const targetOid = await this.oid(args[3] || "HEAD");
++          await git.addNote({
++            ...this.ctx,
++            oid: targetOid,
++            note: args[2],
++            force: true,
++            author,
++          });
++          this.resetCaches();
++          break;
++        }
++        if (sub === "remove") {
++          const targetOid = await this.oid(args[1] || "HEAD");
++          await git.removeNote({
++            ...this.ctx,
++            oid: targetOid,
++            author,
++          });
++          this.resetCaches();
++          break;
++        }
++        throw Error('Use git notes <show|add -m "note"|remove> [ref]');
++      }
+       default:
+         throw Error(
+           "Unsupported command. Type help for the supported commands.",
+diff --git a/src/main.tsx b/src/main.tsx
+index b32fc457dc1c2013f788412b3a9976882c8a4554..a3dcb24a420334aed489f7b4fd4da6141f143a4c 100644
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -111,6 +111,9 @@ function App() {
+     [inspectorFilesView, setInspectorFilesView] = useState<"list" | "tree">(
+       "list",
+     ),
++    [inspectorTab, setInspectorTab] = useState<"details" | "files" | "notes">(
++      "details",
++    ),
+     [unchangedFile, setUnchangedFile] = useState<{
+       path: string;
+       content: string;
+@@ -932,8 +935,7 @@ function App() {
+     };
+   }, [
+     selected,
+-    s?.id,
+-    s?.head,
++    s,
+     branchDiffActive,
+     historyMode,
+     branchComparison,
+@@ -1075,6 +1077,79 @@ function App() {
+     s?.status.filter((x) => x.head !== x.work || x.work !== x.stage).length ||
+     0;
+ 
++  const isBranchDiffInspector =
++    branchDiffActive && historyMode === "compare" && Boolean(branchComparison);
++  const commitNotes = !isBranchDiffInspector ? detail?.notes || [] : [];
++  const hasCommitNotes = commitNotes.length > 0;
++  const effectiveInspectorTab =
++    inspectorTab === "notes" && !hasCommitNotes ? "details" : inspectorTab;
++
++  const renderInspectorTabs = () => (
++    <div
++      className="inspector-tabs"
++      role="tablist"
++      aria-label="Commit inspector tabs"
++    >
++      <button
++        type="button"
++        role="tab"
++        aria-selected={effectiveInspectorTab === "details"}
++        className={
++          "inspector-tab " +
++          (effectiveInspectorTab === "details" ? "active" : "")
++        }
++        onClick={() => setInspectorTab("details")}
++      >
++        Details
++      </button>
++      <button
++        type="button"
++        role="tab"
++        aria-selected={effectiveInspectorTab === "files"}
++        className={
++          "inspector-tab " +
++          (effectiveInspectorTab === "files" ? "active" : "")
++        }
++        onClick={() => setInspectorTab("files")}
++      >
++        Files
++        <span className="inspector-tab-count">
++          {detailLoading ? "…" : (detail?.changed.length ?? 0)}
++        </span>
++      </button>
++      {hasCommitNotes && (
++        <button
++          type="button"
++          role="tab"
++          aria-selected={effectiveInspectorTab === "notes"}
++          className={
++            "inspector-tab " +
++            (effectiveInspectorTab === "notes" ? "active" : "")
++          }
++          onClick={() => setInspectorTab("notes")}
++        >
++          Notes
++          {commitNotes.length > 1 && (
++            <span className="inspector-tab-count">{commitNotes.length}</span>
++          )}
++        </button>
++      )}
++    </div>
++  );
++
++  const renderInspectorNotes = () => (
++    <div className="inspector-notes">
++      {commitNotes.map((note) => (
++        <div className="inspector-note-card" key={note.ref}>
++          <div className="inspector-note-ref">
++            <code>refs/notes/{note.ref}</code>
++          </div>
++          <pre className="inspector-note-text">{note.text}</pre>
++        </div>
++      ))}
++    </div>
++  );
++
+   const renderInspectorChangedFiles = () => {
+     const items = detail?.changed || [];
+     const onPickFile = (f: { path: string }) => {
+@@ -1460,83 +1535,110 @@ function App() {
+               <GitCommitHorizontal size={15} />
+             ),
+           content:
+-            branchDiffActive && historyMode === "compare" && branchComparison ? (
+-              <div className="inspector-scroll">
+-                <div className="inspector-body">
+-                  <span className="pill hash">
+-                    {branchComparison.base} … {branchComparison.compare}
+-                  </span>
+-                  <h3>
+-                    Combined branch diff ({branchComparison.aheadOids.length}{" "}
+-                    ahead, {branchComparison.behindOids.length} behind)
+-                  </h3>
+-                  <dl>
+-                    <dt>Base</dt>
+-                    <dd>
+-                      {branchComparison.base} (
+-                      <code>{branchComparison.baseOid.slice(0, 7)}</code>)
+-                    </dd>
+-                    <dt>Compare</dt>
+-                    <dd>
+-                      {branchComparison.compare} (
+-                      <code>{branchComparison.compareOid.slice(0, 7)}</code>)
+-                    </dd>
+-                    <dt>Merge base</dt>
+-                    <dd>
+-                      {branchComparison.mergeBase ? (
+-                        <code>{branchComparison.mergeBase.slice(0, 7)}</code>
+-                      ) : (
+-                        "None"
+-                      )}
+-                    </dd>
+-                  </dl>
++            isBranchDiffInspector && branchComparison ? (
++              <div className="inspector-tabs-container">
++                {renderInspectorTabs()}
++                <div className="inspector-scroll" role="tabpanel">
++                  {effectiveInspectorTab === "files" ? (
++                    renderInspectorChangedFiles()
++                  ) : (
++                    <div className="inspector-body">
++                      <span className="pill hash">
++                        {branchComparison.base} … {branchComparison.compare}
++                      </span>
++                      <h3>
++                        Combined branch diff (
++                        {branchComparison.aheadOids.length} ahead,{" "}
++                        {branchComparison.behindOids.length} behind)
++                      </h3>
++                      <dl>
++                        <dt>Base</dt>
++                        <dd>
++                          {branchComparison.base} (
++                          <code>{branchComparison.baseOid.slice(0, 7)}</code>)
++                        </dd>
++                        <dt>Compare</dt>
++                        <dd>
++                          {branchComparison.compare} (
++                          <code>{branchComparison.compareOid.slice(0, 7)}</code>
++                          )
++                        </dd>
++                        <dt>Merge base</dt>
++                        <dd>
++                          {branchComparison.mergeBase ? (
++                            <code>
++                              {branchComparison.mergeBase.slice(0, 7)}
++                            </code>
++                          ) : (
++                            "None"
++                          )}
++                        </dd>
++                      </dl>
++                    </div>
++                  )}
+                 </div>
+-                {renderInspectorChangedFiles()}
+               </div>
+             ) : selectedCommit ? (
+-              <div className="inspector-scroll">
+-                <div className="inspector-body">
+-                  <span className="pill hash">{selected.slice(0, 7)}</span>
+-                  {selected === s.head && <span className="pill">HEAD</span>}
+-                  <h3>{selectedCommit.message}</h3>
+-                  <div className="author-line">
+-                    <span className="avatar">
+-                      {selectedCommit.author.slice(0, 2).toUpperCase()}
+-                    </span>
+-                    <div>
+-                      {selectedCommit.author}
+-                      <small>
+-                        {new Date(selectedCommit.time * 1000).toLocaleString()}
+-                      </small>
++              <div className="inspector-tabs-container">
++                {renderInspectorTabs()}
++                <div className="inspector-scroll" role="tabpanel">
++                  {effectiveInspectorTab === "files" ? (
++                    renderInspectorChangedFiles()
++                  ) : effectiveInspectorTab === "notes" ? (
++                    renderInspectorNotes()
++                  ) : (
++                    <div className="inspector-body">
++                      <span className="pill hash">{selected.slice(0, 7)}</span>
++                      {selected === s.head && <span className="pill">HEAD</span>}
++                      <h3>{selectedCommit.message}</h3>
++                      <div className="author-line">
++                        <span className="avatar">
++                          {selectedCommit.author.slice(0, 2).toUpperCase()}
++                        </span>
++                        <div>
++                          {selectedCommit.author}
++                          <small>
++                            {new Date(
++                              selectedCommit.time * 1000,
++                            ).toLocaleString()}
++                          </small>
++                        </div>
++                      </div>
++                      <dl>
++                        <dt>Parents</dt>
++                        <dd>
++                          {selectedCommit.parents.length
++                            ? selectedCommit.parents.map((p) => (
++                                <button
++                                  key={p}
++                                  onClick={() => selectCommit(p)}
++                                >
++                                  <code>{p.slice(0, 7)}</code>
++                                </button>
++                              ))
++                            : "Root commit"}
++                        </dd>
++                        <dt>Current refs</dt>
++                        <dd>
++                          {detail?.refs.join(", ") || "No branch / tag tip"}
++                        </dd>
++                      </dl>
++                      <button
++                        className="secondary full"
++                        onClick={() => {
++                          navigator.clipboard
++                            .writeText(selected)
++                            .then(() => setToast("Full commit hash copied."))
++                            .catch(() =>
++                              setError("Clipboard access unavailable."),
++                            );
++                        }}
++                      >
++                        Copy full commit hash
++                      </button>
+                     </div>
+-                  </div>
+-                  <dl>
+-                    <dt>Parents</dt>
+-                    <dd>
+-                      {selectedCommit.parents.length
+-                        ? selectedCommit.parents.map((p) => (
+-                            <button key={p} onClick={() => selectCommit(p)}>
+-                              <code>{p.slice(0, 7)}</code>
+-                            </button>
+-                          ))
+-                        : "Root commit"}
+-                    </dd>
+-                    <dt>Current refs</dt>
+-                    <dd>{detail?.refs.join(", ") || "No branch / tag tip"}</dd>
+-                  </dl>
+-                  <button
+-                    className="secondary full"
+-                    onClick={() => {
+-                      navigator.clipboard
+-                        .writeText(selected)
+-                        .then(() => setToast("Full commit hash copied."))
+-                        .catch(() => setError("Clipboard access unavailable."));
+-                    }}
+-                  >
+-                    Copy full commit hash
+-                  </button>
++                  )}
+                 </div>
+-                {renderInspectorChangedFiles()}
+               </div>
+             ) : (
+               <p className="muted pad">Select a commit in the graph.</p>
+diff --git a/src/style.css b/src/style.css
+index 2261691a0db266803162e3e96f68089228b255d9..bdf3db5bba6d182ed2f9e7a1255195bb3dbbaa29 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -750,6 +750,53 @@ main {
+   display: flex;
+   flex-direction: column;
+ }
++.inspector-tabs-container {
++  flex: 1;
++  min-height: 0;
++  display: flex;
++  flex-direction: column;
++  overflow: hidden;
++}
++.inspector-tabs {
++  display: flex;
++  align-items: stretch;
++  gap: 4px;
++  padding: 0 10px;
++  background: #141820;
++  border-bottom: 1px solid var(--border);
++  flex-shrink: 0;
++}
++.inspector-tab {
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  padding: 9px 10px 7px;
++  font-size: 11px;
++  font-weight: 500;
++  color: #8a97aa;
++  border-bottom: 2px solid transparent;
++  border-radius: 0;
++  white-space: nowrap;
++}
++.inspector-tab:hover {
++  color: #e6ecf5;
++}
++.inspector-tab.active {
++  color: #c8f39d;
++  border-bottom-color: var(--green);
++}
++.inspector-tab-count {
++  font-size: 9px;
++  line-height: 1;
++  padding: 2px 5px;
++  border-radius: 999px;
++  background: #232a36;
++  color: #9aa7ba;
++}
++.inspector-tab.active .inspector-tab-count {
++  background: #25331d;
++  color: #c8f39d;
++}
+ .inspector-scroll {
+   flex: 1;
+   min-height: 0;
+@@ -1209,8 +1256,36 @@ main {
+   padding: 0 3px;
+ }
+ .inspector-files {
+-  border-top: 1px solid var(--border);
+-  padding: 14px 10px;
++  padding: 12px 10px;
++}
++.inspector-notes {
++  padding: 12px 14px;
++  display: flex;
++  flex-direction: column;
++  gap: 12px;
++}
++.inspector-note-card {
++  background: #141922;
++  border: 1px solid var(--border);
++  border-radius: 6px;
++  overflow: hidden;
++}
++.inspector-note-ref {
++  padding: 6px 10px;
++  border-bottom: 1px solid var(--border);
++  background: #181e28;
++  font-size: 10px;
++  color: #8a97aa;
++}
++.inspector-note-text {
++  margin: 0;
++  padding: 10px 12px;
++  font-family: Consolas, monospace;
++  font-size: 11px;
++  line-height: 1.5;
++  color: #d6e1ee;
++  white-space: pre-wrap;
++  overflow-wrap: anywhere;
+ }
+ .inspector-files h4 {
+   font-size: 8px;
+diff --git a/src/types.ts b/src/types.ts
+index 245098f9c9b0c748860f47049417789c40e4012e..12237c7b4e51e3ca4246c1ed4d7cf3f09b765f39 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -53,10 +53,15 @@ export type Snapshot = {
+   status: Entry[];
+   files: string[];
+ };
++export type CommitNote = {
++  ref: string;
++  text: string;
++};
+ export type Detail = {
+   files: string[];
+   changed: { path: string; before: string; after: string }[];
+   refs: string[];
++  notes: CommitNote[];
+ };
+ export type BranchComparison = {
+   base: string;
+diff --git a/tests/engine.test.ts b/tests/engine.test.ts
+index e837839349a70a44f89efe32fb72079f83d91907..7f1910c5359c9a7446e6fb51780fd3f9e1e5aa35 100644
+--- a/tests/engine.test.ts
++++ b/tests/engine.test.ts
+@@ -249,6 +249,42 @@ describe("real Git repository operations", () => {
+     expect(missingRes.exists).toBe(false);
+     expect(missingRes.content).toBe("");
+   });
++  it("reads git notes across refs in commit detail and omits them for commits without notes", async () => {
++    await e.create("notes-repo");
++    await e.save("a.txt", "v1\n");
++    await e.stage(".");
++    const first = await e.commit("first commit");
++    await e.save("a.txt", "v2\n");
++    await e.stage(".");
++    const second = await e.commit("second commit");
++
++    expect((await e.detail(first.head)).notes).toEqual([]);
++    expect((await e.detail(second.head)).notes).toEqual([]);
++
++    await e.terminal(`git notes add -m "Release note for v2" ${second.head}`);
++    await git.addNote({
++      fs: e.fs,
++      dir: e.dir,
++      ref: "refs/notes/review",
++      oid: second.head,
++      note: "Approved by reviewer",
++      author: { name: "Reviewer", email: "rev@example.com" },
++    });
++    // Clear cache via refresh so newly added custom note ref is picked up
++    await e.refresh();
++
++    const secondDetail = await e.detail(second.head);
++    expect(secondDetail.notes).toEqual([
++      { ref: "commits", text: "Release note for v2" },
++      { ref: "review", text: "Approved by reviewer" },
++    ]);
++    expect((await e.detail(first.head)).notes).toEqual([]);
++    // Branch diff (compare mode) should not attach single-commit notes
++    expect((await e.detail(second.head, first.head)).notes).toEqual([]);
++    expect(await e.terminal(`git notes show ${second.head}`)).toContain(
++      "Release note for v2",
++    );
++  });
+ });
+ describe("merge and graph algorithms", () => {
+   it("merges non-overlapping edits and flags same-line/deletion conflicts", () => {
+__MCS_RESIDUAL_EOF__
