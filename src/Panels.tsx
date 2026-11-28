@@ -393,10 +393,6 @@ export function Changes({
               New file
             </button>
           </form>
-          <div className="note">
-            Files stay in this browser. Export a ZIP backup before clearing site
-            data.
-          </div>
         </aside>
       ),
     },

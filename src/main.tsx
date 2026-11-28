@@ -12,13 +12,11 @@ import {
   ChevronDown,
   Plus,
   ArrowRight,
-  ArrowUpRight,
   ArrowUp,
   ArrowDown,
   ArrowLeftRight,
   Download,
   Upload,
-  HardDrive,
   Check,
   X,
   FileCode2,
@@ -1985,18 +1983,12 @@ function App() {
                 Install app
               </button>
             )}
-            <span className="connection">
-              <span className="dot green" />
-              {offline ? "Offline workspace" : "Local-first"}
-            </span>
-            <a
-              href="https://github.com/SimiaCryptus/gitscope"
-              target="_blank"
-              rel="noreferrer"
-              className="source-link"
-            >
-              Source <ArrowUpRight size={13} />
-            </a>
+            {offline && (
+              <span className="connection">
+                <span className="dot" />
+                Offline
+              </span>
+            )}
             <button
               className="icon-button"
               aria-label="About GitScope"
@@ -2009,19 +2001,7 @@ function App() {
         </header>
         <main>
           <div className="page-title">
-            <div>
-              <span className="eyebrow">
-                SEE THE HISTORY. UNDERSTAND THE CHANGE.
-              </span>
-              <h1>
-                {view === "History" ? "Your repository, in perspective." : view}
-              </h1>
-              <p>
-                {view === "History"
-                  ? "Explore the connections behind your code. Every branch, every decision, every commit."
-                  : "Real Git objects. A safer space to explore what happens next."}
-              </p>
-            </div>
+            <h1>{view}</h1>
             <div className="toolbar">
               <input
                 ref={upload}
@@ -2185,21 +2165,6 @@ function App() {
               </>
             )
           )}
-          <footer>
-            <span>
-              <HardDrive size={13} />
-              Stored on this device · Export backups to keep your work
-            </span>
-            <span>
-              GitScope <span className="version">v1.0</span> ·{" "}
-              <button
-                className="footer-about"
-                onClick={() => openModal("about")}
-              >
-                About &amp; attribution
-              </button>
-            </span>
-          </footer>
         </main>
         <div className="statusbar">
           <span>
@@ -2216,12 +2181,6 @@ function App() {
                 Worker ready
               </>
             )}
-          </span>
-          <span className="status-right">
-            {s?.backend === "local-fs"
-              ? "Local disk · File System Access API"
-              : "IndexedDB persistence"}{" "}
-            <span className="dot green" />
           </span>
         </div>
       </div>

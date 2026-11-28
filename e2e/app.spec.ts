@@ -26,7 +26,7 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
 
   await page.goto("./");
   await expect(
-    page.getByRole("heading", { name: "Your repository, in perspective." }),
+    page.getByRole("heading", { name: "History" }),
   ).toBeVisible();
   await expect(page.locator(".commit-row")).toHaveCount(8, { timeout: 30000 });
   await expect(page.locator(".monaco-diff-editor")).toBeVisible();
@@ -174,7 +174,7 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   // Verify browser Back / Forward and Reload preserve view state
   await page.goBack();
   await expect(
-    page.getByRole("heading", { name: "Your repository, in perspective." }),
+    page.getByRole("heading", { name: "History" }),
   ).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL(/view=files/);
