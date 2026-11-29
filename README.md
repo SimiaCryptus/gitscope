@@ -6,7 +6,8 @@ A local-first visual Git workspace and installable PWA running real Git objects 
 
 [Open GitScope](https://gitscope.cognotik.com/) · [Source](https://github.com/SimiaCryptus/gitscope)
 
-![GitScope repository workspace](docs/workspace.png)
+![GitScope repository workspace](demo/screenshots/01-history-overview.png)
+[UI Tour](demo/report.md)
 
 ## Quick start
 
