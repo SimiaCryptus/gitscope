@@ -1133,6 +1133,17 @@ main {
   color: #ddbf7f;
   border-color: #514834;
 }
+.ref.mcs,
+.pill.mcs {
+  background: #173238;
+  color: #8ce3ee;
+  border: 1px solid #2b5a64;
+}
+.ref.mcs-lang {
+  background: #1f2734;
+  color: #9cb0c9;
+  border-color: #364357;
+}
 .head-label {
   font-size: 7px;
   letter-spacing: 1px;
@@ -1261,11 +1272,26 @@ main {
   overflow: hidden;
 }
 .inspector-note-ref {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--border);
   background: #181e28;
   font-size: 10px;
   color: #8a97aa;
+}
+.inspector-note-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.inspector-note-script {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 .inspector-note-text {
   margin: 0;

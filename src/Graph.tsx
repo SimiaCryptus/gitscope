@@ -1,6 +1,10 @@
 import { useMemo } from "react";
 import { linkVertical } from "d3";
-import { layout } from "./algorithms";
+import {
+  formatCompressionPct,
+  formatMcsTooltip,
+  layout,
+} from "./algorithms";
 import type { Commit, Snapshot } from "./types";
 
 const colors = ["#b5f477", "#b69bff", "#70c6ff", "#ffb580", "#fb92bc"];
@@ -148,11 +152,20 @@ export default function Graph({
                   {(nodeBranches.length > 0 ||
                     nodeTags.length > 0 ||
                     snapshot.head === n.oid ||
-                    badge) && (
+                    badge ||
+                    n.mcs) && (
                     <span className="ref-list">
                       {badge && (
                         <em className={`ref compare-${badge.kind}`}>
                           {badge.label}
+                        </em>
+                      )}
+                      {n.mcs && (
+                        <em
+                          className="ref mcs"
+                          title={formatMcsTooltip(n.mcs)}
+                        >
+                          MCS {formatCompressionPct(n.mcs.compressionPct)}
                         </em>
                       )}
                       {nodeBranches.map((b) => (

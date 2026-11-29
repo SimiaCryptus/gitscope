@@ -4,6 +4,7 @@ import "monaco-editor/languages/definitions/typescript/register";
 import "monaco-editor/languages/definitions/javascript/register";
 import "monaco-editor/languages/definitions/css/register";
 import "monaco-editor/languages/definitions/markdown/register";
+import "monaco-editor/languages/definitions/shell/register";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 (self as any).MonacoEnvironment = { getWorker: () => new EditorWorker() };
 const language = (path: string) =>
@@ -13,7 +14,9 @@ const language = (path: string) =>
       ? "css"
       : path.endsWith(".md")
         ? "markdown"
-        : "plaintext";
+        : path.endsWith(".sh") || path.endsWith(".bash")
+          ? "shell"
+          : "plaintext";
 export interface DiffHandle {
   nextChange: () => void;
   prevChange: () => void;

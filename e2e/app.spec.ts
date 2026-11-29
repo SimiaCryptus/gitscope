@@ -205,6 +205,9 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.getByLabel("Git command").fill('git notes add -m "Reviewed in QA"');
   await page.getByRole("button", { name: "Run command" }).click();
   await expect(page.locator(".terminal-output")).toContainText("Done.");
+  await page.getByLabel("Git command").fill('git notes --ref=mcs add -m "# mcs:ratio 0.5292"');
+  await page.getByRole("button", { name: "Run command" }).click();
+  await expect(page.locator(".terminal-output")).toContainText("Done.");
 
   // Export backup
   const download = page.waitForEvent("download");
@@ -213,15 +216,19 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await d.saveAs("artifacts/atlas.gitscope.zip");
   expect(d.suggestedFilename()).toContain(".zip");
 
-  // History + notes tab verification + offline reload
+  // History + notes tab verification + MCS badge & shell script formatting + offline reload
   await openNavAndClick("History");
-  await page.locator(".commit-row", { hasText: "Add notes" }).click();
+  const addNotesRow = page.locator(".commit-row", { hasText: "Add notes" });
+  await expect(addNotesRow.locator(".ref.mcs")).toHaveText("MCS 47.1%");
+  await addNotesRow.click();
+  await expect(page.locator(".inspector-body .pill.mcs")).toHaveText("MCS 47.1%");
   const notesTab = page
     .getByRole("tablist", { name: "Commit inspector tabs" })
     .getByRole("tab", { name: /Notes/ });
   await expect(notesTab).toBeVisible();
   await notesTab.click();
   await expect(page.locator(".inspector-note-text")).toContainText("Reviewed in QA");
+  await expect(page.locator('.inspector-note-script[data-language="shell"] .monaco-editor')).toBeVisible();
   // Selecting a commit without notes hides the Notes tab and falls back to Details
   await page.locator(".commit-row", { hasText: "Make search case insensitive" }).click();
   await expect(notesTab).toHaveCount(0);

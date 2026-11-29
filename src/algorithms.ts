@@ -1,5 +1,5 @@
 import { merge } from "node-diff3";
-import type { Commit } from "./types";
+import type { Commit, McsMetadata } from "./types";
 export function safePath(path: string) {
   if (
     !path ||
@@ -131,4 +131,80 @@ export function tokenize(input: string) {
   const parts = input.match(/"[^"\n]*"|'[^'\n]*'|[^\s]+/g) || [];
   if (parts.join("").split('"').length % 2 === 0) throw Error("Unclosed quote");
   return parts.map((p) => p.replace(/^["']|["']$/g, ""));
+}
+
+const MCS_HEADER_LINE_RE = /^#\s*mcs:([a-z0-9-]+)\s+(.+?)\s*$/i;
+
+export function parseMcsHeader(text: string): McsMetadata | null {
+  const fields: Record<string, string> = {};
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) continue;
+    if (i === 0 && trimmed.startsWith("#!")) continue;
+    if (!trimmed.startsWith("#")) break;
+    const match = MCS_HEADER_LINE_RE.exec(trimmed);
+    if (match) {
+      fields[match[1].toLowerCase()] = match[2];
+    }
+  }
+
+  const parseNum = (key: string): number | undefined => {
+    const raw = fields[key];
+    if (raw === undefined) return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : undefined;
+  };
+
+  const baselineCost = parseNum("baseline-cost");
+  const bodyCost = parseNum("body-cost");
+  const residualCost = parseNum("residual-cost");
+  const totalCost = parseNum("total-cost");
+  let ratio = parseNum("ratio");
+
+  if (
+    ratio === undefined &&
+    baselineCost !== undefined &&
+    baselineCost > 0 &&
+    totalCost !== undefined
+  ) {
+    ratio = totalCost / baselineCost;
+  }
+
+  if (ratio === undefined || !Number.isFinite(ratio)) {
+    return null;
+  }
+
+  const compressionPct = (1 - ratio) * 100;
+  return {
+    ratio,
+    compressionPct,
+    ...(baselineCost !== undefined ? { baselineCost } : {}),
+    ...(bodyCost !== undefined ? { bodyCost } : {}),
+    ...(residualCost !== undefined ? { residualCost } : {}),
+    ...(totalCost !== undefined ? { totalCost } : {}),
+    ...(fields.metric ? { metric: fields.metric } : {}),
+    ...(fields.tools ? { tools: fields.tools } : {}),
+    ...(fields.model ? { model: fields.model } : {}),
+  };
+}
+
+export function formatCompressionPct(compressionPct: number): string {
+  const rounded = Math.round(compressionPct * 10) / 10;
+  return `${Object.is(rounded, -0) ? 0 : rounded}%`;
+}
+
+export function formatMcsTooltip(mcs: McsMetadata): string {
+  const parts = [
+    `MCS compression: ${formatCompressionPct(mcs.compressionPct)} (ratio ${mcs.ratio.toFixed(4)})`,
+  ];
+  if (mcs.totalCost !== undefined && mcs.baselineCost !== undefined) {
+    const unit = mcs.metric ? ` ${mcs.metric}` : "";
+    parts.push(
+      `${mcs.totalCost.toLocaleString()} / ${mcs.baselineCost.toLocaleString()}${unit}`,
+    );
+  }
+  if (mcs.tools) parts.push(`tools: ${mcs.tools}`);
+  if (mcs.model) parts.push(`model: ${mcs.model}`);
+  return parts.join(" · ");
 }

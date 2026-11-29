@@ -33,7 +33,12 @@ import {
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
 import { rpc, rpcCancelable, useStore } from "./store";
-import { filterCommitGraph } from "./algorithms";
+import {
+  filterCommitGraph,
+  formatCompressionPct,
+  formatMcsTooltip,
+  parseMcsHeader,
+} from "./algorithms";
 import { requestLocalWorkspacePermission } from "./fs/registry";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { AboutModal } from "./AboutModal";
@@ -1137,14 +1142,48 @@ function App() {
 
   const renderInspectorNotes = () => (
     <div className="inspector-notes">
-      {commitNotes.map((note) => (
-        <div className="inspector-note-card" key={note.ref}>
-          <div className="inspector-note-ref">
-            <code>refs/notes/{note.ref}</code>
+      {commitNotes.map((note) => {
+        const isMcs = note.ref === "mcs";
+        const mcsMeta = isMcs ? parseMcsHeader(note.text) : null;
+        const scriptHeight = isMcs
+          ? `${Math.min(460, Math.max(200, note.text.split(/\r?\n/).length * 19 + 28))}px`
+          : undefined;
+        return (
+          <div className="inspector-note-card" key={note.ref}>
+            <div className="inspector-note-ref">
+              <code>refs/notes/{note.ref}</code>
+              {isMcs && (
+                <span className="inspector-note-badges">
+                  <span className="ref mcs-lang">bash</span>
+                  {mcsMeta && (
+                    <span
+                      className="ref mcs"
+                      title={formatMcsTooltip(mcsMeta)}
+                    >
+                      MCS {formatCompressionPct(mcsMeta.compressionPct)}
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+            {isMcs ? (
+              <div
+                className="inspector-note-script"
+                data-language="shell"
+              >
+                <Code
+                  value={note.text}
+                  path="mcs.sh"
+                  readOnly
+                  height={scriptHeight}
+                />
+              </div>
+            ) : (
+              <pre className="inspector-note-text">{note.text}</pre>
+            )}
           </div>
-          <pre className="inspector-note-text">{note.text}</pre>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 
@@ -1588,6 +1627,14 @@ function App() {
                     <div className="inspector-body">
                       <span className="pill hash">{selected.slice(0, 7)}</span>
                       {selected === s.head && <span className="pill">HEAD</span>}
+                      {selectedCommit.mcs && (
+                        <span
+                          className="pill mcs"
+                          title={formatMcsTooltip(selectedCommit.mcs)}
+                        >
+                          MCS {formatCompressionPct(selectedCommit.mcs.compressionPct)}
+                        </span>
+                      )}
                       <h3>{selectedCommit.message}</h3>
                       <div className="author-line">
                         <span className="avatar">

@@ -1,7 +1,7 @@
 import * as git from "isomorphic-git";
 import webHttp from "isomorphic-git/http/web";
 import { zipSync, unzipSync, strToU8 } from "fflate";
-import { safePath, mergeText, topo, tokenize } from "./algorithms";
+import { safePath, mergeText, topo, tokenize, parseMcsHeader } from "./algorithms";
 import { createFsaAdapter } from "./fs/fsa-adapter";
 import { createLogger, formatError } from "./logger";
 import {
@@ -15,6 +15,7 @@ import type {
   CommitNote,
   Detail,
   BranchComparison,
+  McsMetadata,
   WorkspaceBackendKind,
   WorkspaceSummary,
   CatalogRepo,
@@ -66,10 +67,12 @@ export class Engine {
   private migratedLegacy = false;
   private detailCache = new Map<string, Detail>();
   private refsByOid: Map<string, string[]> | null = null;
+  private mcsCache = new Map<string, McsMetadata | null>();
   private resetCaches() {
     this.cache = {};
     this.detailCache.clear();
     this.refsByOid = null;
+    this.mcsCache.clear();
   }
   constructor(
     fs: any,
@@ -692,6 +695,7 @@ export class Engine {
         // Shallow clone boundary or unreachable parent
       }
     }
+    await this.attachMcsMetadata(map);
     const commitsMs = Math.round(performance.now() - commitsStart);
 
     const statusFilter = (filepath: string) =>
@@ -1053,6 +1057,38 @@ export class Engine {
     diffs.sort((a, b) => a.path.localeCompare(b.path));
     return diffs;
   }
+  private async attachMcsMetadata(commitMap: Map<string, Commit>) {
+    if (!commitMap.size) return;
+    let entries: Array<{ target: string; note: string }> = [];
+    try {
+      entries = await git.listNotes({ ...this.ctx, ref: "refs/notes/mcs" });
+    } catch {
+      return;
+    }
+    if (!entries.length) return;
+    const relevant = entries.filter((e) => commitMap.has(e.target));
+    if (!relevant.length) return;
+    await Promise.all(
+      relevant.map(async ({ target, note }) => {
+        const commit = commitMap.get(target);
+        if (!commit) return;
+        let parsed = this.mcsCache.get(note);
+        if (parsed === undefined) {
+          try {
+            const { blob } = await git.readBlob({ ...this.ctx, oid: note });
+            const text = new TextDecoder("utf-8", { fatal: false }).decode(blob);
+            parsed = parseMcsHeader(text);
+          } catch {
+            parsed = null;
+          }
+          this.mcsCache.set(note, parsed);
+        }
+        if (parsed) {
+          commit.mcs = parsed;
+        }
+      }),
+    );
+  }
   private async readNotesForCommit(oid: string): Promise<CommitNote[]> {
     let noteRefs: string[] = [];
     try {
@@ -1381,6 +1417,8 @@ export class Engine {
       if (sameCommit) combined.set(baseOid, sameCommit);
     }
 
+    await this.attachMcsMetadata(combined);
+
     return {
       base: baseBranch,
       compare: compareBranch,
@@ -1653,22 +1691,49 @@ export class Engine {
         await this.tag(args[0]);
         break;
       case "notes": {
-        const sub = args[0] || "show";
+        let noteRef: string | undefined;
+        const rest = [...args];
+        if (rest[0]?.startsWith("--ref=")) {
+          const rawRef = rest.shift()!.slice("--ref=".length).trim();
+          if (rawRef) {
+            noteRef = rawRef.startsWith("refs/notes/")
+              ? rawRef
+              : `refs/notes/${rawRef}`;
+          }
+        } else if (rest[0] === "--ref" && rest[1]) {
+          rest.shift();
+          const rawRef = rest.shift()!.trim();
+          if (rawRef) {
+            noteRef = rawRef.startsWith("refs/notes/")
+              ? rawRef
+              : `refs/notes/${rawRef}`;
+          }
+        }
+        const sub = rest[0] || "show";
         if (sub === "show") {
-          const targetOid = await this.oid(args[1] || "HEAD");
+          const targetOid = await this.oid(rest[1] || "HEAD");
+          if (noteRef) {
+            const raw = await git.readNote({
+              ...this.ctx,
+              ref: noteRef,
+              oid: targetOid,
+            });
+            return decode(raw);
+          }
           const notes = await this.readNotesForCommit(targetOid);
           return notes.length
             ? notes.map((n) => n.text).join("\n\n")
             : "No notes found for commit.";
         }
         if (sub === "add") {
-          if (args[1] !== "-m" || !args[2])
-            throw Error('Use git notes add -m "note" [ref]');
-          const targetOid = await this.oid(args[3] || "HEAD");
+          if (rest[1] !== "-m" || !rest[2])
+            throw Error('Use git notes [--ref=<name>] add -m "note" [ref]');
+          const targetOid = await this.oid(rest[3] || "HEAD");
           await git.addNote({
             ...this.ctx,
+            ...(noteRef ? { ref: noteRef } : {}),
             oid: targetOid,
-            note: args[2],
+            note: rest[2],
             force: true,
             author,
           });
@@ -1676,16 +1741,17 @@ export class Engine {
           break;
         }
         if (sub === "remove") {
-          const targetOid = await this.oid(args[1] || "HEAD");
+          const targetOid = await this.oid(rest[1] || "HEAD");
           await git.removeNote({
             ...this.ctx,
+            ...(noteRef ? { ref: noteRef } : {}),
             oid: targetOid,
             author,
           });
           this.resetCaches();
           break;
         }
-        throw Error('Use git notes <show|add -m "note"|remove> [ref]');
+        throw Error('Use git notes [--ref=<name>] <show|add -m "note"|remove> [ref]');
       }
       default:
         throw Error(

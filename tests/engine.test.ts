@@ -4,7 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import * as git from "isomorphic-git";
 import { Engine } from "../src/engine";
-import { mergeText, topo, layout, safePath, filterCommitGraph } from "../src/algorithms";
+import {
+  mergeText,
+  topo,
+  layout,
+  safePath,
+  filterCommitGraph,
+  parseMcsHeader,
+  formatCompressionPct,
+} from "../src/algorithms";
 import { zipSync, strToU8 } from "fflate";
 let root: string, e: Engine;
 beforeEach(async () => {
@@ -284,6 +292,63 @@ describe("real Git repository operations", () => {
     expect(await e.terminal(`git notes show ${second.head}`)).toContain(
       "Release note for v2",
     );
+  });
+  it("parses refs/notes/mcs headers and attaches compression metadata to commits", async () => {
+    await e.create("mcs-repo");
+    await e.save("a.txt", "v1\n");
+    await e.stage(".");
+    const first = await e.commit("first commit");
+    await e.save("a.txt", "v2\n");
+    await e.stage(".");
+    const second = await e.commit("second commit");
+
+    const sampleMcs = [
+      "#!/usr/bin/env bash",
+      "# mcs:version 1",
+      `# mcs:base ${first.head}`,
+      `# mcs:tip ${second.head}`,
+      "# mcs:metric bytes",
+      "# mcs:baseline-cost 5340",
+      "# mcs:body-cost 292",
+      "# mcs:residual-cost 2534",
+      "# mcs:total-cost 2826",
+      "# mcs:ratio 0.5292",
+      "# mcs:tools sed",
+      "# mcs:model anthropic::claude-haiku-5-5",
+      "set -euo pipefail",
+      "",
+      "# --- MCS BODY ---",
+      "sed -i 's/v1/v2/' a.txt",
+    ].join("\n");
+
+    const parsed = parseMcsHeader(sampleMcs);
+    expect(parsed).toMatchObject({
+      ratio: 0.5292,
+      baselineCost: 5340,
+      bodyCost: 292,
+      residualCost: 2534,
+      totalCost: 2826,
+      metric: "bytes",
+      tools: "sed",
+      model: "anthropic::claude-haiku-5-5",
+    });
+    expect(formatCompressionPct(parsed!.compressionPct)).toBe("47.1%");
+
+    await git.addNote({
+      fs: e.fs,
+      dir: e.dir,
+      ref: "refs/notes/mcs",
+      oid: second.head,
+      note: sampleMcs,
+      author: { name: "MCS", email: "mcs@example.com" },
+    });
+
+    const snap = await e.refresh();
+    const secondCommit = snap.commits.find((c) => c.oid === second.head);
+    const firstCommit = snap.commits.find((c) => c.oid === first.head);
+    expect(secondCommit?.mcs?.ratio).toBe(0.5292);
+    expect(formatCompressionPct(secondCommit!.mcs!.compressionPct)).toBe("47.1%");
+    expect(firstCommit?.mcs).toBeUndefined();
   });
 });
 describe("merge and graph algorithms", () => {

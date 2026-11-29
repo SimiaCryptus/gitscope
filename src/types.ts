@@ -29,12 +29,24 @@ export type WorkspaceSummary = {
   permissionMode?: "read" | "readwrite";
   remote?: RemoteInfo;
 };
+export type McsMetadata = {
+  ratio: number;
+  compressionPct: number;
+  baselineCost?: number;
+  bodyCost?: number;
+  residualCost?: number;
+  totalCost?: number;
+  metric?: string;
+  tools?: string;
+  model?: string;
+};
 export type Commit = {
   oid: string;
   message: string;
   parents: string[];
   author: string;
   time: number;
+  mcs?: McsMetadata;
 };
 export type Entry = { path: string; head: number; work: number; stage: number };
 export type Snapshot = {
