@@ -1,5 +1,27 @@
 import { test, expect } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import { DemoReport } from "./demoReport";
+
+const demo = new DemoReport();
+
+test.beforeAll(() => {
+  demo.init();
+});
+
+test.beforeEach(({}, testInfo) => {
+  demo.startSection(testInfo.title);
+});
+
+test.afterEach(({}, testInfo) => {
+  demo.endSection(
+    testInfo.status === "passed" ? "passed" : "failed",
+    testInfo.duration,
+  );
+});
+
+test.afterAll(() => {
+  demo.write();
+});
 
 test("real worker, floating nav, dockable history, directory tree, persistence, export and offline", async ({
   page,
@@ -36,6 +58,11 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await expect(
     page.locator(".topbar").getByLabel("Workspace", { exact: true }),
   ).toBeVisible();
+  await demo.capture(
+    page,
+    "history-overview",
+    "Initial History view loaded with 8 commits, Monaco diff editor, and topbar workspace selector.",
+  );
 
   // Verify dockable history panels & layout presets (Repository stats hidden by default)
   await expect(page.locator(".dock-panel")).toHaveCount(3);
@@ -46,10 +73,16 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.getByRole("button", { name: "Columns" }).click();
   await expect(page.locator(".dock-panel")).toHaveCount(3);
   await page.getByRole("button", { name: "Reset" }).click();
+  demo.log("Verified dockable history panels, Repository stats toggle, and Columns/Reset layout presets.");
 
   // Verify floating a panel and docking it back
   await page.getByRole("button", { name: "Float Commit inspector" }).click();
   await expect(page.locator(".dock-floating-window")).toHaveCount(1);
+  await demo.capture(
+    page,
+    "floating-inspector",
+    "Commit inspector popped out into a floating window before docking back.",
+  );
   await page.getByRole("button", { name: "Dock Commit inspector" }).first().click();
   await expect(page.locator(".dock-floating-window")).toHaveCount(0);
 
@@ -78,6 +111,11 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await expect(page.getByLabel("Base branch")).toBeVisible();
   await expect(page.getByLabel("Compare branch")).toBeVisible();
   await expect(page.locator(".compare-summary")).toBeVisible();
+  await demo.capture(
+    page,
+    "compare-branches",
+    "Compare branches mode active in History view with base/compare selectors and summary.",
+  );
   await page.getByRole("group", { name: "History mode" }).getByRole("button", { name: "All" }).click();
   await expect(page.locator(".commit-row")).toHaveCount(8);
 
@@ -139,6 +177,11 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await expect(aboutDialog).toContainText("github.com/SimiaCryptus/gitscope");
   await expect(aboutDialog).toContainText("Aditya Upadhyay");
   await expect(page).toHaveURL(/modal=about/);
+  await demo.capture(
+    page,
+    "about-modal",
+    "About GitScope modal opened from floating navigation and synced to URL state.",
+  );
   await page.goBack();
   await expect(aboutDialog).toHaveCount(0);
 
@@ -152,9 +195,7 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await expect(page.locator(".statusbar select")).toHaveCount(0);
 
   expect(consoleLogs.some((t) => t.includes("[GitScope:"))).toBe(true);
-
-  mkdirSync("artifacts", { recursive: true });
-  await page.screenshot({ path: "artifacts/history.png", fullPage: true });
+  demo.log("Verified File/Diff viewer modes, path prefix filter, Commit Inspector tabs, graph node selection, and About modal.");
 
   // Switch to Working files and verify movable dock panels, directory tree, and branch selector
   await openNavAndClick("Working files");
@@ -169,7 +210,11 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await expect(srcDir).toHaveAttribute("aria-expanded", "false");
   await srcDir.click();
   await expect(srcDir).toHaveAttribute("aria-expanded", "true");
-  await page.screenshot({ path: "artifacts/Working-files.png", fullPage: true });
+  await demo.capture(
+    page,
+    "working-files",
+    "Working files view with directory tree, branch selector, and dockable editor panels.",
+  );
 
   // Verify browser Back / Forward and Reload preserve view state
   await page.goBack();
@@ -196,6 +241,7 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.getByLabel("Commit message").fill("Add notes");
   await page.getByRole("button", { name: "Commit staged" }).click();
   await expect(page.locator('[data-panel-id="staging"] .stage-row')).toHaveCount(0);
+  demo.log("Created src/notes.txt, staged all changes, and committed \"Add notes\".");
 
   // Terminal branch creation and git notes
   await openNavAndClick("Terminal");
@@ -208,13 +254,20 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.getByLabel("Git command").fill('git notes --ref=mcs add -m "# mcs:ratio 0.5292"');
   await page.getByRole("button", { name: "Run command" }).click();
   await expect(page.locator(".terminal-output")).toContainText("Done.");
+  await demo.capture(
+    page,
+    "terminal-git-notes",
+    "Terminal view after creating branch release/v2 and attaching QA and MCS git notes.",
+  );
 
   // Export backup
+  mkdirSync("artifacts", { recursive: true });
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export backup" }).click();
   const d = await download;
   await d.saveAs("artifacts/atlas.gitscope.zip");
   expect(d.suggestedFilename()).toContain(".zip");
+  demo.log(`Exported workspace backup archive (${d.suggestedFilename()}).`);
 
   // History + notes tab verification + MCS badge & shell script formatting + offline reload
   await openNavAndClick("History");
@@ -229,6 +282,11 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await notesTab.click();
   await expect(page.locator(".inspector-note-text")).toContainText("Reviewed in QA");
   await expect(page.locator('.inspector-note-script[data-language="shell"] .monaco-editor')).toBeVisible();
+  await demo.capture(
+    page,
+    "history-notes-mcs",
+    "History view showing MCS 47.1% badge and formatted git notes in Commit Inspector.",
+  );
   // Selecting a commit without notes hides the Notes tab and falls back to Details
   await page.locator(".commit-row", { hasText: "Make search case insensitive" }).click();
   await expect(notesTab).toHaveCount(0);
@@ -246,10 +304,15 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   await page.reload();
   await expect(page.locator(".commit-row")).toHaveCount(9);
   await context.setOffline(false);
+  demo.log("Verified service worker offline reload preserves all 9 commits.");
 
   // Mobile layout check
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: "artifacts/mobile.png", fullPage: true });
+  await demo.capture(
+    page,
+    "mobile-layout",
+    "Mobile viewport (390x844) layout check with zero horizontal overflow.",
+  );
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth > innerWidth,
@@ -286,6 +349,7 @@ test("named review sessions store span comments in refs/notes/review/<name>.json
   await expect(page.locator(".review-active-banner")).toContainText(
     "refs/notes/review/audit-pass.json",
   );
+  demo.log("Started named review session \"audit-pass\" stored at refs/notes/review/audit-pass.json.");
 
   // Select a code span on the modified side of History Diff view
   const modifiedLines = page.locator(
@@ -312,6 +376,11 @@ test("named review sessions store span comments in refs/notes/review/<name>.json
   await expect(
     page.locator('[data-panel-id="diff"] .review-inline-comment'),
   ).toContainText("Double-check edge cases here");
+  await demo.capture(
+    page,
+    "review-diff-comment",
+    "Inline span review comment rendered in History Diff view during active audit-pass session.",
+  );
 
   // Rendered inline in History File source view
   await page
@@ -354,6 +423,11 @@ test("named review sessions store span comments in refs/notes/review/<name>.json
     "Double-check edge cases here",
   );
   await expect(page.locator(".terminal-output")).toContainText('"session": "audit-pass"');
+  await demo.capture(
+    page,
+    "review-terminal-notes",
+    "Git notes JSON payload for review session audit-pass inspected in Terminal.",
+  );
 
   // End review session and verify comment still renders after reload
   await page.getByRole("button", { name: "End review", exact: true }).click();
@@ -387,6 +461,11 @@ test("named review sessions store span comments in refs/notes/review/<name>.json
   await expect(
     page.locator('[data-panel-id="diff"] .blame-sha').first(),
   ).toHaveText(/^[0-9a-f]{7}$/);
+  await demo.capture(
+    page,
+    "git-blame-annotations",
+    "Git blame gutter annotations with 7-character commit SHAs in History File view.",
+  );
 
   await openNavAndClick("Working files");
   const workingBlameBtn = page
@@ -406,6 +485,7 @@ test("named review sessions store span comments in refs/notes/review/<name>.json
     .getByRole("button", { name: "Diff" })
     .click();
   await expect(workingBlameBtn).toHaveCount(0);
+  demo.log("Verified Blame annotations in History File and Working files Source views, and Blame button hiding in Diff mode.");
 
   expect(errors).toEqual([]);
 });
