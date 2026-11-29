@@ -66,6 +66,7 @@ import type {
   CatalogRepo,
   ReviewComment,
   ReviewData,
+  BlameLine,
 } from "./types";
 import {
   filterCommentsForDiffView,
@@ -147,6 +148,9 @@ function App() {
     [name, setName] = useState(""),
     [reviewNameInput, setReviewNameInput] = useState(""),
     [reviewBusy, setReviewBusy] = useState(false),
+    [showHistoryBlame, setShowHistoryBlame] = useState(false),
+    [historyBlameLines, setHistoryBlameLines] = useState<BlameLine[]>([]),
+    [historyBlameLoading, setHistoryBlameLoading] = useState(false),
     [navOpen, setNavOpen] = useState(false),
     [offline, setOffline] = useState(!navigator.onLine),
     [reconnect, setReconnect] = useState<{ id: string; name: string } | null>(
@@ -1052,6 +1056,53 @@ function App() {
     branchDiffActive && historyMode === "compare" && branchComparison
       ? branchComparison.mergeBase || branchComparison.baseOid
       : selectedCommit?.parents[0] || "";
+
+  const isHistorySourceView = Boolean(
+    changed &&
+      !(viewerMode === "diff" && changed.hasDiff) &&
+      !(changed.hasDiff && !changed.after && changed.before),
+  );
+
+  useEffect(() => {
+    if (
+      !showHistoryBlame ||
+      !isHistorySourceView ||
+      !historyReviewTargetOid ||
+      !changed?.path
+    ) {
+      setHistoryBlameLines([]);
+      setHistoryBlameLoading(false);
+      return;
+    }
+    let active = true;
+    setHistoryBlameLoading(true);
+    const req = rpcCancelable<BlameLine[]>(
+      "blame",
+      changed.path,
+      historyReviewTargetOid,
+    );
+    req.promise
+      .then((lines) => {
+        if (!active) return;
+        setHistoryBlameLines(lines);
+        setHistoryBlameLoading(false);
+      })
+      .catch((e) => {
+        log.warn("Failed to load blame for history file", formatError(e));
+        if (!active) return;
+        setHistoryBlameLines([]);
+        setHistoryBlameLoading(false);
+      });
+    return () => {
+      active = false;
+      req.cancel();
+    };
+  }, [
+    showHistoryBlame,
+    isHistorySourceView,
+    historyReviewTargetOid,
+    changed?.path,
+  ]);
 
   const historySourceReviewComments = useMemo(
     () =>
@@ -1987,6 +2038,25 @@ function App() {
                     </button>
                   </div>
                 )}
+                {isHistorySourceView && (
+                  <button
+                    type="button"
+                    className={
+                      "secondary small " +
+                      (showHistoryBlame ? "active-filter-btn" : "")
+                    }
+                    aria-pressed={showHistoryBlame}
+                    title={
+                      showHistoryBlame
+                        ? "Hide git blame annotations"
+                        : "Show git blame annotations"
+                    }
+                    onClick={() => setShowHistoryBlame((v) => !v)}
+                  >
+                    <GitCommitHorizontal size={13} />
+                    Blame
+                  </button>
+                )}
                 {changed?.path && (
                   <button
                     type="button"
@@ -2063,6 +2133,16 @@ function App() {
                       onAddComment: handleAddHistoryReviewComment,
                       onUpdateComment: handleUpdateReviewComment,
                       onDeleteComment: handleDeleteReviewComment,
+                    }}
+                    blame={{
+                      enabled: showHistoryBlame,
+                      loading: historyBlameLoading,
+                      lines: historyBlameLines,
+                      onSelectCommit: (oid) => {
+                        setBranchDiffActive(false);
+                        select(oid);
+                        commitUrl({ commit: oid }, "push");
+                      },
                     }}
                   />
                 </div>
@@ -2527,6 +2607,18 @@ function App() {
                       commitUrl({ file: p }, "push");
                     }}
                     onFocusHistory={focusFileHistory}
+                    onSelectCommit={(oid, filePath) => {
+                      setView("History");
+                      setBranchDiffActive(false);
+                      setUnchangedFile(null);
+                      if (filePath) setDiffPath(filePath);
+                      select(oid);
+                      setViewerMode("file");
+                      commitUrl(
+                        { view: "History", commit: oid, file: filePath || undefined },
+                        "push",
+                      );
+                    }}
                   />
                 )}
                 {view === "Terminal" && (

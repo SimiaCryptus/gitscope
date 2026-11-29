@@ -369,5 +369,43 @@ test("named review sessions store span comments in refs/notes/review/<name>.json
     page.locator('[data-panel-id="diff"] .review-inline-comment'),
   ).toContainText("Double-check edge cases here");
 
+  // Verify git blame annotations in History File (non-diff) and Working files Source views
+  const historyBlameBtn = page
+    .locator('[data-panel-id="diff"]')
+    .getByRole("button", { name: "Blame" });
+  await expect(historyBlameBtn).toHaveCount(0); // hidden in Diff mode
+  await page
+    .getByRole("group", { name: "File viewer mode" })
+    .getByRole("button", { name: "File" })
+    .click();
+  await expect(historyBlameBtn).toBeVisible();
+  await historyBlameBtn.click();
+  await expect(historyBlameBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.locator('[data-panel-id="diff"] .blame-gutter-row').first(),
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-panel-id="diff"] .blame-sha').first(),
+  ).toHaveText(/^[0-9a-f]{7}$/);
+
+  await openNavAndClick("Working files");
+  const workingBlameBtn = page
+    .locator('[data-panel-id="editor"]')
+    .getByRole("button", { name: "Blame" });
+  await expect(workingBlameBtn).toBeVisible();
+  await workingBlameBtn.click();
+  await expect(
+    page.locator('[data-panel-id="editor"] .blame-gutter-row').first(),
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-panel-id="editor"] .blame-sha').first(),
+  ).toHaveText(/^[0-9a-f]{7}$/);
+  // Blame button hides when switching to Diff mode
+  await page
+    .getByRole("group", { name: "Working file viewer mode" })
+    .getByRole("button", { name: "Diff" })
+    .click();
+  await expect(workingBlameBtn).toHaveCount(0);
+
   expect(errors).toEqual([]);
 });

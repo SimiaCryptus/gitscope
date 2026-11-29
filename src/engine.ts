@@ -1,5 +1,6 @@
 import * as git from "isomorphic-git";
 import webHttp from "isomorphic-git/http/web";
+import { diffArrays } from "diff";
 import { zipSync, unzipSync, strToU8 } from "fflate";
 import { safePath, mergeText, topo, tokenize, parseMcsHeader } from "./algorithms";
 import {
@@ -32,6 +33,7 @@ import type {
   ReviewCommentSide,
   ReviewData,
   ReviewSessionSummary,
+  BlameLine,
 } from "./types";
 const log = createLogger("engine");
 const author = { name: "GitScope User", email: "local@gitscope.invalid" };
@@ -77,11 +79,13 @@ export class Engine {
   commitLimit = 500;
   private migratedLegacy = false;
   private detailCache = new Map<string, Detail>();
+  private blameCache = new Map<string, { lines: string[]; blame: BlameLine[] }>();
   private refsByOid: Map<string, string[]> | null = null;
   private mcsCache = new Map<string, McsMetadata | null>();
   private resetCaches() {
     this.cache = {};
     this.detailCache.clear();
+    this.blameCache.clear();
     this.refsByOid = null;
     this.mcsCache.clear();
   }
@@ -921,6 +925,332 @@ export class Engine {
       }
       throw e;
     }
+  }
+  private splitBlameLines(text: string): string[] {
+    if (!text) return [];
+    const normalized = text.replace(/\r\n/g, "\n");
+    const raw = normalized.endsWith("\n")
+      ? normalized.slice(0, -1)
+      : normalized;
+    return raw.length === 0 && !normalized ? [] : raw.split("\n");
+  }
+  private async resolveFileBlobOid(
+    treeOid: string,
+    parts: string[],
+  ): Promise<string | null> {
+    let curTree = treeOid;
+    const stats = { treesRead: 0 };
+    for (let i = 0; i < parts.length; i++) {
+      const entries = await this.readTreeSafe(curTree, "", stats);
+      const hit = entries.find((e) => e.path === parts[i]);
+      if (!hit) return null;
+      if (i === parts.length - 1) {
+        return hit.type === "blob" ? hit.oid : null;
+      }
+      if (hit.type !== "tree") return null;
+      curTree = hit.oid;
+    }
+    return null;
+  }
+  private async computeCommitBlame(
+    path: string,
+    startOid: string,
+  ): Promise<{ lines: string[]; blame: BlameLine[] }> {
+    const cacheKey = `${startOid}:${path}`;
+    const cached = this.blameCache.get(cacheKey);
+    if (cached) return cached;
+
+    const parts = path.split("/").filter(Boolean);
+    const { commit: startCommit } = await git.readCommit({
+      ...this.ctx,
+      oid: startOid,
+    });
+    const startBlobOid = await this.resolveFileBlobOid(startCommit.tree, parts);
+    if (!startBlobOid) {
+      return { lines: [], blame: [] };
+    }
+    const blobCache = new Map<string, string[]>();
+    const readLines = async (blobOid: string): Promise<string[]> => {
+      const hit = blobCache.get(blobOid);
+      if (hit) return hit;
+      const { blob } = await git.readBlob({ ...this.ctx, oid: blobOid });
+      const lines = this.splitBlameLines(decode(blob));
+      blobCache.set(blobOid, lines);
+      return lines;
+    };
+
+    const targetLines = await readLines(startBlobOid);
+    if (!targetLines.length) {
+      const empty = { lines: [], blame: [] };
+      this.blameCache.set(cacheKey, empty);
+      return empty;
+    }
+
+    const result: Array<BlameLine | null> = new Array(targetLines.length).fill(
+      null,
+    );
+    const toBlameInfo = (oid: string, commit: any) => ({
+      oid,
+      author: commit.author?.name || "Unknown",
+      time: commit.author?.timestamp || 0,
+      message: (commit.message || "").split(/\r?\n/)[0].trim(),
+    });
+    const assign = (
+      targetIdx: number,
+      info: { oid: string; author: string; time: number; message: string },
+    ) => {
+      if (result[targetIdx] === null) {
+        result[targetIdx] = { line: targetIdx + 1, ...info };
+      }
+    };
+
+    type WorkItem = {
+      oid: string;
+      time: number;
+      blobOid: string;
+      lineMap: Array<number | null>;
+    };
+    const queue = new Map<string, WorkItem>();
+    queue.set(startOid, {
+      oid: startOid,
+      time: startCommit.author?.timestamp || 0,
+      blobOid: startBlobOid,
+      lineMap: targetLines.map((_, idx) => idx),
+    });
+
+    const maxSteps = 500;
+    let steps = 0;
+
+    while (queue.size > 0 && steps < maxSteps) {
+      steps++;
+      let current: WorkItem | null = null;
+      for (const item of queue.values()) {
+        if (!current || item.time > current.time) current = item;
+      }
+      if (!current) break;
+      queue.delete(current.oid);
+
+      let commit: any;
+      try {
+        ({ commit } = await git.readCommit({ ...this.ctx, oid: current.oid }));
+      } catch {
+        continue;
+      }
+      const info = toBlameInfo(current.oid, commit);
+      const parents: string[] = commit.parent || [];
+
+      if (!parents.length) {
+        for (const tIdx of current.lineMap) {
+          if (tIdx !== null) assign(tIdx, info);
+        }
+        continue;
+      }
+
+      // Check parents for identical blob OID first (fast skip without diff)
+      const parentEntries: Array<{
+        oid: string;
+        time: number;
+        blobOid: string;
+      }> = [];
+      let identicalParent: { oid: string; time: number; blobOid: string } | null =
+        null;
+
+      for (const pOid of parents) {
+        try {
+          const { commit: pCommit } = await git.readCommit({
+            ...this.ctx,
+            oid: pOid,
+          });
+          const pBlobOid = await this.resolveFileBlobOid(pCommit.tree, parts);
+          if (!pBlobOid) continue;
+          const entry = {
+            oid: pOid,
+            time: pCommit.author?.timestamp || 0,
+            blobOid: pBlobOid,
+          };
+          if (pBlobOid === current.blobOid) {
+            identicalParent = entry;
+            break;
+          }
+          parentEntries.push(entry);
+        } catch {
+          // Shallow boundary or missing parent
+        }
+      }
+
+      if (identicalParent) {
+        const existing = queue.get(identicalParent.oid);
+        if (existing) {
+          for (let i = 0; i < current.lineMap.length; i++) {
+            if (current.lineMap[i] !== null && existing.lineMap[i] === null) {
+              existing.lineMap[i] = current.lineMap[i];
+            }
+          }
+        } else {
+          queue.set(identicalParent.oid, {
+            oid: identicalParent.oid,
+            time: identicalParent.time,
+            blobOid: identicalParent.blobOid,
+            lineMap: current.lineMap,
+          });
+        }
+        continue;
+      }
+
+      if (!parentEntries.length) {
+        for (const tIdx of current.lineMap) {
+          if (tIdx !== null) assign(tIdx, info);
+        }
+        continue;
+      }
+
+      const curLines = await readLines(current.blobOid);
+      const remaining = [...current.lineMap];
+
+      for (const parent of parentEntries) {
+        let hasRemaining = false;
+        for (const tIdx of remaining) {
+          if (tIdx !== null) {
+            hasRemaining = true;
+            break;
+          }
+        }
+        if (!hasRemaining) break;
+
+        let pLines: string[];
+        try {
+          pLines = await readLines(parent.blobOid);
+        } catch {
+          continue;
+        }
+        const hunks = diffArrays(pLines, curLines);
+        let pIdx = 0;
+        let cIdx = 0;
+        const nextMap: Array<number | null> = new Array(pLines.length).fill(
+          null,
+        );
+        let transferred = 0;
+
+        for (const hunk of hunks) {
+          const count = hunk.count ?? hunk.value.length;
+          if (hunk.added) {
+            cIdx += count;
+          } else if (hunk.removed) {
+            pIdx += count;
+          } else {
+            for (let k = 0; k < count; k++) {
+              const tIdx = remaining[cIdx + k];
+              if (tIdx !== null) {
+                nextMap[pIdx + k] = tIdx;
+                remaining[cIdx + k] = null;
+                transferred++;
+              }
+            }
+            pIdx += count;
+            cIdx += count;
+          }
+        }
+
+        if (transferred > 0) {
+          const existing = queue.get(parent.oid);
+          if (existing) {
+            for (let i = 0; i < nextMap.length; i++) {
+              if (nextMap[i] !== null && existing.lineMap[i] === null) {
+                existing.lineMap[i] = nextMap[i];
+              }
+            }
+          } else {
+            queue.set(parent.oid, {
+              oid: parent.oid,
+              time: parent.time,
+              blobOid: parent.blobOid,
+              lineMap: nextMap,
+            });
+          }
+        }
+      }
+
+      // Any line not matched in any parent was introduced by this commit
+      for (const tIdx of remaining) {
+        if (tIdx !== null) assign(tIdx, info);
+      }
+    }
+
+    // Fallback for any lines left unattributed if maxSteps was hit
+    const fallbackInfo = toBlameInfo(startOid, startCommit);
+    const blame: BlameLine[] = result.map((entry, idx) =>
+      entry ? entry : { line: idx + 1, ...fallbackInfo },
+    );
+    const computed = { lines: targetLines, blame };
+    if (this.blameCache.size >= 40) {
+      const oldest = this.blameCache.keys().next().value;
+      if (oldest !== undefined) this.blameCache.delete(oldest);
+    }
+    this.blameCache.set(cacheKey, computed);
+    return computed;
+  }
+  async blame(
+    path: string,
+    ref?: string,
+    workingContent?: string,
+  ): Promise<BlameLine[]> {
+    safePath(path);
+    let targetOid = "";
+    try {
+      targetOid = await this.oid(ref || "HEAD");
+    } catch {
+      targetOid = "";
+    }
+
+    if (workingContent !== undefined) {
+      const workLines = this.splitBlameLines(workingContent);
+      if (!workLines.length) return [];
+      const uncommitted = (line: number): BlameLine => ({
+        line,
+        oid: "",
+        author: "Not Committed Yet",
+        time: 0,
+        message: "Uncommitted local change",
+        uncommitted: true,
+      });
+      if (!targetOid) {
+        return workLines.map((_, i) => uncommitted(i + 1));
+      }
+      const headBlame = await this.computeCommitBlame(path, targetOid);
+      if (!headBlame.lines.length) {
+        return workLines.map((_, i) => uncommitted(i + 1));
+      }
+      const hunks = diffArrays(headBlame.lines, workLines);
+      const out: BlameLine[] = [];
+      let hIdx = 0;
+      let wIdx = 0;
+      for (const hunk of hunks) {
+        const count = hunk.count ?? hunk.value.length;
+        if (hunk.added) {
+          for (let k = 0; k < count; k++) {
+            out.push(uncommitted(wIdx + k + 1));
+          }
+          wIdx += count;
+        } else if (hunk.removed) {
+          hIdx += count;
+        } else {
+          for (let k = 0; k < count; k++) {
+            const base = headBlame.blame[hIdx + k];
+            out.push(
+              base
+                ? { ...base, line: wIdx + k + 1 }
+                : uncommitted(wIdx + k + 1),
+            );
+          }
+          hIdx += count;
+          wIdx += count;
+        }
+      }
+      return out;
+    }
+
+    if (!targetOid) return [];
+    return (await this.computeCommitBlame(path, targetOid)).blame;
   }
   async save(path: string, text: string) {
     safePath(path);
@@ -2018,6 +2348,7 @@ export class Engine {
       "addReviewComment",
       "updateReviewComment",
       "deleteReviewComment",
+      "blame",
     ];
     if (!allowed.includes(method)) throw Error("Unknown operation");
     return (this as any)[method](...args);

@@ -458,6 +458,50 @@ describe("real Git repository operations", () => {
     const d = await e.detail(second.head);
     expect(d.notes.some((n) => n.ref === "review/security-audit.json")).toBe(true);
   });
+
+  it("computes per-line git blame across commits and uncommitted working edits", async () => {
+    await e.create("blame-repo");
+    await e.save("src/calc.ts", "line1\nline2\nline3\n");
+    await e.stage("src/calc.ts");
+    const c1 = await e.commit("Initial calc");
+
+    await e.save("src/calc.ts", "line1\nline2-edited\nline3\nline4\n");
+    await e.stage("src/calc.ts");
+    const c2 = await e.commit("Edit line2 and add line4");
+
+    // Touch an unrelated file to verify identical-blob fast skip
+    await e.save("OTHER.md", "unrelated\n");
+    await e.stage("OTHER.md");
+    const c3 = await e.commit("Touch other file");
+
+    const lines = await e.blame("src/calc.ts", c3.head);
+    expect(lines).toHaveLength(4);
+    expect(lines.map((l) => l.oid)).toEqual([
+      c1.head,
+      c2.head,
+      c1.head,
+      c2.head,
+    ]);
+    expect(lines[0].message).toBe("Initial calc");
+    expect(lines[1].message).toBe("Edit line2 and add line4");
+
+    // Working-tree edit on top of HEAD
+    const workingLines = await e.blame(
+      "src/calc.ts",
+      c3.head,
+      "line1\nline2-edited\nline3\nline4\nlocal-only\n",
+    );
+    expect(workingLines).toHaveLength(5);
+    expect(workingLines[0].oid).toBe(c1.head);
+    expect(workingLines[3].oid).toBe(c2.head);
+    expect(workingLines[4].uncommitted).toBe(true);
+    expect(workingLines[4].author).toBe("Not Committed Yet");
+
+    // Untracked file working content
+    const untracked = await e.blame("src/new.ts", c3.head, "alpha\nbeta\n");
+    expect(untracked).toHaveLength(2);
+    expect(untracked.every((l) => l.uncommitted)).toBe(true);
+  });
 });
 describe("merge and graph algorithms", () => {
   it("merges non-overlapping edits and flags same-line/deletion conflicts", () => {

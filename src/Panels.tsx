@@ -37,7 +37,7 @@ import {
   type FileTreeNode,
 } from "./FileTree";
 import { createLogger, formatError } from "./logger";
-import type { ReviewComment, ReviewData, Snapshot } from "./types";
+import type { BlameLine, ReviewComment, ReviewData, Snapshot } from "./types";
 
 function createDefaultWorkingLayout(): LayoutNode {
   return {
@@ -124,6 +124,7 @@ export function Changes({
   initialFile,
   onFileChange,
   onFocusHistory,
+  onSelectCommit,
 }: {
   snapshot: Snapshot;
   run: Run;
@@ -131,6 +132,7 @@ export function Changes({
   initialFile?: string;
   onFileChange?: (path: string) => void;
   onFocusHistory?: (path: string) => void;
+  onSelectCommit?: (oid: string, path?: string) => void;
 }) {
   const [path, setPath] = useState(
       () =>
@@ -149,7 +151,10 @@ export function Changes({
     [fileLoading, setFileLoading] = useState(true),
     [message, setMessage] = useState(""),
     [newPath, setNewPath] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [showBlame, setShowBlame] = useState(false),
+    [blameLines, setBlameLines] = useState<BlameLine[]>([]),
+    [blameLoading, setBlameLoading] = useState(false);
   const diffRef = useRef<DiffHandle>(null);
   const { reviewComments, activeReviewSession, setReviewData } = useStore();
 
@@ -213,6 +218,41 @@ export function Changes({
     });
     setReviewData(data);
   };
+
+  useEffect(() => {
+    if (!showBlame || editorMode !== "source" || fileLoading || error || !path) {
+      setBlameLines([]);
+      setBlameLoading(false);
+      return;
+    }
+    let active = true;
+    setBlameLoading(true);
+    const req = rpcCancelable<BlameLine[]>(
+      "blame",
+      path,
+      snapshot.head || undefined,
+      text,
+    );
+    req.promise
+      .then((lines) => {
+        if (!active) return;
+        setBlameLines(lines);
+        setBlameLoading(false);
+      })
+      .catch((e) => {
+        log.warn("Failed to load blame for working file", {
+          path,
+          error: formatError(e),
+        });
+        if (!active) return;
+        setBlameLines([]);
+        setBlameLoading(false);
+      });
+    return () => {
+      active = false;
+      req.cancel();
+    };
+  }, [showBlame, editorMode, fileLoading, error, path, snapshot.head, text]);
 
   const tree = useMemo(() => buildFileTree(snapshot.files), [snapshot.files]);
   const allDirPaths = useMemo(() => collectAllDirPaths(tree), [tree]);
@@ -523,6 +563,24 @@ export function Changes({
               </button>
             </div>
           )}
+          {editorMode === "source" && !fileLoading && !error && path && (
+            <button
+              type="button"
+              className={
+                "secondary small " + (showBlame ? "active-filter-btn" : "")
+              }
+              aria-pressed={showBlame}
+              title={
+                showBlame
+                  ? "Hide git blame annotations"
+                  : "Show git blame annotations"
+              }
+              onClick={() => setShowBlame((v) => !v)}
+            >
+              <GitCommitHorizontal size={13} />
+              Blame
+            </button>
+          )}
           {onFocusHistory && path && (
             <button
               type="button"
@@ -594,6 +652,14 @@ export function Changes({
               onAddComment: handleAddReviewComment,
               onUpdateComment: handleUpdateReviewComment,
               onDeleteComment: handleDeleteReviewComment,
+            }}
+            blame={{
+              enabled: showBlame,
+              loading: blameLoading,
+              lines: blameLines,
+              onSelectCommit: onSelectCommit
+                ? (oid) => onSelectCommit(oid, path)
+                : undefined,
             }}
           />
         </div>

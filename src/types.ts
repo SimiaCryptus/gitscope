@@ -117,3 +117,11 @@ export type ReviewData = {
   sessions: ReviewSessionSummary[];
   comments: ReviewComment[];
 };
+export type BlameLine = {
+  line: number;
+  oid: string;
+  author: string;
+  time: number;
+  message: string;
+  uncommitted?: boolean;
+};

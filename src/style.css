@@ -2702,3 +2702,74 @@ footer > span {
   overflow-wrap: anywhere;
 }
 
+/* Git blame gutter in source-code views */
+.editor-code-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+.blame-gutter {
+  position: relative;
+  flex: 0 0 228px;
+  width: 228px;
+  background: #141821;
+  border-right: 1px solid #293040;
+  overflow: hidden;
+  user-select: none;
+  font-size: 11px;
+}
+.blame-gutter-loading {
+  padding: 14px 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.blame-gutter-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 7px;
+  border-left: 3px solid #48546a;
+  white-space: nowrap;
+  overflow: hidden;
+  color: #9aa7bc;
+}
+.blame-gutter-row.group-start {
+  border-top: 1px solid rgba(48, 56, 74, 0.55);
+}
+.blame-gutter-row.uncommitted {
+  background: rgba(245, 184, 81, 0.06);
+}
+.blame-sha {
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 10.5px;
+  color: #b69bff;
+  flex-shrink: 0;
+  padding: 0;
+}
+button.blame-sha:hover {
+  color: var(--green);
+  text-decoration: underline;
+}
+.blame-sha.uncommitted {
+  color: #f5b851;
+}
+.blame-author {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #c2cbd9;
+}
+.blame-date {
+  flex-shrink: 0;
+  color: #7c889d;
+  font-size: 10.5px;
+}
+
+

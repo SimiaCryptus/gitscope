@@ -14,6 +14,7 @@ import "monaco-editor/languages/definitions/shell/register";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import { MessageSquarePlus, X } from "lucide-react";
 import { formatReviewSpan } from "./review";
+import type { BlameLine } from "./types";
 import {
   extractSelectionDraft,
   ReviewCommentsLayer,
@@ -35,9 +36,164 @@ const language = (path: string) =>
 
 export type { ReviewEditorProps, ReviewSelectionDraft };
 
+export type BlameEditorProps = {
+  enabled: boolean;
+  loading?: boolean;
+  lines: BlameLine[];
+  onSelectCommit?: (oid: string) => void;
+};
+
 export interface DiffHandle {
   nextChange: () => void;
   prevChange: () => void;
+}
+
+function formatBlameDate(unixSeconds: number): string {
+  if (!unixSeconds) return "";
+  const d = new Date(unixSeconds * 1000);
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function blameAgeColor(
+  line: BlameLine,
+  minTime: number,
+  maxTime: number,
+): string {
+  if (line.uncommitted || !line.oid) return "#f5b851";
+  if (maxTime <= minTime) return "#7ec88a";
+  const ratio = Math.max(0, Math.min(1, (line.time - minTime) / (maxTime - minTime)));
+  // Interpolate hue from slate-blue (215) for older commits to green (105) for newer commits
+  const hue = Math.round(215 - ratio * 110);
+  const sat = Math.round(32 + ratio * 38);
+  const light = Math.round(44 + ratio * 20);
+  return `hsl(${hue} ${sat}% ${light}%)`;
+}
+
+function BlameGutter({
+  editor,
+  lines,
+  loading,
+  onSelectCommit,
+}: {
+  editor: monaco.editor.IStandaloneCodeEditor | null;
+  lines: BlameLine[];
+  loading?: boolean;
+  onSelectCommit?: (oid: string) => void;
+}) {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!editor) return;
+    let raf = 0;
+    const bump = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        setTick((t) => t + 1);
+      });
+    };
+    const subs = [
+      editor.onDidScrollChange(bump),
+      editor.onDidLayoutChange(bump),
+      editor.onDidContentSizeChange(bump),
+      editor.onDidChangeModelContent(bump),
+    ];
+    bump();
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      subs.forEach((s) => s.dispose());
+    };
+  }, [editor, lines]);
+
+  const scrollTop = editor ? editor.getScrollTop() : 0;
+  const lineHeight = editor
+    ? editor.getOption(monaco.editor.EditorOption.lineHeight) || 18
+    : 18;
+
+  let minTime = Infinity;
+  let maxTime = 0;
+  for (const l of lines) {
+    if (!l.uncommitted && l.time > 0) {
+      if (l.time < minTime) minTime = l.time;
+      if (l.time > maxTime) maxTime = l.time;
+    }
+  }
+  if (!Number.isFinite(minTime)) minTime = 0;
+
+  return (
+    <div
+      className="blame-gutter"
+      role="region"
+      aria-label="Git blame annotations"
+    >
+      {loading && !lines.length ? (
+        <div className="blame-gutter-loading">Loading blame…</div>
+      ) : !lines.length ? (
+        <div className="blame-gutter-loading">No blame data</div>
+      ) : (
+        lines.map((item, idx) => {
+          const prev = idx > 0 ? lines[idx - 1] : null;
+          const isGroupStart =
+            !prev ||
+            prev.oid !== item.oid ||
+            Boolean(prev.uncommitted) !== Boolean(item.uncommitted);
+          const top = editor
+            ? editor.getTopForLineNumber(item.line) - scrollTop
+            : idx * lineHeight;
+          const color = blameAgeColor(item, minTime, maxTime);
+          const tooltip = item.uncommitted
+            ? "Not Committed Yet — Uncommitted local change"
+            : `${item.oid.slice(0, 7)} · ${item.author} · ${
+                item.time ? new Date(item.time * 1000).toLocaleString() : ""
+              }\n${item.message}`;
+          return (
+            <div
+              key={item.line}
+              className={
+                "blame-gutter-row" +
+                (isGroupStart ? " group-start" : " group-cont") +
+                (item.uncommitted ? " uncommitted" : "")
+              }
+              data-blame-line={item.line}
+              data-blame-oid={item.uncommitted ? "uncommitted" : item.oid}
+              style={{
+                top: `${top}px`,
+                height: `${lineHeight}px`,
+                lineHeight: `${lineHeight}px`,
+                borderLeftColor: color,
+              }}
+              title={tooltip}
+            >
+              {isGroupStart && (
+                <>
+                  {item.uncommitted || !item.oid ? (
+                    <span className="blame-sha uncommitted">local</span>
+                  ) : onSelectCommit ? (
+                    <button
+                      type="button"
+                      className="blame-sha"
+                      onClick={() => onSelectCommit(item.oid)}
+                      title={`Inspect commit ${item.oid.slice(0, 7)}`}
+                    >
+                      {item.oid.slice(0, 7)}
+                    </button>
+                  ) : (
+                    <span className="blame-sha">{item.oid.slice(0, 7)}</span>
+                  )}
+                  <span className="blame-author">{item.author}</span>
+                  {item.time > 0 && (
+                    <span className="blame-date">
+                      {formatBlameDate(item.time)}
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
 }
 
 function ReviewComposerBar({
@@ -170,6 +326,7 @@ export function Code({
   readOnly = false,
   height = "360px",
   review,
+  blame,
 }: {
   value: string;
   onChange?: (s: string) => void;
@@ -177,6 +334,7 @@ export function Code({
   readOnly?: boolean;
   height?: string;
   review?: ReviewEditorProps;
+  blame?: BlameEditorProps;
 }) {
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null),
@@ -185,6 +343,8 @@ export function Code({
     reviewRef = useRef(review);
   callback.current = onChange;
   reviewRef.current = review;
+  const [editorInstance, setEditorInstance] =
+    useState<monaco.editor.IStandaloneCodeEditor | null>(null);
 
   const [selectionDraft, setSelectionDraft] =
     useState<ReviewSelectionDraft | null>(null);
@@ -218,6 +378,7 @@ export function Code({
       padding: { top: 14 },
     });
     editor.current = e;
+    setEditorInstance(e);
     const layer = new ReviewCommentsLayer(e);
     layerRef.current = layer;
 
@@ -267,8 +428,13 @@ export function Code({
       e.dispose();
       model.dispose();
       editor.current = null;
+      setEditorInstance(null);
     };
   }, [path, readOnly]);
+
+  useEffect(() => {
+    editor.current?.layout();
+  }, [blame?.enabled]);
 
   useEffect(() => {
     if (editor.current && editor.current.getValue() !== value)
@@ -311,11 +477,21 @@ export function Code({
           onSubmitComment={handleSubmit}
         />
       )}
-      <div
-        ref={host}
-        className="editor-review-host"
-        aria-label={readOnly ? "Read-only code" : "Code editor"}
-      />
+      <div className="editor-code-body">
+        {blame?.enabled && (
+          <BlameGutter
+            editor={editorInstance}
+            lines={blame.lines}
+            loading={blame.loading}
+            onSelectCommit={blame.onSelectCommit}
+          />
+        )}
+        <div
+          ref={host}
+          className="editor-review-host"
+          aria-label={readOnly ? "Read-only code" : "Code editor"}
+        />
+      </div>
     </div>
   );
 }
