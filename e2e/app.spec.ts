@@ -257,3 +257,117 @@ test("real worker, floating nav, dockable history, directory tree, persistence, 
   ).toBe(false);
   expect(errors).toEqual([]);
 });
+
+test("named review sessions store span comments in refs/notes/review/<name>.json and render in source and diff views", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  async function openNavAndClick(label: string) {
+    await page.getByRole("button", { name: "Toggle navigation" }).click();
+    await page
+      .locator(".floating-nav")
+      .getByRole("button", { name: label, exact: true })
+      .click();
+  }
+
+  await page.goto("./");
+  await expect(page.locator(".commit-row")).toHaveCount(8, { timeout: 30000 });
+  await expect(page.locator(".monaco-diff-editor")).toBeVisible();
+
+  // Start a named review session
+  await page.locator(".topbar").getByRole("button", { name: /^Review/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Review session" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Review session name").fill("audit-pass");
+  await dialog.getByRole("button", { name: "Start review" }).click();
+
+  await expect(page.locator(".review-active-banner")).toContainText(
+    "refs/notes/review/audit-pass.json",
+  );
+
+  // Select a code span on the modified side of History Diff view
+  const modifiedLines = page.locator(
+    '[data-panel-id="diff"] .editor.modified .view-lines',
+  );
+  await expect(modifiedLines).toBeVisible();
+  const box = await modifiedLines.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.move(box!.x + 12, box!.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + 120, box!.y + 28, { steps: 5 });
+  await page.mouse.up();
+
+  await expect(
+    page.getByRole("button", { name: "Add review comment" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Add review comment" }).click();
+  await page
+    .getByLabel("Review comment", { exact: true })
+    .fill("Double-check edge cases here");
+  await page.getByRole("button", { name: "Save comment" }).click();
+
+  // Rendered inline in History Diff view
+  await expect(
+    page.locator('[data-panel-id="diff"] .review-inline-comment'),
+  ).toContainText("Double-check edge cases here");
+
+  // Rendered inline in History File source view
+  await page
+    .getByRole("group", { name: "File viewer mode" })
+    .getByRole("button", { name: "File" })
+    .click();
+  await expect(
+    page.locator('[data-panel-id="diff"] .review-inline-comment'),
+  ).toContainText("Double-check edge cases here");
+
+  // Capture the reviewed file path from the File viewer panel title
+  const reviewedPath = (
+    await page.locator('[data-panel-id="diff"] h2').textContent()
+  )!.trim();
+
+  // Rendered in Working files Source and Diff views for the same file at HEAD
+  await openNavAndClick("Working files");
+  await expect(page.locator(".file-tree")).toBeVisible();
+  const fileLeaf = reviewedPath.split("/").pop()!;
+  await page.locator(".tree-file", { hasText: fileLeaf }).first().click();
+  await expect(
+    page.locator('[data-panel-id="editor"] .review-inline-comment'),
+  ).toContainText("Double-check edge cases here");
+
+  await page
+    .getByRole("group", { name: "Working file viewer mode" })
+    .getByRole("button", { name: "Diff" })
+    .click();
+  await expect(
+    page.locator('[data-panel-id="editor"] .review-inline-comment'),
+  ).toContainText("Double-check edge cases here");
+
+  // Verify Git notes storage at refs/notes/review/audit-pass.json via Terminal
+  await openNavAndClick("Terminal");
+  await page
+    .getByLabel("Git command")
+    .fill("git notes --ref=refs/notes/review/audit-pass.json show HEAD");
+  await page.getByRole("button", { name: "Run command" }).click();
+  await expect(page.locator(".terminal-output")).toContainText(
+    "Double-check edge cases here",
+  );
+  await expect(page.locator(".terminal-output")).toContainText('"session": "audit-pass"');
+
+  // End review session and verify comment still renders after reload
+  await page.getByRole("button", { name: "End review", exact: true }).click();
+  await expect(page.locator(".review-active-banner")).toHaveCount(0);
+  await openNavAndClick("History");
+  await expect(
+    page.locator('[data-panel-id="diff"] .review-inline-comment'),
+  ).toContainText("Double-check edge cases here");
+
+  await page.reload();
+  await expect(page.locator(".commit-row")).toHaveCount(8, { timeout: 30000 });
+  await expect(
+    page.locator('[data-panel-id="diff"] .review-inline-comment'),
+  ).toContainText("Double-check edge cases here");
+
+  expect(errors).toEqual([]);
+});

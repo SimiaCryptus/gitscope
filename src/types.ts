@@ -85,3 +85,35 @@ export type BranchComparison = {
   behindOids: string[];
   commits: Commit[];
 };
+export type ReviewCommentSide = "original" | "modified";
+export type ReviewComment = {
+  id: string;
+  session: string;
+  commitOid: string;
+  path: string;
+  startLine: number;
+  startColumn: number;
+  endLine: number;
+  endColumn: number;
+  side: ReviewCommentSide;
+  selectedText?: string;
+  body: string;
+  author: string;
+  createdAt: number;
+  updatedAt?: number;
+};
+export type ReviewSessionNotePayload = {
+  version: 1;
+  session: string;
+  commitOid: string;
+  comments: ReviewComment[];
+};
+export type ReviewSessionSummary = {
+  name: string;
+  ref: string;
+  commentCount: number;
+};
+export type ReviewData = {
+  sessions: ReviewSessionSummary[];
+  comments: ReviewComment[];
+};

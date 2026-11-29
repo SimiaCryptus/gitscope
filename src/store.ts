@@ -1,5 +1,11 @@
 import { create } from "zustand";
-import type { CloneProgress, Snapshot } from "./types";
+import type {
+  CloneProgress,
+  ReviewComment,
+  ReviewData,
+  ReviewSessionSummary,
+  Snapshot,
+} from "./types";
 import {
   createLogger,
   getLogLevel,
@@ -127,17 +133,28 @@ export const useStore = create<{
   selected: string;
   view: string;
   progress: CloneProgress | null;
+  reviewSessions: ReviewSessionSummary[];
+  reviewComments: ReviewComment[];
+  activeReviewSession: string | null;
   setSnapshot: (s: Snapshot) => void;
   select: (s: string) => void;
   setView: (s: string) => void;
   setProgress: (p: CloneProgress | null) => void;
+  setReviewData: (d: ReviewData) => void;
+  setActiveReviewSession: (name: string | null) => void;
 }>((set) => ({
   snapshot: null,
   selected: "",
   view: "History",
   progress: null,
+  reviewSessions: [],
+  reviewComments: [],
+  activeReviewSession: null,
   setSnapshot: (s) => set({ snapshot: s }),
   select: (selected) => set({ selected }),
   setView: (view) => set({ view }),
   setProgress: (progress) => set({ progress }),
+  setReviewData: (d) =>
+    set({ reviewSessions: d.sessions, reviewComments: d.comments }),
+  setActiveReviewSession: (activeReviewSession) => set({ activeReviewSession }),
 }));

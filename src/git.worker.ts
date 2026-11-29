@@ -46,6 +46,7 @@ const READ_ONLY_METHODS = new Set([
   "snapshot",
   "filterCommitsByPath",
   "compareBranches",
+  "listReviews",
 ]);
 
 interface QueuedTask {

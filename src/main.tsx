@@ -30,6 +30,7 @@ import {
   Copy,
   Filter,
   History,
+  MessageSquareText,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
 import { rpc, rpcCancelable, useStore } from "./store";
@@ -63,9 +64,18 @@ import type {
   BranchComparison,
   WorkspaceSummary,
   CatalogRepo,
+  ReviewComment,
+  ReviewData,
 } from "./types";
+import {
+  filterCommentsForDiffView,
+  filterCommentsForSourceView,
+  formatReviewSpan,
+  normalizeReviewSessionName,
+  reviewSessionRef,
+} from "./review";
 import Graph from "./Graph";
-import { Code, Diff, type DiffHandle } from "./Editor";
+import { Code, Diff, type DiffHandle, type ReviewSelectionDraft } from "./Editor";
 import { Changes, Terminal } from "./Panels";
 import { ChangedFilesTree } from "./FileTree";
 import "./style.css";
@@ -90,9 +100,14 @@ function App() {
     selected,
     view,
     progress,
+    reviewSessions,
+    reviewComments,
+    activeReviewSession,
     setSnapshot,
     select,
     setView,
+    setReviewData,
+    setActiveReviewSession,
   } = useStore();
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]),
     [busy, setBusy] = useState(true),
@@ -130,6 +145,8 @@ function App() {
     [panelFile, setPanelFile] = useState(""),
     [modal, setModal] = useState(""),
     [name, setName] = useState(""),
+    [reviewNameInput, setReviewNameInput] = useState(""),
+    [reviewBusy, setReviewBusy] = useState(false),
     [navOpen, setNavOpen] = useState(false),
     [offline, setOffline] = useState(!navigator.onLine),
     [reconnect, setReconnect] = useState<{ id: string; name: string } | null>(
@@ -943,6 +960,205 @@ function App() {
     historyMode,
     branchComparison,
   ]);
+  const lastReviewWorkspaceRef = useRef<string>("");
+  useEffect(() => {
+    if (!s?.id) {
+      setReviewData({ sessions: [], comments: [] });
+      setActiveReviewSession(null);
+      lastReviewWorkspaceRef.current = "";
+      return;
+    }
+    let active = true;
+    const wsId = s.id;
+    const workspaceChanged = lastReviewWorkspaceRef.current !== wsId;
+    lastReviewWorkspaceRef.current = wsId;
+    const req = rpcCancelable<ReviewData>("listReviews");
+    req.promise
+      .then((data) => {
+        if (!active) return;
+        setReviewData(data);
+        if (workspaceChanged) {
+          let stored: string | null = null;
+          try {
+            stored = sessionStorage.getItem(`gitscope:review:${wsId}`);
+          } catch {}
+          if (stored && data.sessions.some((rs) => rs.name === stored)) {
+            setActiveReviewSession(stored);
+          } else {
+            setActiveReviewSession(null);
+          }
+        }
+      })
+      .catch((e) => {
+        log.warn("Failed to load review sessions", formatError(e));
+      });
+    return () => {
+      active = false;
+      req.cancel();
+    };
+  }, [s?.id, s?.head]);
+
+  const activateReviewSession = (sessionName: string | null) => {
+    setActiveReviewSession(sessionName);
+    if (s?.id) {
+      try {
+        if (sessionName) {
+          sessionStorage.setItem(`gitscope:review:${s.id}`, sessionName);
+        } else {
+          sessionStorage.removeItem(`gitscope:review:${s.id}`);
+        }
+      } catch {}
+    }
+  };
+
+  const refreshSelectedDetailNotes = async () => {
+    const useBranchDiff =
+      branchDiffActive && historyMode === "compare" && branchComparison;
+    const targetOid = useBranchDiff ? branchComparison.compareOid : selected;
+    const compareAgainst = useBranchDiff
+      ? branchComparison.mergeBase || branchComparison.baseOid
+      : undefined;
+    if (!targetOid) return;
+    try {
+      const updated = await rpc<Detail>("detail", targetOid, compareAgainst);
+      setDetail(updated);
+    } catch {}
+  };
+
+  const startReview = async (rawName: string) => {
+    setError("");
+    setReviewBusy(true);
+    try {
+      const normalized = normalizeReviewSessionName(rawName);
+      const data = await rpc<ReviewData>("startReviewSession", normalized);
+      setReviewData(data);
+      activateReviewSession(normalized);
+      setReviewNameInput("");
+      setModal("");
+      setToast(`Review session “${normalized}” active (${reviewSessionRef(normalized)}).`);
+      void refreshSelectedDetailNotes();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const historyReviewTargetOid =
+    branchDiffActive && historyMode === "compare" && branchComparison
+      ? branchComparison.compareOid
+      : selectedCommit?.oid || "";
+  const historyReviewOriginalOid =
+    branchDiffActive && historyMode === "compare" && branchComparison
+      ? branchComparison.mergeBase || branchComparison.baseOid
+      : selectedCommit?.parents[0] || "";
+
+  const historySourceReviewComments = useMemo(
+    () =>
+      filterCommentsForSourceView(reviewComments, {
+        commitOid: historyReviewTargetOid,
+        path: changed?.path || "",
+        activeSession: activeReviewSession,
+      }),
+    [reviewComments, historyReviewTargetOid, changed?.path, activeReviewSession],
+  );
+
+  const historyDiffReviewComments = useMemo(
+    () =>
+      filterCommentsForDiffView(reviewComments, {
+        modifiedCommitOid: historyReviewTargetOid,
+        originalCommitOid: historyReviewOriginalOid,
+        path: changed?.path || "",
+        activeSession: activeReviewSession,
+      }),
+    [
+      reviewComments,
+      historyReviewTargetOid,
+      historyReviewOriginalOid,
+      changed?.path,
+      activeReviewSession,
+    ],
+  );
+
+  const handleAddHistoryReviewComment = async (
+    draft: ReviewSelectionDraft & { body: string },
+  ) => {
+    if (!activeReviewSession || !historyReviewTargetOid || !changed?.path) return;
+    setError("");
+    try {
+      const data = await rpc<ReviewData>("addReviewComment", {
+        session: activeReviewSession,
+        commitOid: historyReviewTargetOid,
+        path: changed.path,
+        startLine: draft.startLine,
+        startColumn: draft.startColumn,
+        endLine: draft.endLine,
+        endColumn: draft.endColumn,
+        side: draft.side,
+        selectedText: draft.selectedText,
+        body: draft.body,
+      });
+      setReviewData(data);
+      void refreshSelectedDetailNotes();
+    } catch (e: any) {
+      setError(e.message);
+      throw e;
+    }
+  };
+
+  const handleUpdateReviewComment = async (
+    comment: ReviewComment,
+    body: string,
+  ) => {
+    setError("");
+    try {
+      const data = await rpc<ReviewData>("updateReviewComment", {
+        session: comment.session,
+        commitOid: comment.commitOid,
+        commentId: comment.id,
+        body,
+      });
+      setReviewData(data);
+      void refreshSelectedDetailNotes();
+    } catch (e: any) {
+      setError(e.message);
+      throw e;
+    }
+  };
+
+  const handleDeleteReviewComment = async (comment: ReviewComment) => {
+    setError("");
+    try {
+      const data = await rpc<ReviewData>("deleteReviewComment", {
+        session: comment.session,
+        commitOid: comment.commitOid,
+        commentId: comment.id,
+      });
+      setReviewData(data);
+      void refreshSelectedDetailNotes();
+    } catch (e: any) {
+      setError(e.message);
+      throw e;
+    }
+  };
+
+  const jumpToReviewComment = (comment: ReviewComment) => {
+    setModal("");
+    if (view !== "History") {
+      setView("History");
+    }
+    setBranchDiffActive(false);
+    setUnchangedFile(null);
+    setDiffPath(comment.path);
+    select(comment.commitOid);
+    if (comment.side === "original") {
+      setViewerMode("diff");
+    }
+    commitUrl(
+      { view: "History", commit: comment.commitOid, file: comment.path },
+      "push",
+    );
+  };
   useEffect(() => {
     if (s?.backend !== "local-fs") return;
     const onFocus = () => {
@@ -1819,6 +2035,14 @@ function App() {
                     path={changed.path}
                     height="100%"
                     onChangesUpdate={setDiffChanges}
+                    review={{
+                      activeSession: activeReviewSession,
+                      originalComments: historyDiffReviewComments.original,
+                      modifiedComments: historyDiffReviewComments.modified,
+                      onAddComment: handleAddHistoryReviewComment,
+                      onUpdateComment: handleUpdateReviewComment,
+                      onDeleteComment: handleDeleteReviewComment,
+                    }}
                   />
                 </div>
               ) : changed.hasDiff && !changed.after && changed.before ? (
@@ -1833,6 +2057,13 @@ function App() {
                     path={changed.path}
                     readOnly
                     height="100%"
+                    review={{
+                      activeSession: activeReviewSession,
+                      comments: historySourceReviewComments,
+                      onAddComment: handleAddHistoryReviewComment,
+                      onUpdateComment: handleUpdateReviewComment,
+                      onDeleteComment: handleDeleteReviewComment,
+                    }}
                   />
                 </div>
               )
@@ -2017,6 +2248,59 @@ function App() {
           </div>
 
           <div className="top-actions">
+            {s && (
+              <div className="review-topbar-group">
+                <button
+                  type="button"
+                  className={
+                    "review-trigger-btn " + (activeReviewSession ? "active" : "")
+                  }
+                  disabled={busy}
+                  title={
+                    activeReviewSession
+                      ? `Active review session: ${activeReviewSession} (${reviewSessionRef(activeReviewSession)})`
+                      : "Start or resume a named review session"
+                  }
+                  onClick={() => {
+                    setReviewNameInput("");
+                    setModal("review");
+                  }}
+                >
+                  <MessageSquareText size={14} />
+                  {activeReviewSession
+                    ? `Review: ${activeReviewSession}`
+                    : "Review"}
+                  {(activeReviewSession
+                    ? reviewComments.filter(
+                        (c) => c.session === activeReviewSession,
+                      ).length
+                    : reviewComments.length) > 0 && (
+                    <span className="review-count-pill">
+                      {activeReviewSession
+                        ? reviewComments.filter(
+                            (c) => c.session === activeReviewSession,
+                          ).length
+                        : reviewComments.length}
+                    </span>
+                  )}
+                </button>
+                {activeReviewSession && (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="End review session"
+                    title="End active review session"
+                    onClick={() => {
+                      const ended = activeReviewSession;
+                      activateReviewSession(null);
+                      setToast(`Ended review session “${ended}”.`);
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
+            )}
             {installPrompt && !installed && (
               <button
                 className="install-button"
@@ -2129,6 +2413,45 @@ function App() {
               </button>
             </div>
           </div>
+          {activeReviewSession && (
+            <div className="review-active-banner" role="status">
+              <div className="review-active-banner-info">
+                <MessageSquareText size={15} />
+                <b>Review session “{activeReviewSession}” active</b>
+                <code>{reviewSessionRef(activeReviewSession)}</code>
+                <span className="muted">
+                  Select any code span in file source or diff views to add a
+                  review comment.
+                </span>
+              </div>
+              <div className="review-active-banner-actions">
+                <button
+                  type="button"
+                  className="secondary small"
+                  onClick={() => setModal("review")}
+                >
+                  Comments (
+                  {
+                    reviewComments.filter(
+                      (c) => c.session === activeReviewSession,
+                    ).length
+                  }
+                  )
+                </button>
+                <button
+                  type="button"
+                  className="secondary small"
+                  onClick={() => {
+                    const ended = activeReviewSession;
+                    activateReviewSession(null);
+                    setToast(`Ended review session “${ended}”.`);
+                  }}
+                >
+                  End review
+                </button>
+              </div>
+            </div>
+          )}
           {s?.lab && view === "History" && (
             <div className="lab-banner">
               <span className="lab-icon">
@@ -2268,9 +2591,11 @@ function App() {
                 ? "About GitScope"
                 : modal === "clone"
                   ? "Clone from SimiaCryptus"
-                  : modal === "workspace"
-                    ? "New workspace"
-                    : "New branch"
+                  : modal === "review"
+                    ? "Review session"
+                    : modal === "workspace"
+                      ? "New workspace"
+                      : "New branch"
             }
           >
             <button
@@ -2282,6 +2607,137 @@ function App() {
             </button>
             {modal === "about" ? (
               <AboutModal snapshot={s} view={view} onCopySuccess={setToast} />
+            ) : modal === "review" ? (
+              <div className="review-modal">
+                <span className="eyebrow">CODE REVIEW NOTES</span>
+                <h2>Review sessions</h2>
+                <p>
+                  Start a named review session to select code spans and annotate
+                  them with comments stored in{" "}
+                  <code>refs/notes/review/&lt;name&gt;.json</code>.
+                </p>
+                <form
+                  className="review-start-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (reviewNameInput.trim()) {
+                      void startReview(reviewNameInput);
+                    }
+                  }}
+                >
+                  <input
+                    autoFocus
+                    aria-label="Review session name"
+                    placeholder="e.g. security-audit"
+                    value={reviewNameInput}
+                    onChange={(e) => setReviewNameInput(e.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="primary"
+                    disabled={reviewBusy || !reviewNameInput.trim()}
+                  >
+                    Start review
+                  </button>
+                </form>
+                {reviewSessions.length > 0 && (
+                  <>
+                    <h4>EXISTING SESSIONS</h4>
+                    <div className="review-session-list">
+                      {reviewSessions.map((rs) => {
+                        const isActive = activeReviewSession === rs.name;
+                        return (
+                          <div
+                            key={rs.name}
+                            className={
+                              "review-session-row " + (isActive ? "active" : "")
+                            }
+                          >
+                            <div className="review-session-meta">
+                              <b>
+                                {rs.name}{" "}
+                                <span className="pill">
+                                  {rs.commentCount}{" "}
+                                  {rs.commentCount === 1
+                                    ? "comment"
+                                    : "comments"}
+                                </span>
+                              </b>
+                              <code>{rs.ref}</code>
+                            </div>
+                            {isActive ? (
+                              <button
+                                type="button"
+                                className="secondary small"
+                                onClick={() => {
+                                  activateReviewSession(null);
+                                  setToast(`Ended review session “${rs.name}”.`);
+                                }}
+                              >
+                                End
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="primary small"
+                                onClick={() => {
+                                  activateReviewSession(rs.name);
+                                  setModal("");
+                                  setToast(
+                                    `Resumed review session “${rs.name}”.`,
+                                  );
+                                }}
+                              >
+                                Activate
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+                {(() => {
+                  const visibleComments = activeReviewSession
+                    ? reviewComments.filter(
+                        (c) => c.session === activeReviewSession,
+                      )
+                    : reviewComments;
+                  if (!visibleComments.length) return null;
+                  return (
+                    <>
+                      <h4>
+                        {activeReviewSession
+                          ? `COMMENTS IN ${activeReviewSession.toUpperCase()}`
+                          : "ALL REVIEW COMMENTS"}{" "}
+                        ({visibleComments.length})
+                      </h4>
+                      <div className="review-comment-list">
+                        {visibleComments.map((c) => (
+                          <button
+                            type="button"
+                            key={c.id}
+                            className="review-comment-jump"
+                            onClick={() => jumpToReviewComment(c)}
+                          >
+                            <div className="review-comment-jump-head">
+                              <span className="review-inline-session">
+                                {c.session}
+                              </span>
+                              <code>{c.path}</code>
+                              <code>{formatReviewSpan(c)}</code>
+                              <span>{c.commitOid.slice(0, 7)}</span>
+                            </div>
+                            <div className="review-comment-jump-body">
+                              {c.body}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
             ) : modal === "clone" ? (
               <div className="clone-modal">
                 <span className="eyebrow">SIMIACRYPTUS GITHUB PROXY</span>

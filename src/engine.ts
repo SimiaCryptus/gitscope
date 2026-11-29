@@ -2,6 +2,13 @@ import * as git from "isomorphic-git";
 import webHttp from "isomorphic-git/http/web";
 import { zipSync, unzipSync, strToU8 } from "fflate";
 import { safePath, mergeText, topo, tokenize, parseMcsHeader } from "./algorithms";
+import {
+  normalizeReviewSessionName,
+  parseReviewNotePayload,
+  REVIEW_NOTE_SUFFIX,
+  reviewSessionRef,
+  serializeReviewNotePayload,
+} from "./review";
 import { createFsaAdapter } from "./fs/fsa-adapter";
 import { createLogger, formatError } from "./logger";
 import {
@@ -21,6 +28,10 @@ import type {
   CatalogRepo,
   CloneProgress,
   RemoteInfo,
+  ReviewComment,
+  ReviewCommentSide,
+  ReviewData,
+  ReviewSessionSummary,
 } from "./types";
 const log = createLogger("engine");
 const author = { name: "GitScope User", email: "local@gitscope.invalid" };
@@ -1134,6 +1145,219 @@ export class Engine {
     }
     return notes;
   }
+  private async readReviewNoteForCommit(
+    sessionName: string,
+    commitOid: string,
+  ): Promise<ReviewComment[]> {
+    const ref = reviewSessionRef(sessionName);
+    try {
+      const raw = await git.readNote({ ...this.ctx, ref, oid: commitOid });
+      const text = new TextDecoder("utf-8", { fatal: false }).decode(raw);
+      return parseReviewNotePayload(text, sessionName, commitOid);
+    } catch (e: any) {
+      if (
+        e?.code === "NotFoundError" ||
+        e?.name === "NotFoundError" ||
+        e?.code === "ENOENT"
+      ) {
+        return [];
+      }
+      throw e;
+    }
+  }
+  async listReviews(): Promise<ReviewData> {
+    let entries: string[] = [];
+    try {
+      entries = await git.listRefs({
+        ...this.ctx,
+        filepath: "refs/notes/review",
+      });
+    } catch {
+      return { sessions: [], comments: [] };
+    }
+    const jsonEntries = entries
+      .filter((e) => e.endsWith(REVIEW_NOTE_SUFFIX))
+      .sort((a, b) => a.localeCompare(b));
+    const sessions: ReviewSessionSummary[] = [];
+    const comments: ReviewComment[] = [];
+    for (const entry of jsonEntries) {
+      const name = entry.slice(0, -REVIEW_NOTE_SUFFIX.length);
+      const ref = `refs/notes/review/${entry}`;
+      let noteEntries: Array<{ target: string; note: string }> = [];
+      try {
+        noteEntries = await git.listNotes({ ...this.ctx, ref });
+      } catch {
+        noteEntries = [];
+      }
+      let sessionCount = 0;
+      for (const { target, note } of noteEntries) {
+        try {
+          const { blob } = await git.readBlob({ ...this.ctx, oid: note });
+          const text = new TextDecoder("utf-8", { fatal: false }).decode(blob);
+          const parsed = parseReviewNotePayload(text, name, target);
+          sessionCount += parsed.length;
+          comments.push(...parsed);
+        } catch (err) {
+          log.warn("Failed to parse review note blob", {
+            ref,
+            target: target.slice(0, 7),
+            error: formatError(err),
+          });
+        }
+      }
+      sessions.push({ name, ref, commentCount: sessionCount });
+    }
+    comments.sort((a, b) => a.createdAt - b.createdAt);
+    return { sessions, comments };
+  }
+  async startReviewSession(rawName: string): Promise<ReviewData> {
+    const session = normalizeReviewSessionName(rawName);
+    const ref = reviewSessionRef(session);
+    let existing = false;
+    try {
+      await git.resolveRef({ ...this.ctx, ref });
+      existing = true;
+    } catch {
+      existing = false;
+    }
+    if (!existing) {
+      let headOid = "";
+      try {
+        headOid = await this.oid("HEAD");
+      } catch {
+        headOid = "";
+      }
+      if (!headOid) {
+        throw Error("Create at least one commit before starting a review session.");
+      }
+      const note = serializeReviewNotePayload(session, headOid, []);
+      await git.addNote({
+        ...this.ctx,
+        ref,
+        oid: headOid,
+        note,
+        force: true,
+        author,
+      });
+      this.resetCaches();
+    }
+    return this.listReviews();
+  }
+  async addReviewComment(input: {
+    session: string;
+    commitOid?: string;
+    path: string;
+    startLine: number;
+    startColumn: number;
+    endLine: number;
+    endColumn: number;
+    side?: ReviewCommentSide;
+    selectedText?: string;
+    body: string;
+  }): Promise<ReviewData> {
+    const session = normalizeReviewSessionName(input.session);
+    const body = (input.body || "").trim();
+    if (!body) throw Error("Enter a review comment.");
+    const filePath = (input.path || "").trim();
+    if (!filePath) throw Error("Select a file to annotate.");
+    const commitOid = await this.oid(input.commitOid || "HEAD");
+    const ref = reviewSessionRef(session);
+    const existing = await this.readReviewNoteForCommit(session, commitOid);
+    const startLine = Math.max(1, Math.floor(Number(input.startLine) || 1));
+    const startColumn = Math.max(1, Math.floor(Number(input.startColumn) || 1));
+    const endLine = Math.max(
+      startLine,
+      Math.floor(Number(input.endLine) || startLine),
+    );
+    const endColumn = Math.max(
+      1,
+      Math.floor(Number(input.endColumn) || startColumn),
+    );
+    const side: ReviewCommentSide =
+      input.side === "original" ? "original" : "modified";
+    const comment: ReviewComment = {
+      id: crypto.randomUUID(),
+      session,
+      commitOid,
+      path: filePath,
+      startLine,
+      startColumn,
+      endLine,
+      endColumn,
+      side,
+      selectedText: input.selectedText
+        ? input.selectedText.slice(0, 400)
+        : undefined,
+      body,
+      author: author.name,
+      createdAt: Date.now(),
+    };
+    const next = [...existing, comment];
+    await git.addNote({
+      ...this.ctx,
+      ref,
+      oid: commitOid,
+      note: serializeReviewNotePayload(session, commitOid, next),
+      force: true,
+      author,
+    });
+    this.resetCaches();
+    return this.listReviews();
+  }
+  async updateReviewComment(input: {
+    session: string;
+    commitOid: string;
+    commentId: string;
+    body: string;
+  }): Promise<ReviewData> {
+    const session = normalizeReviewSessionName(input.session);
+    const body = (input.body || "").trim();
+    if (!body) throw Error("Review comment cannot be empty.");
+    const commitOid = await this.oid(input.commitOid);
+    const ref = reviewSessionRef(session);
+    const existing = await this.readReviewNoteForCommit(session, commitOid);
+    let found = false;
+    const next = existing.map((c) => {
+      if (c.id !== input.commentId) return c;
+      found = true;
+      return { ...c, body, updatedAt: Date.now() };
+    });
+    if (!found) throw Error("Review comment not found.");
+    await git.addNote({
+      ...this.ctx,
+      ref,
+      oid: commitOid,
+      note: serializeReviewNotePayload(session, commitOid, next),
+      force: true,
+      author,
+    });
+    this.resetCaches();
+    return this.listReviews();
+  }
+  async deleteReviewComment(input: {
+    session: string;
+    commitOid: string;
+    commentId: string;
+  }): Promise<ReviewData> {
+    const session = normalizeReviewSessionName(input.session);
+    const commitOid = await this.oid(input.commitOid);
+    const ref = reviewSessionRef(session);
+    const existing = await this.readReviewNoteForCommit(session, commitOid);
+    const next = existing.filter((c) => c.id !== input.commentId);
+    if (next.length === existing.length) {
+      throw Error("Review comment not found.");
+    }
+    await git.addNote({
+      ...this.ctx,
+      ref,
+      oid: commitOid,
+      note: serializeReviewNotePayload(session, commitOid, next),
+      force: true,
+      author,
+    });
+    this.resetCaches();
+    return this.listReviews();
+  }
   async detail(ref: string, compare?: string): Promise<Detail> {
     const totalStart = performance.now();
     const oid = await this.oid(ref);
@@ -1789,6 +2013,11 @@ export class Engine {
       "import",
       "demo",
       "terminal",
+      "listReviews",
+      "startReviewSession",
+      "addReviewComment",
+      "updateReviewComment",
+      "deleteReviewComment",
     ];
     if (!allowed.includes(method)) throw Error("Unknown operation");
     return (this as any)[method](...args);

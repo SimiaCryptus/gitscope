@@ -17,8 +17,12 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import { rpcCancelable } from "./store";
-import { Code, Diff, type DiffHandle } from "./Editor";
+import { rpc, rpcCancelable, useStore } from "./store";
+import { Code, Diff, type DiffHandle, type ReviewSelectionDraft } from "./Editor";
+import {
+  filterCommentsForDiffView,
+  filterCommentsForSourceView,
+} from "./review";
 import {
   DockWorkspace,
   type DockPanelConfig,
@@ -33,7 +37,7 @@ import {
   type FileTreeNode,
 } from "./FileTree";
 import { createLogger, formatError } from "./logger";
-import type { Snapshot } from "./types";
+import type { ReviewComment, ReviewData, Snapshot } from "./types";
 
 function createDefaultWorkingLayout(): LayoutNode {
   return {
@@ -147,6 +151,68 @@ export function Changes({
     [newPath, setNewPath] = useState(""),
     [error, setError] = useState("");
   const diffRef = useRef<DiffHandle>(null);
+  const { reviewComments, activeReviewSession, setReviewData } = useStore();
+
+  const sourceReviewComments = useMemo(
+    () =>
+      filterCommentsForSourceView(reviewComments, {
+        commitOid: snapshot.head,
+        path,
+        activeSession: activeReviewSession,
+      }),
+    [reviewComments, snapshot.head, path, activeReviewSession],
+  );
+
+  const diffReviewComments = useMemo(
+    () =>
+      filterCommentsForDiffView(reviewComments, {
+        modifiedCommitOid: snapshot.head,
+        path,
+        activeSession: activeReviewSession,
+      }),
+    [reviewComments, snapshot.head, path, activeReviewSession],
+  );
+
+  const handleAddReviewComment = async (
+    draft: ReviewSelectionDraft & { body: string },
+  ) => {
+    if (!activeReviewSession || !snapshot.head || !path) return;
+    const data = await rpc<ReviewData>("addReviewComment", {
+      session: activeReviewSession,
+      commitOid: snapshot.head,
+      path,
+      startLine: draft.startLine,
+      startColumn: draft.startColumn,
+      endLine: draft.endLine,
+      endColumn: draft.endColumn,
+      side: draft.side,
+      selectedText: draft.selectedText,
+      body: draft.body,
+    });
+    setReviewData(data);
+  };
+
+  const handleUpdateReviewComment = async (
+    comment: ReviewComment,
+    body: string,
+  ) => {
+    const data = await rpc<ReviewData>("updateReviewComment", {
+      session: comment.session,
+      commitOid: comment.commitOid,
+      commentId: comment.id,
+      body,
+    });
+    setReviewData(data);
+  };
+
+  const handleDeleteReviewComment = async (comment: ReviewComment) => {
+    const data = await rpc<ReviewData>("deleteReviewComment", {
+      session: comment.session,
+      commitOid: comment.commitOid,
+      commentId: comment.id,
+    });
+    setReviewData(data);
+  };
 
   const tree = useMemo(() => buildFileTree(snapshot.files), [snapshot.files]);
   const allDirPaths = useMemo(() => collectAllDirPaths(tree), [tree]);
@@ -505,11 +571,31 @@ export function Changes({
             path={path}
             height="100%"
             onChangesUpdate={setDiffChanges}
+            review={{
+              activeSession: activeReviewSession,
+              originalComments: diffReviewComments.original,
+              modifiedComments: diffReviewComments.modified,
+              onAddComment: handleAddReviewComment,
+              onUpdateComment: handleUpdateReviewComment,
+              onDeleteComment: handleDeleteReviewComment,
+            }}
           />
         </div>
       ) : (
         <div className="dock-diff-body">
-          <Code value={text} onChange={setText} path={path} height="100%" />
+          <Code
+            value={text}
+            onChange={setText}
+            path={path}
+            height="100%"
+            review={{
+              activeSession: activeReviewSession,
+              comments: sourceReviewComments,
+              onAddComment: handleAddReviewComment,
+              onUpdateComment: handleUpdateReviewComment,
+              onDeleteComment: handleDeleteReviewComment,
+            }}
+          />
         </div>
       ),
     },

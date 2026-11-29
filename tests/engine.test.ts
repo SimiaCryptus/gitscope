@@ -13,6 +13,11 @@ import {
   parseMcsHeader,
   formatCompressionPct,
 } from "../src/algorithms";
+import {
+  filterCommentsForDiffView,
+  filterCommentsForSourceView,
+  normalizeReviewSessionName,
+} from "../src/review";
 import { zipSync, strToU8 } from "fflate";
 let root: string, e: Engine;
 beforeEach(async () => {
@@ -349,6 +354,109 @@ describe("real Git repository operations", () => {
     expect(secondCommit?.mcs?.ratio).toBe(0.5292);
     expect(formatCompressionPct(secondCommit!.mcs!.compressionPct)).toBe("47.1%");
     expect(firstCommit?.mcs).toBeUndefined();
+  });
+
+  it("persists named review sessions and span comments in refs/notes/review/<name>.json", async () => {
+    const first = await e.create("review-repo");
+    await e.save("src/app.ts", "export const a = 1;\nexport const b = 2;\n");
+    await e.stage("src/app.ts");
+    const second = await e.commit("Add app.ts");
+
+    expect(normalizeReviewSessionName("security-audit")).toBe("security-audit");
+    expect(normalizeReviewSessionName("refs/notes/review/pr-42.json")).toBe("pr-42");
+    expect(() => normalizeReviewSessionName("../bad")).toThrow();
+    expect(() => normalizeReviewSessionName("has space")).toThrow();
+
+    const started = await e.startReviewSession("security-audit");
+    expect(started.sessions).toEqual([
+      {
+        name: "security-audit",
+        ref: "refs/notes/review/security-audit.json",
+        commentCount: 0,
+      },
+    ]);
+
+    const afterAdd = await e.addReviewComment({
+      session: "security-audit",
+      commitOid: second.head,
+      path: "src/app.ts",
+      startLine: 1,
+      startColumn: 8,
+      endLine: 2,
+      endColumn: 20,
+      side: "modified",
+      selectedText: "const a = 1;\nexport const b = 2;",
+      body: "Use readonly constants here",
+    });
+    expect(afterAdd.sessions[0].commentCount).toBe(1);
+    expect(afterAdd.comments).toHaveLength(1);
+    const added = afterAdd.comments[0];
+
+    // Verify stored directly in Git under refs/notes/review/security-audit.json
+    const rawNote = await git.readNote({
+      fs: e.fs,
+      dir: e.dir,
+      ref: "refs/notes/review/security-audit.json",
+      oid: second.head,
+    });
+    const parsedNote = JSON.parse(new TextDecoder().decode(rawNote));
+    expect(parsedNote.version).toBe(1);
+    expect(parsedNote.session).toBe("security-audit");
+    expect(parsedNote.commitOid).toBe(second.head);
+    expect(parsedNote.comments).toHaveLength(1);
+    expect(parsedNote.comments[0].body).toBe("Use readonly constants here");
+
+    // Verify original-side comment and diff/source view filtering
+    const afterOrig = await e.addReviewComment({
+      session: "security-audit",
+      commitOid: second.head,
+      path: "src/app.ts",
+      startLine: 1,
+      startColumn: 1,
+      endLine: 1,
+      endColumn: 5,
+      side: "original",
+      body: "Removed line note",
+    });
+    const sourceVisible = filterCommentsForSourceView(afterOrig.comments, {
+      commitOid: second.head,
+      path: "src/app.ts",
+      activeSession: "security-audit",
+    });
+    expect(sourceVisible).toHaveLength(1);
+    expect(sourceVisible[0].side).toBe("modified");
+
+    const diffVisible = filterCommentsForDiffView(afterOrig.comments, {
+      modifiedCommitOid: second.head,
+      originalCommitOid: first.head,
+      path: "src/app.ts",
+      activeSession: "security-audit",
+    });
+    expect(diffVisible.modified).toHaveLength(1);
+    expect(diffVisible.original).toHaveLength(1);
+
+    // Update and delete comment
+    const afterUpdate = await e.updateReviewComment({
+      session: "security-audit",
+      commitOid: second.head,
+      commentId: added.id,
+      body: "Updated review note",
+    });
+    expect(
+      afterUpdate.comments.find((c) => c.id === added.id)?.body,
+    ).toBe("Updated review note");
+
+    const afterDelete = await e.deleteReviewComment({
+      session: "security-audit",
+      commitOid: second.head,
+      commentId: added.id,
+    });
+    expect(afterDelete.comments).toHaveLength(1);
+    expect(afterDelete.sessions[0].commentCount).toBe(1);
+
+    // Commit detail notes includes refs/notes/review/security-audit.json
+    const d = await e.detail(second.head);
+    expect(d.notes.some((n) => n.ref === "review/security-audit.json")).toBe(true);
   });
 });
 describe("merge and graph algorithms", () => {
