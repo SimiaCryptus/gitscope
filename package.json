@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5175",
+    "dev:server": "VITE_GITSCOPE_MODE=server vite --host 127.0.0.1 --port 5175",
     "build": "tsc --noEmit && vite build",
+    "build:server": "tsc --noEmit && VITE_GITSCOPE_MODE=server vite build",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },

@@ -1,4 +1,4 @@
-export type WorkspaceBackendKind = "idb" | "local-fs";
+export type WorkspaceBackendKind = "idb" | "local-fs" | "server";
 export type RemoteInfo = {
   name: string;
   url: string;
@@ -28,6 +28,7 @@ export type WorkspaceSummary = {
   lab: boolean;
   permissionMode?: "read" | "readwrite";
   remote?: RemoteInfo;
+  repoPath?: string;
 };
 export type McsMetadata = {
   ratio: number;
@@ -55,6 +56,7 @@ export type Snapshot = {
   backend: WorkspaceBackendKind;
   permissionMode?: "read" | "readwrite";
   remote?: RemoteInfo;
+  repoPath?: string;
   lab: boolean;
   head: string;
   branch: string;

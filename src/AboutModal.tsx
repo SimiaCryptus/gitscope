@@ -6,7 +6,7 @@ import {
   getLogLevel,
   type LogLevel,
 } from "./logger";
-import { updateLogLevel } from "./store";
+import { isServerMode, updateLogLevel } from "./store";
 import type { Snapshot } from "./types";
 
 const RUNTIME_LIBRARIES = [
@@ -144,9 +144,9 @@ export function AboutModal({
       <span className="eyebrow">ABOUT GITSCOPE</span>
       <h2>GitScope v1.0</h2>
       <p>
-        A local-first visual Git workspace running real Git objects in your
-        browser, with interactive commit graphs, dockable history panels, local
-        folder access, and remote cloning.
+        {isServerMode || snapshot?.backend === "server"
+          ? "Running in embedded local server mode via git scope with native Git acceleration and automatic repository context."
+          : "A local-first visual Git workspace running real Git objects in your browser, with interactive commit graphs, dockable history panels, local folder access, and remote cloning."}
       </p>
 
       <section className="about-section">

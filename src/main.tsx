@@ -33,7 +33,7 @@ import {
   MessageSquareText,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
-import { rpc, rpcCancelable, useStore } from "./store";
+import { isServerMode, rpc, rpcCancelable, useStore } from "./store";
 import {
   filterCommitGraph,
   formatCompressionPct,
@@ -779,29 +779,33 @@ function App() {
       setInstalled(true);
       setToast("GitScope installed on this device.");
     };
-    const applyUpdate = registerSW({
-      onNeedRefresh() {
-        log.info("Service worker update available");
-        setUpdateSW(() => () => applyUpdate(true));
-      },
-      onOfflineReady() {
-        log.info("GitScope is ready offline.");
-      },
-      onRegisterError(err) {
-        log.warn("Service worker registration failed", formatError(err));
-      },
-    });
+    if (!isServerMode) {
+      const applyUpdate = registerSW({
+        onNeedRefresh() {
+          log.info("Service worker update available");
+          setUpdateSW(() => () => applyUpdate(true));
+        },
+        onOfflineReady() {
+          log.info("GitScope is ready offline.");
+        },
+        onRegisterError(err) {
+          log.warn("Service worker registration failed", formatError(err));
+        },
+      });
+      window.addEventListener("beforeinstallprompt", onBeforeInstall);
+      window.addEventListener("appinstalled", onAppInstalled);
+    }
     window.addEventListener("popstate", onPopState);
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", onAppInstalled);
     return () => {
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-      window.removeEventListener("appinstalled", onAppInstalled);
+      if (!isServerMode) {
+        window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+        window.removeEventListener("appinstalled", onAppInstalled);
+      }
     };
   }, []);
   useEffect(() => {
@@ -1211,14 +1215,16 @@ function App() {
     );
   };
   useEffect(() => {
-    if (s?.backend !== "local-fs") return;
+    if (s?.backend !== "local-fs" && s?.backend !== "server") return;
     const onFocus = () => {
       if (document.visibilityState === "visible" && !busy) {
-        log.debug("Window became visible, refreshing local-fs workspace");
+        log.debug("Window became visible, refreshing workspace", {
+          backend: s.backend,
+        });
         rpc<Snapshot>("refresh")
           .then((snap) => setSnapshot(snap))
           .catch((e) =>
-            log.warn("Background local-fs refresh failed", formatError(e)),
+            log.warn("Background workspace refresh failed", formatError(e)),
           );
       }
     };
@@ -2292,9 +2298,11 @@ function App() {
                     {w.name}
                     {w.lab
                       ? " · lab"
-                      : w.backend === "local-fs"
-                        ? " · folder"
-                        : ""}
+                      : w.backend === "server"
+                        ? " · local"
+                        : w.backend === "local-fs"
+                          ? " · folder"
+                          : ""}
                   </option>
                 ))}
               </select>
@@ -2302,28 +2310,37 @@ function App() {
                 <span
                   className={
                     "mode-badge " +
-                    (s.lab ? "lab" : s.backend === "local-fs" ? "local-fs" : "")
+                    (s.lab
+                      ? "lab"
+                      : s.backend === "local-fs" || s.backend === "server"
+                        ? "local-fs"
+                        : "")
                   }
+                  title={s.repoPath || undefined}
                 >
                   {s.lab
                     ? "EXPERIMENT LAB"
-                    : s.backend === "local-fs"
-                      ? "LOCAL FOLDER"
-                      : "BROWSER WORKSPACE"}
+                    : s.backend === "server"
+                      ? "LOCAL SERVER"
+                      : s.backend === "local-fs"
+                        ? "LOCAL FOLDER"
+                        : "BROWSER WORKSPACE"}
                 </span>
               )}
-              <button
-                type="button"
-                className="workspace-add-btn"
-                aria-label="New workspace"
-                title="Create new workspace"
-                onClick={() => {
-                  setName("");
-                  setModal("workspace");
-                }}
-              >
-                <Plus size={14} />
-              </button>
+              {!isServerMode && (
+                <button
+                  type="button"
+                  className="workspace-add-btn"
+                  aria-label="New workspace"
+                  title="Create new workspace"
+                  onClick={() => {
+                    setName("");
+                    setModal("workspace");
+                  }}
+                >
+                  <Plus size={14} />
+                </button>
+              )}
             </div>
           </div>
 
@@ -2414,33 +2431,37 @@ function App() {
           <div className="page-title">
             <h1>{view}</h1>
             <div className="toolbar">
-              <input
-                ref={upload}
-                hidden
-                type="file"
-                accept=".zip"
-                onChange={(e) => {
-                  if (e.target.files?.[0]) importZip(e.target.files[0]);
-                  e.target.value = "";
-                }}
-              />
-              <button
-                className="secondary"
-                disabled={busy || offline}
-                title={
-                  offline
-                    ? "Connect to the internet to clone SimiaCryptus repositories"
-                    : "Browse and clone SimiaCryptus GitHub repositories via CORS proxy"
-                }
-                onClick={openCloneModal}
-              >
-                <CloudDownload size={15} />
-                Clone SimiaCryptus
-              </button>
+              {!isServerMode && (
+                <>
+                  <input
+                    ref={upload}
+                    hidden
+                    type="file"
+                    accept=".zip"
+                    onChange={(e) => {
+                      if (e.target.files?.[0]) importZip(e.target.files[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                  <button
+                    className="secondary"
+                    disabled={busy || offline}
+                    title={
+                      offline
+                        ? "Connect to the internet to clone SimiaCryptus repositories"
+                        : "Browse and clone SimiaCryptus GitHub repositories via CORS proxy"
+                    }
+                    onClick={openCloneModal}
+                  >
+                    <CloudDownload size={15} />
+                    Clone SimiaCryptus
+                  </button>
+                </>
+              )}
               {s?.remote?.url && (
                 <button
                   className="secondary"
-                  disabled={busy || offline}
+                  disabled={busy || (!isServerMode && offline)}
                   title={`Fetch updates from ${s.remote.url}`}
                   onClick={async () => {
                     const res = await run("fetchRemote", { proxyBase });
@@ -2451,20 +2472,22 @@ function App() {
                   Fetch
                 </button>
               )}
-              <button
-                className="secondary"
-                disabled={busy || !supportsLocalFs}
-                title={
-                  supportsLocalFs
-                    ? "Open a local Git repository directly from disk"
-                    : "Direct local folder access requires Chrome, Edge, or Brave"
-                }
-                onClick={openLocalFolder}
-              >
-                <FolderOpen size={15} />
-                Open Folder
-              </button>
-              {s?.backend === "local-fs" && (
+              {!isServerMode && (
+                <button
+                  className="secondary"
+                  disabled={busy || !supportsLocalFs}
+                  title={
+                    supportsLocalFs
+                      ? "Open a local Git repository directly from disk"
+                      : "Direct local folder access requires Chrome, Edge, or Brave"
+                  }
+                  onClick={openLocalFolder}
+                >
+                  <FolderOpen size={15} />
+                  Open Folder
+                </button>
+              )}
+              {(s?.backend === "local-fs" || s?.backend === "server") && (
                 <button
                   className="secondary"
                   disabled={busy}
@@ -2475,22 +2498,26 @@ function App() {
                   Refresh
                 </button>
               )}
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => upload.current?.click()}
-              >
-                <Upload size={15} />
-                Import ZIP
-              </button>
-              <button
-                className="primary"
-                disabled={busy || !s}
-                onClick={backup}
-              >
-                <Download size={15} />
-                Export backup
-              </button>
+              {!isServerMode && (
+                <>
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => upload.current?.click()}
+                  >
+                    <Upload size={15} />
+                    Import ZIP
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={busy || !s}
+                    onClick={backup}
+                  >
+                    <Download size={15} />
+                    Export backup
+                  </button>
+                </>
+              )}
             </div>
           </div>
           {activeReviewSession && (
