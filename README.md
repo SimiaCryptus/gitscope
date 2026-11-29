@@ -2,9 +2,9 @@
 
 **See the history. Understand the change.**
 
-A local-first visual Git workspace and installable PWA running real Git objects in your browser—with an interactive commit DAG, dockable workspace panels, branch comparison, Git notes, local folder access, and remote repository cloning. It also serves as the embedded UI for `git scope` in [`git-untangle`](../README.md), backed by native Git over a local HTTP RPC server.
+A local-first visual Git workspace and installable PWA running real Git objects in your browser—with an interactive commit DAG, dockable workspace panels, branch comparison, Git notes, local folder access, and remote repository cloning. It also serves as the embedded UI for `git scope` in [`git-untangle`](https://github.com/SimiaCryptus/git-untangle), backed by native Git over a local HTTP RPC server.
 
-[Open GitScope](https://gitscope.cognotik.com/) · [Source](https://github.com/SimiaCryptus/gitscope) · [`git-untangle` Suite](../README.md)
+[Open GitScope](https://gitscope.cognotik.com/) · [Source](https://github.com/SimiaCryptus/gitscope) · [`git-untangle` Suite](https://github.com/SimiaCryptus/git-untangle)
 
 ![GitScope repository workspace](demo/screenshots/01-history-overview.png)
 [UI Tour](demo/report.md)
@@ -51,7 +51,7 @@ React 19 + TypeScript + Zustand (main thread)
           │   AWS CloudFront + Lambda Git Smart-HTTP proxy (/git, /git/catalog)
           └── Embedded server mode (`VITE_GITSCOPE_MODE=server`)
                 └── `git-scope` local HTTP RPC server (`crates/commit-untangle-cli/src/scope.rs`)
-                      └── Native Git backend + `refs/notes/review/*` ([git-untangle](../README.md))
+                      └── Native Git backend + `refs/notes/review/*` ([git-untangle](https://github.com/SimiaCryptus/git-untangle))
 ```
 
 In browser mode, Git operations run off the UI thread inside a Web Worker. A browser lock serializes repository writes across tabs, and `LightningFS` is flushed before operations resolve so an immediate reload preserves state. In embedded server mode (`git scope`), the same UI communicates over HTTP RPC with the Rust `git-scope` server for native Git acceleration and automatic repository context. Commits are ordered topologically by ancestry rather than timestamps.
@@ -72,7 +72,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-During local development, Vite proxies `/git/github.com/SimiaCryptus` to `https://github.com` (see `vite.config.ts`). You can point to a custom proxy with `VITE_GIT_PROXY_URL`. To test the embedded `git-scope` server integration, build `dist-server/` with `npm run build:server` and run `git scope` (see [`git-untangle` installation](../README.md#from-source-cargo)). On Windows, Playwright uses installed Chrome; CI uses Playwright Chromium (`playwright.config.ts`).
+During local development, Vite proxies `/git/github.com/SimiaCryptus` to `https://github.com` (see `vite.config.ts`). You can point to a custom proxy with `VITE_GIT_PROXY_URL`. To test the embedded `git-scope` server integration, build `dist-server/` with `npm run build:server` and run `git scope` (see [`git-untangle` installation](https://github.com/SimiaCryptus/git-untangle/README.md#from-source-cargo)). On Windows, Playwright uses installed Chrome; CI uses Playwright Chromium (`playwright.config.ts`).
 
 ## Deployment
 
