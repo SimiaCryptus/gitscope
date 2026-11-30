@@ -139,6 +139,8 @@ describe("real Git repository operations", () => {
     await expect(e.terminal("git push")).rejects.toThrow("Unsupported");
     await e.terminal("git branch feature/test");
     expect(await e.terminal("git branch")).toContain("feature/test");
+    await e.terminal("branch feature/bare");
+    expect(await e.terminal("branch")).toContain("feature/bare");
   });
   it("loads commit detail cleanly when tree contains submodules or missing shallow parents", async () => {
     await e.create("repo-sub");

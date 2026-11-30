@@ -2337,11 +2337,35 @@ export class Engine {
     return this.snapshot();
   }
   async terminal(input: string) {
-    const [cmd, op, ...args] = tokenize(input);
-    if (cmd === "help")
-      return 'Supported: git status, log, add <path|.>, commit -m "message", branch [name], checkout <branch>, merge <branch>, cherry-pick <oid>, tag <name>, notes <show|add -m "note"|remove> [ref]. No system shell, network, reset or push.';
-    if (cmd !== "git")
+    const tokens = tokenize(input);
+    const [first, ...restTokens] = tokens;
+    if (!first || first === "help")
+      return 'Supported: status, log, add <path|.>, commit -m "message", branch [name], checkout <branch>, merge <branch>, cherry-pick <oid>, tag <name>, notes <show|add -m "note"|remove> [ref]. Leading "git" is optional. No system shell, network, reset or push.';
+    const supportedBareOps = new Set([
+      "status",
+      "log",
+      "branch",
+      "checkout",
+      "add",
+      "commit",
+      "merge",
+      "cherry-pick",
+      "tag",
+      "notes",
+    ]);
+    let op: string | undefined;
+    let args: string[];
+    if (first === "git") {
+      [op, ...args] = restTokens;
+      if (op === "help") {
+        return 'Supported: status, log, add <path|.>, commit -m "message", branch [name], checkout <branch>, merge <branch>, cherry-pick <oid>, tag <name>, notes <show|add -m "note"|remove> [ref]. Leading "git" is optional. No system shell, network, reset or push.';
+      }
+    } else if (supportedBareOps.has(first)) {
+      op = first;
+      args = restTokens;
+    } else {
       throw Error("Only supported git commands are available. Type help.");
+    }
     switch (op) {
       case "status":
         return (

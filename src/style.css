@@ -369,7 +369,7 @@ svg {
 .top-actions {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 8px;
   font-size: 11px;
   color: var(--color-text-muted);
   flex-shrink: 0;
@@ -405,7 +405,7 @@ svg {
 
 /* ── Main content & page header ── */
 main {
-  padding: 24px 28px 46px;
+  padding: 14px 24px 36px;
   max-width: 1920px;
   margin: auto;
 }
@@ -1796,7 +1796,7 @@ main {
   background: var(--color-surface-0);
   border: 1px solid var(--color-border-subtle);
   border-radius: 8px;
-  overflow: hidden;
+  overflow: visible;
 }
 .terminal-output {
   padding: 24px;
@@ -1822,17 +1822,117 @@ main {
 }
 .terminal-view form {
   border-top: 1px solid var(--color-border-subtle);
-  padding: 16px;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   color: var(--green);
+  position: relative;
+}
+.terminal-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: Consolas, monospace;
+  font-size: 13px;
+  flex-shrink: 0;
+  user-select: none;
+}
+.terminal-prompt code {
+  color: var(--color-brand);
+  background: var(--color-brand-surface);
+  border: 1px solid var(--color-brand-border);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-weight: 600;
+}
+.terminal-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
 }
 .terminal-view form input {
   flex: 1;
+  width: 100%;
   background: none;
   border: 0;
   font-family: Consolas, monospace;
+  outline: none;
+}
+.terminal-autocomplete {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 60;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+  background: var(--color-popover-bg);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 -10px 32px var(--color-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.terminal-ac-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--color-text);
+}
+.terminal-ac-item:hover,
+.terminal-ac-item.active {
+  background: var(--color-surface-2);
+  color: var(--color-text-strong);
+}
+.terminal-ac-item.active {
+  box-shadow: inset 2px 0 var(--color-brand);
+}
+.terminal-ac-label {
+  font-family: Consolas, monospace;
+  font-weight: 600;
+  color: var(--color-brand);
+  white-space: nowrap;
+}
+.terminal-ac-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+}
+.terminal-ac-kind {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+.terminal-ac-kind.branch {
+  color: var(--color-brand);
+  border-color: var(--color-brand-border);
+}
+.terminal-ac-kind.flag {
+  color: var(--color-info);
+}
+.terminal-ac-kind.commit {
+  color: var(--color-accent);
 }
 
 /* ── Footer, Statusbar, Modals, Alerts & Diagnostics ── */
@@ -3926,8 +4026,19 @@ button.blame-sha:hover {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
   gap: 14px;
-  height: calc(100vh - 154px);
+  height: calc(100vh - 116px);
   min-height: 520px;
+}
+.cfg-hooks-embed {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+}
+.cfg-hooks-embed .dock-workspace {
+  height: 100%;
+  min-height: 0;
 }
 
 .cfg-sidebar {
@@ -4471,13 +4582,32 @@ button.blame-sha:hover {
   font-size: 13.5px;
   font-weight: 600;
 }
+.review-tab-sessions-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
 .review-tab-session-list {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 8px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+.review-tab-session-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 8px;
+  border-top: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-1);
+}
+.review-tab-session-actions button {
+  width: 100%;
+  justify-content: center;
 }
 .review-tab-empty-sidebar {
   padding: 14px 10px;
@@ -4840,7 +4970,41 @@ button.blame-sha:hover {
   padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
+}
+.review-file-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.review-file-group-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.review-file-group-header code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.review-file-group-count {
+  font-size: 10.5px;
+  color: var(--color-text-muted);
+  background: var(--color-surface-2);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.review-file-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 .review-tab-empty-comments,
 .review-tab-empty-preview {
@@ -4857,6 +5021,28 @@ button.blame-sha:hover {
   display: flex;
   flex-direction: column;
   gap: 7px;
+}
+.review-tab-comment-card.streamlined {
+  padding: 8px 10px;
+}
+.review-tab-comment-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.review-tab-comment-card.streamlined .review-tab-comment-body {
+  flex: 1;
+  min-width: 0;
+}
+.review-tab-comment-card.streamlined .review-tab-comment-actions {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  flex-shrink: 0;
+}
+.review-tab-comment-card.streamlined:hover .review-tab-comment-actions,
+.review-tab-comment-card.streamlined.selected .review-tab-comment-actions {
+  opacity: 1;
 }
 .review-tab-comment-card:hover {
   border-color: var(--color-border);
@@ -5682,4 +5868,198 @@ button.blame-sha:hover {
 .hooks-sample-preview-code {
   flex: 1;
   min-height: 0;
+}
+
+/* ── Topbar Branch Switcher ────────────────────────────────────────── */
+.branch-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 8px;
+  padding: 4px 8px 4px 9px;
+  min-width: 0;
+  max-width: 240px;
+}
+.branch-switcher:hover {
+  border-color: var(--color-border);
+}
+.branch-switcher-icon {
+  color: var(--color-brand);
+  flex-shrink: 0;
+}
+.branch-switcher select {
+  border: 0;
+  background: transparent;
+  padding: 4px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+  min-width: 0;
+  max-width: 190px;
+  text-overflow: ellipsis;
+}
+.branch-switcher select option {
+  background: var(--color-surface-1);
+  color: var(--color-text);
+}
+
+/* ── Commit Inspector Actions ──────────────────────────────────────── */
+.inspector-actions {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inspector-actions-label {
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+.inspector-actions-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ── Scope Action Modals (Untangle / Rebase / MCS) ─────────────────── */
+.scope-action-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.scope-action-modal h2 {
+  margin: 4px 0 2px;
+}
+.scope-action-tabs {
+  align-self: flex-start;
+}
+.scope-action-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.scope-action-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.scope-action-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.scope-action-modal .scope-action-field label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.scope-action-field input,
+.scope-action-field select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-0);
+  color: var(--color-text-strong);
+  font-size: 12px;
+}
+.scope-quick-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.scope-action-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.scope-action-modal label.scope-check {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+.scope-action-modal label.scope-check input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  accent-color: var(--color-brand);
+}
+.scope-cmd-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  background: var(--color-surface-0);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  overflow-x: auto;
+}
+.scope-cmd-preview code {
+  color: var(--color-brand);
+  white-space: nowrap;
+}
+.scope-action-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--color-danger-border, var(--color-danger));
+  background: color-mix(in oklch, var(--color-danger) 12%, var(--color-surface-0));
+  color: var(--color-danger);
+  font-size: 11.5px;
+}
+.scope-action-error pre {
+  font-size: 11px;
+  max-height: 160px;
+  overflow: auto;
+  flex: 1;
+}
+.scope-action-result {
+  border-radius: 7px;
+  border: 1px solid var(--color-brand-border);
+  background: var(--color-surface-0);
+  overflow: hidden;
+}
+.scope-action-result-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-brand);
+  background: var(--color-brand-surface);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.scope-action-output {
+  padding: 10px 12px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text);
+  max-height: 220px;
+  overflow: auto;
+}
+.scope-action-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+@media (max-width: 600px) {
+  .scope-action-row {
+    grid-template-columns: 1fr;
+  }
 }

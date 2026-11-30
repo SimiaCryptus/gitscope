@@ -793,15 +793,342 @@ export function Changes({
   );
 }
 
-export function Terminal({ run, busy }: { run: Run; busy: boolean }) {
+interface TerminalSuggestion {
+  insert: string;
+  label: string;
+  detail: string;
+  kind: "command" | "flag" | "branch" | "tag" | "commit" | "file";
+  addSpace?: boolean;
+}
+
+const TERMINAL_COMMANDS: {
+  name: string;
+  detail: string;
+  serverOnly?: boolean;
+}[] = [
+  { name: "status", detail: "Show working tree status" },
+  { name: "log", detail: "Show commit logs" },
+  { name: "branch", detail: "List or create branches" },
+  { name: "checkout", detail: "Switch branches or restore working tree" },
+  { name: "add", detail: "Stage file contents to the index" },
+  { name: "commit", detail: "Record changes to the repository" },
+  { name: "merge", detail: "Join development histories together" },
+  { name: "cherry-pick", detail: "Apply changes from an existing commit" },
+  { name: "tag", detail: "Create or list tags" },
+  { name: "notes", detail: "Show, add, or remove commit notes" },
+  { name: "diff", detail: "Show changes between commits or working tree", serverOnly: true },
+  { name: "show", detail: "Show commit metadata and diff", serverOnly: true },
+  { name: "switch", detail: "Switch branches", serverOnly: true },
+  { name: "reset", detail: "Reset current HEAD or unstage files", serverOnly: true },
+  { name: "restore", detail: "Restore working tree files", serverOnly: true },
+  { name: "blame", detail: "Show what revision and author modified each line", serverOnly: true },
+  { name: "rev-parse", detail: "Resolve revision names to commit OIDs", serverOnly: true },
+  { name: "rev-list", detail: "List commit objects in reverse chronological order", serverOnly: true },
+  { name: "merge-base", detail: "Find common ancestor between commits", serverOnly: true },
+  { name: "stash", detail: "Stash changes in a dirty working directory", serverOnly: true },
+  { name: "fetch", detail: "Download objects and refs from remote", serverOnly: true },
+  { name: "ls-files", detail: "Show tracked files in the index and working tree", serverOnly: true },
+  { name: "untangle", detail: "Run git-untangle history reorganization", serverOnly: true },
+  { name: "mcs", detail: "Derive or inspect Minimum Change Scripts", serverOnly: true },
+  { name: "review", detail: "Manage code review notes", serverOnly: true },
+  { name: "help", detail: "List supported Git commands" },
+];
+
+function getTerminalSuggestions(
+  rawInput: string,
+  snapshot: Snapshot,
+  isServerMode: boolean,
+): { prefix: string; items: TerminalSuggestion[] } {
+  const leadingSpaces = rawInput.match(/^\s*/)?.[0] ?? "";
+  let body = rawInput.slice(leadingSpaces.length);
+  let gitPrefix = "";
+  if (/^git\s+/i.test(body)) {
+    const m = body.match(/^git\s+/i)!;
+    gitPrefix = m[0];
+    body = body.slice(gitPrefix.length);
+  }
+
+  const endsWithSpace = /\s$/.test(body);
+  const parts = body.trim() ? body.trim().split(/\s+/) : [];
+  const availableCommands = TERMINAL_COMMANDS.filter(
+    (c) => isServerMode || !c.serverOnly,
+  );
+
+  // Completing the first token (git subcommand)
+  if (parts.length === 0 || (parts.length === 1 && !endsWithSpace)) {
+    const partial = (parts[0] || "").toLowerCase();
+    const prefix = leadingSpaces + gitPrefix;
+    const items: TerminalSuggestion[] = availableCommands
+      .filter((c) => !partial || c.name.startsWith(partial))
+      .map((c) => ({
+        insert: c.name,
+        label: c.name,
+        detail: c.detail,
+        kind: "command",
+        addSpace: !["status", "help"].includes(c.name),
+      }));
+    return { prefix, items: items.slice(0, 12) };
+  }
+
+  // Completing subsequent argument tokens
+  const sub = parts[0].toLowerCase();
+  const currentToken = endsWithSpace ? "" : parts[parts.length - 1];
+  const currentLower = currentToken.toLowerCase();
+  const prefix = endsWithSpace
+    ? rawInput
+    : rawInput.slice(0, rawInput.length - currentToken.length);
+
+  const candidates: TerminalSuggestion[] = [];
+  const addBranches = () => {
+    for (const b of snapshot.branches) {
+      candidates.push({
+        insert: b.name,
+        label: b.name,
+        detail: `branch · ${b.oid.slice(0, 7)}`,
+        kind: "branch",
+        addSpace: false,
+      });
+    }
+  };
+  const addTags = () => {
+    for (const t of snapshot.tags) {
+      candidates.push({
+        insert: t.name,
+        label: t.name,
+        detail: `tag · ${t.oid.slice(0, 7)}`,
+        kind: "tag",
+        addSpace: false,
+      });
+    }
+  };
+  const addCommits = (limit = 8) => {
+    for (const c of snapshot.commits.slice(0, limit)) {
+      const short = c.oid.slice(0, 7);
+      candidates.push({
+        insert: short,
+        label: short,
+        detail: c.message.split("\n")[0] || "commit",
+        kind: "commit",
+        addSpace: false,
+      });
+    }
+  };
+  const addFiles = (includeDot = false) => {
+    if (includeDot) {
+      candidates.push({
+        insert: ".",
+        label: ".",
+        detail: "Stage all changes",
+        kind: "file",
+        addSpace: false,
+      });
+    }
+    const dirtyPaths = new Set(
+      snapshot.status
+        .filter((s) => s.head !== s.work || s.work !== s.stage)
+        .map((s) => s.path),
+    );
+    for (const p of dirtyPaths) {
+      candidates.push({
+        insert: p,
+        label: p,
+        detail: "modified",
+        kind: "file",
+        addSpace: false,
+      });
+    }
+    for (const p of snapshot.files) {
+      if (!dirtyPaths.has(p)) {
+        candidates.push({
+          insert: p,
+          label: p,
+          detail: "file",
+          kind: "file",
+          addSpace: false,
+        });
+      }
+    }
+  };
+
+  switch (sub) {
+    case "checkout":
+    case "switch":
+    case "merge":
+    case "branch":
+      addBranches();
+      if (sub !== "branch") {
+        candidates.push({
+          insert: "HEAD",
+          label: "HEAD",
+          detail: "Current commit",
+          kind: "branch",
+          addSpace: false,
+        });
+        addTags();
+      }
+      break;
+    case "cherry-pick":
+      addCommits(12);
+      break;
+    case "add":
+      addFiles(true);
+      break;
+    case "restore":
+    case "blame":
+      addFiles(false);
+      break;
+    case "commit":
+      candidates.push(
+        { insert: '-m "', label: '-m "..."', detail: "Commit with message", kind: "flag", addSpace: false },
+        ...(isServerMode
+          ? [{ insert: "--amend", label: "--amend", detail: "Amend previous commit", kind: "flag" as const, addSpace: true }]
+          : []),
+      );
+      break;
+    case "status":
+      candidates.push(
+        { insert: "--short", label: "--short", detail: "Short format output", kind: "flag", addSpace: false },
+        { insert: "-sb", label: "-sb", detail: "Short format with branch", kind: "flag", addSpace: false },
+      );
+      break;
+    case "log":
+      candidates.push(
+        { insert: "--oneline", label: "--oneline", detail: "One commit per line", kind: "flag", addSpace: true },
+        { insert: "-n 10", label: "-n 10", detail: "Limit to 10 commits", kind: "flag", addSpace: true },
+        { insert: "--stat", label: "--stat", detail: "Include diffstat", kind: "flag", addSpace: true },
+      );
+      addBranches();
+      break;
+    case "diff":
+      candidates.push(
+        { insert: "--stat", label: "--stat", detail: "Show diffstat summary", kind: "flag", addSpace: true },
+        { insert: "--staged", label: "--staged", detail: "Show staged changes", kind: "flag", addSpace: true },
+      );
+      addBranches();
+      addFiles(false);
+      break;
+    case "show":
+    case "rev-parse":
+    case "rev-list":
+    case "merge-base":
+      candidates.push({
+        insert: "HEAD",
+        label: "HEAD",
+        detail: "Current commit",
+        kind: "branch",
+        addSpace: false,
+      });
+      addBranches();
+      addTags();
+      addCommits(8);
+      break;
+    case "tag":
+      candidates.push({
+        insert: "-l",
+        label: "-l",
+        detail: "List tags",
+        kind: "flag",
+        addSpace: false,
+      });
+      addTags();
+      break;
+    case "notes":
+      if (parts.length === 1 || (parts.length === 2 && !endsWithSpace)) {
+        candidates.push(
+          { insert: "show", label: "show", detail: "Show notes for commit", kind: "command", addSpace: true },
+          { insert: 'add -m "', label: 'add -m "..."', detail: "Add note to commit", kind: "command", addSpace: false },
+          { insert: "remove", label: "remove", detail: "Remove note from commit", kind: "command", addSpace: true },
+          { insert: "--ref=", label: "--ref=<name>", detail: "Target a specific notes ref", kind: "flag", addSpace: false },
+        );
+      } else {
+        candidates.push({
+          insert: "HEAD",
+          label: "HEAD",
+          detail: "Current commit",
+          kind: "branch",
+          addSpace: false,
+        });
+        addCommits(8);
+      }
+      break;
+    case "stash":
+      candidates.push(
+        { insert: "list", label: "list", detail: "List stash entries", kind: "command", addSpace: false },
+        { insert: "push", label: "push", detail: "Save local modifications", kind: "command", addSpace: false },
+        { insert: "pop", label: "pop", detail: "Apply and remove latest stash", kind: "command", addSpace: false },
+        { insert: "apply", label: "apply", detail: "Apply stash without removing", kind: "command", addSpace: false },
+        { insert: "drop", label: "drop", detail: "Remove a stash entry", kind: "command", addSpace: false },
+      );
+      break;
+    case "review":
+      candidates.push(
+        { insert: "list", label: "list", detail: "List review sessions", kind: "command", addSpace: false },
+        { insert: "start", label: "start", detail: "Start a review session", kind: "command", addSpace: true },
+        { insert: "show", label: "show", detail: "Show review comments", kind: "command", addSpace: true },
+      );
+      break;
+    default:
+      break;
+  }
+
+  const filtered = candidates.filter(
+    (c) =>
+      !currentLower ||
+      c.label.toLowerCase().includes(currentLower) ||
+      c.insert.toLowerCase().includes(currentLower),
+  );
+  return { prefix, items: filtered.slice(0, 12) };
+}
+
+export function Terminal({
+  snapshot,
+  isServerMode,
+  run,
+  busy,
+}: {
+  snapshot: Snapshot;
+  isServerMode: boolean;
+  run: Run;
+  busy: boolean;
+}) {
   const [input, setInput] = useState(""),
     [lines, setLines] = useState([
       {
         command: "Welcome to the GitScope terminal",
         output:
-          "A controlled Git interface, not a system shell. Type help for commands.\nChanges are real and local to the selected workspace.",
+          'A controlled Git interface, not a system shell. Type a git subcommand directly (no need to type "git ") or type help.\nChanges are real and local to the selected workspace.',
       },
     ]);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const outputRef = useRef<HTMLDivElement>(null);
+
+  const { prefix, items: suggestions } = useMemo(
+    () => getTerminalSuggestions(input, snapshot, isServerMode),
+    [input, snapshot, isServerMode],
+  );
+
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [input]);
+
+  useEffect(() => {
+    if (outputRef.current) {
+      outputRef.current.scrollTop = outputRef.current.scrollHeight;
+    }
+  }, [lines]);
+
+  const applySuggestion = (s: TerminalSuggestion) => {
+    const next = `${prefix}${s.insert}${s.addSpace ? " " : ""}`;
+    setInput(next);
+    setActiveIndex(-1);
+    setDropdownOpen(true);
+    inputRef.current?.focus();
+  };
+
+  const showDropdown = dropdownOpen && suggestions.length > 0;
+
   return (
     <section className="terminal-view">
       <div className="panel-heading">
@@ -811,7 +1138,7 @@ export function Terminal({ run, busy }: { run: Run; busy: boolean }) {
         </h2>
         <button onClick={() => setLines([])}>Clear output</button>
       </div>
-      <div className="terminal-output" aria-live="polite">
+      <div className="terminal-output" aria-live="polite" ref={outputRef}>
         {lines.map((l, i) => (
           <div key={i}>
             <p>
@@ -822,16 +1149,23 @@ export function Terminal({ run, busy }: { run: Run; busy: boolean }) {
         ))}
       </div>
       <form
+        className="terminal-form"
         onSubmit={async (e) => {
           e.preventDefault();
-          const command = input;
-          if (!command.trim()) return;
+          const trimmed = input.trim();
+          if (!trimmed) return;
+          const withoutGit = trimmed.replace(/^git\s+/i, "");
+          const isHelp = withoutGit.toLowerCase() === "help";
+          const commandToRun = isHelp ? "help" : `git ${withoutGit}`;
+          const displayCommand = isHelp ? "help" : `git ${withoutGit}`;
           setInput("");
-          const result = await run("terminal", command);
+          setDropdownOpen(false);
+          setActiveIndex(-1);
+          const result = await run("terminal", commandToRun);
           setLines((l) => [
             ...l,
             {
-              command,
+              command: displayCommand,
               output:
                 result === undefined
                   ? "Command failed — see error message."
@@ -840,15 +1174,83 @@ export function Terminal({ run, busy }: { run: Run; busy: boolean }) {
           ]);
         }}
       >
-        <span>❯</span>
-        <input
-          aria-label="Git command"
-          autoComplete="off"
-          spellCheck={false}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="git log"
-        />
+        <span className="terminal-prompt" aria-hidden="true">
+          <span>❯</span>
+          <code>git</code>
+        </span>
+        <div className="terminal-input-wrap">
+          {showDropdown && (
+            <ul
+              className="terminal-autocomplete"
+              role="listbox"
+              aria-label="Git command suggestions"
+            >
+              {suggestions.map((s, idx) => (
+                <li
+                  key={`${s.kind}-${s.label}`}
+                  role="option"
+                  aria-selected={idx === activeIndex}
+                  className={
+                    "terminal-ac-item " + (idx === activeIndex ? "active" : "")
+                  }
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    applySuggestion(s);
+                  }}
+                >
+                  <code className="terminal-ac-label">{s.label}</code>
+                  <span className="terminal-ac-detail">{s.detail}</span>
+                  <span className={`terminal-ac-kind ${s.kind}`}>{s.kind}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <input
+            ref={inputRef}
+            aria-label="Git command"
+            autoComplete="off"
+            spellCheck={false}
+            value={input}
+            onFocus={() => setDropdownOpen(true)}
+            onBlur={() => setDropdownOpen(false)}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setDropdownOpen(true);
+            }}
+            onKeyDown={(e) => {
+              if (!showDropdown) {
+                if (e.key === "ArrowDown" && suggestions.length > 0) {
+                  e.preventDefault();
+                  setDropdownOpen(true);
+                  setActiveIndex(0);
+                }
+                return;
+              }
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setActiveIndex((i) => (i + 1) % suggestions.length);
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setActiveIndex((i) =>
+                  i <= 0 ? suggestions.length - 1 : i - 1,
+                );
+              } else if (e.key === "Tab") {
+                e.preventDefault();
+                const target = suggestions[activeIndex >= 0 ? activeIndex : 0];
+                if (target) applySuggestion(target);
+              } else if (e.key === "Enter" && activeIndex >= 0) {
+                e.preventDefault();
+                const target = suggestions[activeIndex];
+                if (target) applySuggestion(target);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setDropdownOpen(false);
+                setActiveIndex(-1);
+              }
+            }}
+            placeholder="status, log, branch, checkout …"
+          />
+        </div>
         <button className="primary" disabled={busy}>
           Run command
         </button>

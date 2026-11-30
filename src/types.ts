@@ -173,3 +173,7 @@ export type GitHooksSnapshot = {
   isCustomPath: boolean;
   hooks: GitHookInfo[];
 };
+export type CommandActionResult = {
+  snapshot: Snapshot;
+  output: string;
+};

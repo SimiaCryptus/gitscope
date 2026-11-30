@@ -69,6 +69,7 @@ export type SettingCategoryId =
   | "ai"
   | "appearance"
   | "mcs"
+  | "hooks"
   | "identity"
   | "core"
   | "workflow"
@@ -116,6 +117,12 @@ export const CONFIG_CATEGORIES: {
     label: "MCS & Tools",
     description:
       "Enable refactoring, formatting, and scripting tools on your PATH for `git mcs` and tune Minimum Change Script derivation defaults.",
+  },
+  {
+    id: "hooks",
+    label: "Git Hooks",
+    description:
+      "Inspect, edit, enable, disable, and configure Git hook scripts and core.hooksPath for this repository.",
   },
   {
     id: "identity",

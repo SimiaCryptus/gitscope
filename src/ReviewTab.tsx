@@ -5,7 +5,6 @@ import {
   Check,
   Columns3,
   Edit3,
-  ExternalLink,
   FileCode2,
   GitCommitHorizontal,
   GitFork,
@@ -28,11 +27,7 @@ import {
   type LayoutNode,
 } from "./DockWorkspace";
 import { rpc, rpcCancelable } from "./store";
-import {
-  formatReviewSpan,
-  normalizeReviewSessionName,
-  reviewSessionRef,
-} from "./review";
+import { normalizeReviewSessionName } from "./review";
 import type {
   RecollectReviewReport,
   RecollectReviewResponse,
@@ -132,20 +127,6 @@ const reviewPresets: DockLayoutPreset[] = [
     layout: createStackedReviewLayout,
   },
 ];
-
-function formatShortTime(ts: number): string {
-  if (!ts) return "";
-  try {
-    return new Date(ts).toLocaleString(undefined, {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return "";
-  }
-}
 
 export function ReviewTab({
   snapshot,
@@ -291,6 +272,26 @@ export function ReviewTab({
       return true;
     });
   }, [reviewComments, selectedSession, commitFilter, searchQuery]);
+
+  const groupedComments = useMemo(() => {
+    const map = new Map<string, ReviewComment[]>();
+    for (const c of filteredComments) {
+      let list = map.get(c.path);
+      if (!list) {
+        list = [];
+        map.set(c.path, list);
+      }
+      list.push(c);
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([path, items]) => ({
+        path,
+        comments: [...items].sort(
+          (a, b) => a.startLine - b.startLine || a.startColumn - b.startColumn,
+        ),
+      }));
+  }, [filteredComments]);
 
   const selectedComment = useMemo(() => {
     if (!filteredComments.length) return null;
@@ -452,113 +453,60 @@ export function ReviewTab({
         </div>
       ),
       content: (
-        <div className="review-tab-session-list">
-          {reviewSessions.length === 0 ? (
-            <div className="review-tab-empty-sidebar">
-              <p>No existing reviews found in this repository.</p>
-              <p className="muted">
-                Reviews are stored in Git notes under{" "}
-                <code>refs/notes/review/*.json</code>. Create one from the
-                History view, <code>git review start</code>, or{" "}
-                <code>git chat review</code>.
-              </p>
-            </div>
-          ) : (
-            reviewSessions.map((rs) => {
-              const meta = sessionMeta.get(rs.name);
-              const commitCount = meta ? meta.commits.size : 0;
-              const isSelected = rs.name === selectedSession;
-              const isActive = rs.name === activeReviewSession;
-              return (
-                <button
-                  key={rs.name}
-                  type="button"
-                  className={
-                    "review-tab-session-item " + (isSelected ? "active" : "")
-                  }
-                  onClick={() => {
-                    setSelectedSession(rs.name);
-                    setCommitFilter("");
-                    setSelectedCommentId("");
-                    setRecollectReport(null);
-                    setRecollectError("");
-                  }}
-                >
-                  <div className="review-tab-session-item-top">
-                    <span className="review-tab-session-name">{rs.name}</span>
-                    {isActive && <span className="pill accent">active</span>}
-                  </div>
-                  <div className="review-tab-session-item-meta">
-                    <span>
-                      {rs.commentCount} comment{rs.commentCount === 1 ? "" : "s"}
-                    </span>
-                    <span>·</span>
-                    <span>
-                      {commitCount} commit{commitCount === 1 ? "" : "s"}
-                    </span>
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-      ),
-    },
-    {
-      id: "comments",
-      title: selectedSession ? `Comments · ${selectedSession}` : "Comments",
-      icon: <Layers size={15} />,
-      headerExtra: selectedSession ? (
-        <span className="muted">
-          {filteredComments.length} / {currentMeta?.total || 0}
-        </span>
-      ) : undefined,
-      content: !selectedSession ? (
-        <div className="review-tab-empty-main">
-          <MessageSquareText size={32} />
-          <h2>Inspect existing code reviews</h2>
-          <p className="muted">
-            Select a review session to inspect comments across commits, verify
-            or edit findings, consolidate or fork a review onto a target commit,
-            or open an AI review chat.
-          </p>
-          {isServerMode && onChatAboutReview && (
-            <button
-              type="button"
-              className="primary"
-              onClick={() => onChatAboutReview("", snapshot.head || undefined)}
-            >
-              <Sparkles size={15} />
-              Open `git chat review`
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="review-tab-main">
-          {/* Session Header Bar */}
-          <header className="review-tab-header">
-            <div className="review-tab-header-info">
-              <div className="review-tab-header-title">
-                <h2>{selectedSession}</h2>
-                <code>{reviewSessionRef(selectedSession)}</code>
-                {sessionCommits.length > 1 && (
-                  <span
-                    className="pill warn"
-                    title="Comments in this review are spread across multiple commits. Use Recollect to consolidate onto one commit."
+        <div className="review-tab-sessions-panel">
+          <div className="review-tab-session-list">
+            {reviewSessions.length === 0 ? (
+              <div className="review-tab-empty-sidebar">
+                <p>No existing reviews found in this repository.</p>
+                <p className="muted">
+                  Reviews are stored in Git notes under{" "}
+                  <code>refs/notes/review/*.json</code>. Create one from the
+                  History view, <code>git review start</code>, or{" "}
+                  <code>git chat review</code>.
+                </p>
+              </div>
+            ) : (
+              reviewSessions.map((rs) => {
+                const meta = sessionMeta.get(rs.name);
+                const commitCount = meta ? meta.commits.size : 0;
+                const isSelected = rs.name === selectedSession;
+                const isActive = rs.name === activeReviewSession;
+                return (
+                  <button
+                    key={rs.name}
+                    type="button"
+                    className={
+                      "review-tab-session-item " + (isSelected ? "active" : "")
+                    }
+                    onClick={() => {
+                      setSelectedSession(rs.name);
+                      setCommitFilter("");
+                      setSelectedCommentId("");
+                      setRecollectReport(null);
+                      setRecollectError("");
+                    }}
                   >
-                    {sessionCommits.length} commits
-                  </span>
-                )}
-              </div>
-              <div className="review-tab-header-sub muted">
-                {currentMeta?.total || 0} comment
-                {(currentMeta?.total || 0) === 1 ? "" : "s"} across{" "}
-                {currentMeta?.files.size || 0} file
-                {(currentMeta?.files.size || 0) === 1 ? "" : "s"}
-              </div>
-            </div>
-
-            <div className="review-tab-header-actions">
+                    <div className="review-tab-session-item-top">
+                      <span className="review-tab-session-name">{rs.name}</span>
+                      {isActive && <span className="pill accent">active</span>}
+                    </div>
+                    <div className="review-tab-session-item-meta">
+                      <span>
+                        {rs.commentCount} comment
+                        {rs.commentCount === 1 ? "" : "s"}
+                      </span>
+                      <span>·</span>
+                      <span>
+                        {commitCount} commit{commitCount === 1 ? "" : "s"}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+          {selectedSession && (
+            <div className="review-tab-session-actions">
               {isServerMode && onChatAboutReview && (
                 <button
                   type="button"
@@ -611,8 +559,41 @@ export function ReviewTab({
                   : "Activate"}
               </button>
             </div>
-          </header>
-
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "comments",
+      title: selectedSession ? `Comments · ${selectedSession}` : "Comments",
+      icon: <Layers size={15} />,
+      headerExtra: selectedSession ? (
+        <span className="muted">
+          {filteredComments.length} / {currentMeta?.total || 0}
+        </span>
+      ) : undefined,
+      content: !selectedSession ? (
+        <div className="review-tab-empty-main">
+          <MessageSquareText size={32} />
+          <h2>Inspect existing code reviews</h2>
+          <p className="muted">
+            Select a review session to inspect comments across commits, verify
+            or edit findings, consolidate or fork a review onto a target commit,
+            or open an AI review chat.
+          </p>
+          {isServerMode && onChatAboutReview && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => onChatAboutReview("", snapshot.head || undefined)}
+            >
+              <Sparkles size={15} />
+              Open `git chat review`
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="review-tab-main">
           {/* Recollect / Consolidate / Fork Drawer */}
           {showRecollect && (
             <div className="review-recollect-panel">
@@ -885,127 +866,113 @@ export function ReviewTab({
             </label>
           </div>
 
-          {/* Comment List */}
+          {/* Comment List (grouped by file) */}
           <div className="review-tab-comments">
-            {filteredComments.length === 0 ? (
+            {groupedComments.length === 0 ? (
               <div className="review-tab-empty-comments muted">
                 No comments match the current filter.
               </div>
             ) : (
-              filteredComments.map((c) => {
-                const isSelected = selectedComment?.id === c.id;
-                const isEditing = editingCommentId === c.id;
-                return (
-                  <div
-                    key={c.id}
-                    className={
-                      "review-tab-comment-card " +
-                      (isSelected ? "selected" : "")
-                    }
-                    onClick={() => {
-                      setSelectedCommentId(c.id);
-                      setScrollTick((t) => t + 1);
-                    }}
-                  >
-                    <div className="review-tab-comment-head">
-                      <code className="review-tab-comment-path">{c.path}</code>
-                      <code className="review-tab-comment-span">
-                        {formatReviewSpan(c)}
-                      </code>
-                      <span className="review-tab-comment-side">{c.side}</span>
-                      <code className="review-tab-comment-oid">
-                        {c.commitOid.slice(0, 7)}
-                      </code>
-                    </div>
-
-                    {c.selectedText && (
-                      <pre className="review-tab-excerpt">{c.selectedText}</pre>
-                    )}
-
-                    {isEditing ? (
-                      <div
-                        className="review-tab-edit-box"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <textarea
-                          rows={3}
-                          value={editDraft}
-                          onChange={(e) => setEditDraft(e.target.value)}
-                          disabled={editBusy}
-                        />
-                        <div className="review-tab-edit-actions">
-                          <button
-                            type="button"
-                            className="secondary small"
-                            disabled={editBusy}
-                            onClick={() => setEditingCommentId(null)}
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            className="primary small"
-                            disabled={editBusy || !editDraft.trim()}
-                            onClick={async () => {
-                              setEditBusy(true);
-                              try {
-                                await onUpdateComment(c, editDraft.trim());
-                                setEditingCommentId(null);
-                              } finally {
-                                setEditBusy(false);
-                              }
-                            }}
-                          >
-                            Save
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="review-tab-comment-body">{c.body}</div>
-                    )}
-
-                    <div
-                      className="review-tab-comment-foot"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <span className="muted">
-                        {c.author}
-                        {c.createdAt ? ` · ${formatShortTime(c.createdAt)}` : ""}
-                        {c.updatedAt ? " (edited)" : ""}
-                      </span>
-                      <div className="review-tab-comment-actions">
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title="Edit comment"
+              groupedComments.map((group) => (
+                <div key={group.path} className="review-file-group">
+                  <div className="review-file-group-header">
+                    <FileCode2 size={13} />
+                    <code>{group.path}</code>
+                    <span className="review-file-group-count">
+                      {group.comments.length}
+                    </span>
+                  </div>
+                  <div className="review-file-group-items">
+                    {group.comments.map((c) => {
+                      const isSelected = selectedComment?.id === c.id;
+                      const isEditing = editingCommentId === c.id;
+                      return (
+                        <div
+                          key={c.id}
+                          className={
+                            "review-tab-comment-card streamlined " +
+                            (isSelected ? "selected" : "")
+                          }
                           onClick={() => {
-                            setEditingCommentId(c.id);
-                            setEditDraft(c.body);
+                            setSelectedCommentId(c.id);
+                            setScrollTick((t) => t + 1);
                           }}
                         >
-                          <Edit3 size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title="Delete comment"
-                          onClick={() => void onDeleteComment(c)}
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title="Open in History view"
-                          onClick={() => onJumpToHistory(c)}
-                        >
-                          <ExternalLink size={12} />
-                        </button>
-                      </div>
-                    </div>
+                          {isEditing ? (
+                            <div
+                              className="review-tab-edit-box"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <textarea
+                                rows={3}
+                                value={editDraft}
+                                onChange={(e) => setEditDraft(e.target.value)}
+                                disabled={editBusy}
+                              />
+                              <div className="review-tab-edit-actions">
+                                <button
+                                  type="button"
+                                  className="secondary small"
+                                  disabled={editBusy}
+                                  onClick={() => setEditingCommentId(null)}
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  className="primary small"
+                                  disabled={editBusy || !editDraft.trim()}
+                                  onClick={async () => {
+                                    setEditBusy(true);
+                                    try {
+                                      await onUpdateComment(c, editDraft.trim());
+                                      setEditingCommentId(null);
+                                    } finally {
+                                      setEditBusy(false);
+                                    }
+                                  }}
+                                >
+                                  Save
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="review-tab-comment-row">
+                              <div className="review-tab-comment-body">
+                                {c.body}
+                              </div>
+                              <div
+                                className="review-tab-comment-actions"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  title="Edit comment"
+                                  onClick={() => {
+                                    setEditingCommentId(c.id);
+                                    setEditDraft(c.body);
+                                  }}
+                                >
+                                  <Edit3 size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  title="Delete comment"
+                                  onClick={() => void onDeleteComment(c)}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })
+                </div>
+              ))
             )}
           </div>
         </div>

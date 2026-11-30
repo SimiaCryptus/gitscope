@@ -4,6 +4,7 @@ import {
   GitBranch,
   GitCommitHorizontal,
   GitCompareArrows,
+  GitFork,
   Search,
   TerminalSquare,
   FlaskConical,
@@ -47,6 +48,10 @@ import {
 import { requestLocalWorkspacePermission } from "./fs/registry";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { AboutModal } from "./AboutModal";
+import {
+  ScopeActionsModal,
+  type ScopeActionPreset,
+} from "./ScopeActionsModal";
 import { DockWorkspace, type DockPanelConfig } from "./DockWorkspace";
 import {
   buildDiagnosticsReport,
@@ -173,6 +178,9 @@ function App() {
     [diffPath, setDiffPath] = useState(""),
     [panelFile, setPanelFile] = useState(""),
     [modal, setModal] = useState(""),
+    [scopeActionPreset, setScopeActionPreset] = useState<ScopeActionPreset>({
+      tab: "untangle",
+    }),
     [name, setName] = useState(""),
     [reviewNameInput, setReviewNameInput] = useState(""),
     [reviewBusy, setReviewBusy] = useState(false),
@@ -448,6 +456,65 @@ function App() {
     if (prevLinkable || nextLinkable) {
       commitUrl({ modal: nextLinkable ? next : undefined }, "push");
     }
+  }
+
+  function openUntangleModal(init: {
+    mode: "untangle" | "rebase";
+    target?: string;
+    base?: string;
+    branch?: string;
+    onto?: string;
+  }) {
+    setScopeActionPreset({
+      tab: init.mode,
+      target: init.target,
+      base: init.base,
+      branch: init.branch,
+      onto: init.onto,
+    });
+    openModal("untangle-rebase");
+  }
+
+  function openMcsModal(
+    init: {
+      action?: "derive" | "verify" | "split" | "rm";
+      target?: string;
+      base?: string;
+      force?: boolean;
+    } = {},
+  ) {
+    setScopeActionPreset({
+      tab: "mcs",
+      mcsAction: init.action || "derive",
+      target: init.target,
+      base: init.base,
+    });
+    openModal("mcs");
+  }
+
+  async function handleSwitchBranch(branchName: string) {
+    const target = branchName.trim();
+    if (!target || target === s?.branch) return;
+    const res = await run("checkout", target);
+    if (res) {
+      setToast(`Switched to branch “${target}”.`);
+    }
+  }
+
+  function handleScopeActionComplete(nextSnap: Snapshot, toastMsg: string) {
+    setSnapshot(nextSnap);
+    if (
+      !selected ||
+      !nextSnap.commits.some((c) => c.oid === selected)
+    ) {
+      select(nextSnap.head);
+      if (view === "History") {
+        commitUrl({ commit: nextSnap.head || undefined }, "replace");
+      }
+    } else {
+      void refreshSelectedDetailNotes();
+    }
+    setToast(toastMsg);
   }
 
   function copyErrorDiagnostics() {
@@ -1749,6 +1816,40 @@ function App() {
                 <Plus size={13} />
                 Branch
               </button>
+              {isServerMode && (
+                <>
+                  <button
+                    type="button"
+                    className="secondary small"
+                    disabled={busy}
+                    title="Untangle commits or rebase a branch"
+                    onClick={() =>
+                      openUntangleModal({
+                        mode: "untangle",
+                        target: selected ? selected.slice(0, 12) : "HEAD",
+                      })
+                    }
+                  >
+                    <GitFork size={13} />
+                    Untangle / Rebase
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary small"
+                    disabled={busy}
+                    title="Analyze commit(s) for Minimum Change Script (MCS) generators"
+                    onClick={() =>
+                      openMcsModal({
+                        action: "derive",
+                        target: selected ? selected.slice(0, 12) : "HEAD",
+                      })
+                    }
+                  >
+                    <Sparkles size={13} />
+                    MCS
+                  </button>
+                </>
+              )}
             </div>
           ),
           content: (
@@ -1798,6 +1899,17 @@ function App() {
                       <strong>{sourceCommits.length}</strong> ancestor
                       {sourceCommits.length === 1 ? "" : "s"}
                     </span>
+                  )}
+                  {historyRef !== "HEAD" && historyRef !== s.branch && (
+                    <button
+                      type="button"
+                      className="secondary small"
+                      disabled={busy}
+                      onClick={() => void handleSwitchBranch(historyRef)}
+                    >
+                      <GitBranch size={13} />
+                      Switch to {historyRef}
+                    </button>
                   )}
                 </div>
               )}
@@ -1884,6 +1996,60 @@ function App() {
                         : "Combined diff"}
                     </button>
                   )}
+                  {isServerMode &&
+                    branchComparison &&
+                    baseBranch &&
+                    compareBranch &&
+                    baseBranch !== compareBranch && (
+                      <>
+                        <button
+                          type="button"
+                          className="secondary small"
+                          disabled={busy}
+                          title={`Untangle commits in ${baseBranch}..${compareBranch}`}
+                          onClick={() =>
+                            openUntangleModal({
+                              mode: "untangle",
+                              target: `${baseBranch}..${compareBranch}`,
+                            })
+                          }
+                        >
+                          <GitFork size={13} />
+                          Untangle range
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary small"
+                          disabled={busy}
+                          title={`Rebase ${compareBranch} onto ${baseBranch}`}
+                          onClick={() =>
+                            openUntangleModal({
+                              mode: "rebase",
+                              branch: compareBranch,
+                              onto: baseBranch,
+                            })
+                          }
+                        >
+                          <GitBranch size={13} />
+                          Rebase
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary small"
+                          disabled={busy}
+                          title={`Analyze ${baseBranch}..${compareBranch} for MCS generators`}
+                          onClick={() =>
+                            openMcsModal({
+                              action: "derive",
+                              target: `${baseBranch}..${compareBranch}`,
+                            })
+                          }
+                        >
+                          <Sparkles size={13} />
+                          Analyze MCS
+                        </button>
+                      </>
+                    )}
                 </div>
               )}
               {pathFilter.trim() && (
@@ -2127,6 +2293,111 @@ function App() {
                       >
                         Copy full commit hash
                       </button>
+                      {(() => {
+                        const commitBranches = s.branches.filter(
+                          (b) => b.oid === selected && b.name !== s.branch,
+                        );
+                        if (!commitBranches.length && !isServerMode) {
+                          return null;
+                        }
+                        const primaryOtherBranch = commitBranches[0]?.name;
+                        return (
+                          <div className="inspector-actions">
+                            <span className="inspector-actions-label">
+                              COMMANDS
+                            </span>
+                            <div className="inspector-actions-grid">
+                              {commitBranches.map((b) => (
+                                <button
+                                  key={b.name}
+                                  type="button"
+                                  className="secondary small"
+                                  disabled={busy}
+                                  title={`Switch current branch to ${b.name}`}
+                                  onClick={() =>
+                                    void handleSwitchBranch(b.name)
+                                  }
+                                >
+                                  <GitBranch size={13} />
+                                  Switch to {b.name}
+                                </button>
+                              ))}
+                              {isServerMode && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="secondary small"
+                                    disabled={busy}
+                                    title="Decompose this commit into atomic operations with git untangle"
+                                    onClick={() =>
+                                      openUntangleModal({
+                                        mode: "untangle",
+                                        target: selected.slice(0, 12),
+                                      })
+                                    }
+                                  >
+                                    <GitFork size={13} />
+                                    Untangle commit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="secondary small"
+                                    disabled={busy}
+                                    title="Rebase a branch onto this commit or branch"
+                                    onClick={() =>
+                                      openUntangleModal({
+                                        mode: "rebase",
+                                        branch: s.branch || undefined,
+                                        onto:
+                                          primaryOtherBranch ||
+                                          selected.slice(0, 12),
+                                      })
+                                    }
+                                  >
+                                    <GitBranch size={13} />
+                                    Rebase onto…
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="secondary small"
+                                    disabled={busy}
+                                    title="Analyze this commit for a Minimum Change Script generator"
+                                    onClick={() =>
+                                      openMcsModal({
+                                        action: "derive",
+                                        target: selected.slice(0, 12),
+                                        force: Boolean(selectedCommit.mcs),
+                                      })
+                                    }
+                                  >
+                                    <Sparkles size={13} />
+                                    {selectedCommit.mcs
+                                      ? "Re-analyze MCS"
+                                      : "Analyze MCS"}
+                                  </button>
+                                  {selectedCommit.mcs && (
+                                    <button
+                                      type="button"
+                                      className="secondary small"
+                                      disabled={busy}
+                                      title="Split this commit into mcs:body + mcs:residual via git replace"
+                                      onClick={() =>
+                                        openMcsModal({
+                                          action: "split",
+                                          target: selected.slice(0, 12),
+                                        })
+                                      }
+                                    >
+                                      <GitFork size={13} />
+                                      Split MCS
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>
@@ -2515,6 +2786,38 @@ function App() {
                 </button>
               )}
             </div>
+
+            {s && s.branches.length > 0 && (
+              <div className="branch-switcher" title="Switch current branch">
+                <GitBranch size={14} className="workspace-bar-icon" />
+                <select
+                  aria-label="Current branch"
+                  value={
+                    s.branches.some((b) => b.name === s.branch)
+                      ? s.branch
+                      : "__detached__"
+                  }
+                  disabled={busy}
+                  onChange={(e) => {
+                    const nextBranch = e.target.value;
+                    if (nextBranch && nextBranch !== "__detached__") {
+                      void handleSwitchBranch(nextBranch);
+                    }
+                  }}
+                >
+                  {!s.branches.some((b) => b.name === s.branch) && (
+                    <option value="__detached__" disabled>
+                      HEAD ({s.head ? s.head.slice(0, 7) : "detached"})
+                    </option>
+                  )}
+                  {s.branches.map((b) => (
+                    <option value={b.name} key={b.name}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="top-actions">
@@ -2945,9 +3248,13 @@ function App() {
                   ? "Clone from SimiaCryptus"
                   : modal === "review"
                     ? "Review session"
-                    : modal === "workspace"
-                      ? "New workspace"
-                      : "New branch"
+                    : modal === "untangle-rebase"
+                      ? "Untangle or rebase branch"
+                      : modal === "mcs"
+                        ? "Analyze commits for MCS generators"
+                        : modal === "workspace"
+                          ? "New workspace"
+                          : "New branch"
             }
           >
             <button
@@ -2959,6 +3266,14 @@ function App() {
             </button>
             {modal === "about" ? (
               <AboutModal snapshot={s} view={view} onCopySuccess={setToast} />
+            ) : (modal === "untangle-rebase" || modal === "mcs") && s ? (
+              <ScopeActionsModal
+                snapshot={s}
+                selectedCommit={selected || undefined}
+                preset={scopeActionPreset}
+                onSuccess={handleScopeActionComplete}
+                onClose={() => openModal("")}
+              />
             ) : modal === "review" ? (
               <div className="review-modal">
                 <span className="eyebrow">CODE REVIEW NOTES</span>

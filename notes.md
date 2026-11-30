@@ -13,3 +13,4 @@ the "Chat about this review / Recollect into commit / Activate" buttons belong i
 the "review-41348cd / refs/notes/review/review-41348cd.json / 4 comments across 2 files" info bar is redundant. remove it.
 the comments listing should be grouped by file
 the comment listing items should be streamlined - we can just show the comment text since it is easy to navigate to the file and line number
+    

@@ -24,10 +24,13 @@ import {
   Terminal,
   Trash2,
   User,
+  Webhook,
   Wrench,
   X,
   Info,
 } from "lucide-react";
+import { Hooks } from "./Hooks";
+import type { Snapshot } from "./types";
 import {
   CONFIG_CATEGORIES,
   GIT_CONFIG_SCHEMA,
@@ -60,8 +63,11 @@ import {
 } from "./theme";
 
 interface ConfigProps {
+  snapshot: Snapshot;
   isServerMode: boolean;
   repoName?: string;
+  initialCategory?: SettingCategoryId;
+  onConsumeInitialCategory?: () => void;
   onToast?: (msg: string) => void;
 }
 
@@ -73,6 +79,8 @@ function categoryIcon(id: SettingCategoryId) {
       return <Palette size={14} />;
     case "mcs":
       return <Cpu size={14} />;
+    case "hooks":
+      return <Webhook size={14} />;
     case "identity":
       return <User size={14} />;
     case "core":
@@ -1359,13 +1367,30 @@ function McsToolsCard({
 // Main Config Workspace Component
 // ---------------------------------------------------------------------------
 
-export function Config({ isServerMode, repoName, onToast }: ConfigProps) {
+export function Config({
+  snapshot: repoSnapshot,
+  isServerMode,
+  repoName,
+  initialCategory,
+  onConsumeInitialCategory,
+  onToast,
+}: ConfigProps) {
   const [snapshot, setSnapshot] = useState<ConfigSnapshot | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isServerMode);
   const [error, setError] = useState("");
-  const [activeCategory, setActiveCategory] = useState<SettingCategoryId>("ai");
+  const [activeCategory, setActiveCategory] = useState<SettingCategoryId>(
+    () => initialCategory || (isServerMode ? "ai" : "hooks"),
+  );
   const [scope, setScope] = useState<ConfigScope>("global");
   const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    if (initialCategory) {
+      setActiveCategory(initialCategory);
+      setSearch("");
+      onConsumeInitialCategory?.();
+    }
+  }, [initialCategory, onConsumeInitialCategory]);
 
   // Default model quick editor state
   const [modelDraft, setModelDraft] = useState("");
@@ -1534,22 +1559,12 @@ export function Config({ isServerMode, repoName, onToast }: ConfigProps) {
     });
   }, [snapshot, rawScopeFilter, normalizedQuery]);
 
-  if (!isServerMode) {
-    return (
-      <div className="chat-unavailable">
-        <Settings2 size={28} />
-        <h2>Git Config UI requires the local git-scope server</h2>
-        <p>
-          Launch GitScope via <code>git scope</code> in your repository to view
-          and edit local and global Git settings, default AI models, and
-          provider API keys.
-        </p>
-      </div>
-    );
-  }
-
   const configuredProvidersCount =
     snapshot?.providers.filter((p) => p.configured).length || 0;
+  const visibleCategories = isServerMode
+    ? CONFIG_CATEGORIES
+    : CONFIG_CATEGORIES.filter((c) => c.id === "hooks");
+  const isHooksCategory = !normalizedQuery && activeCategory === "hooks";
 
   return (
     <div className="cfg-workspace">
@@ -1561,7 +1576,7 @@ export function Config({ isServerMode, repoName, onToast }: ConfigProps) {
         </div>
 
         <nav className="cfg-nav">
-          {CONFIG_CATEGORIES.map((cat) => (
+          {visibleCategories.map((cat) => (
             <button
               key={cat.id}
               type="button"
@@ -1590,22 +1605,40 @@ export function Config({ isServerMode, repoName, onToast }: ConfigProps) {
           ))}
         </nav>
 
-        <div className="cfg-sidebar-footer">
-          <div className="cfg-scope-explainer">
-            <strong>Scope precedence</strong>
-            <p className="muted">
-              <code>Local</code> (.git/config) overrides{" "}
-              <code>Global</code> (~/.gitconfig) which overrides{" "}
-              <code>System</code>. For API keys,{" "}
-              <code>Session Env</code> &gt; <code>Shell Env</code> &gt;{" "}
-              <code>Local</code> &gt; <code>Global</code>.
-            </p>
+        {isServerMode && (
+          <div className="cfg-sidebar-footer">
+            <div className="cfg-scope-explainer">
+              <strong>Scope precedence</strong>
+              <p className="muted">
+                <code>Local</code> (.git/config) overrides{" "}
+                <code>Global</code> (~/.gitconfig) which overrides{" "}
+                <code>System</code>. For API keys,{" "}
+                <code>Session Env</code> &gt; <code>Shell Env</code> &gt;{" "}
+                <code>Local</code> &gt; <code>Global</code>.
+              </p>
+            </div>
           </div>
-        </div>
+        )}
       </aside>
 
       {/* Main Panel */}
       <section className="cfg-main">
+        {isHooksCategory ? (
+          <div className="cfg-hooks-embed">
+            <Hooks snapshot={repoSnapshot} onToast={onToast} />
+          </div>
+        ) : !isServerMode ? (
+          <div className="chat-unavailable">
+            <Settings2 size={28} />
+            <h2>Git Config UI requires the local git-scope server</h2>
+            <p>
+              Launch GitScope via <code>git scope</code> in your repository to
+              view and edit local and global Git settings, default AI models,
+              and provider API keys.
+            </p>
+          </div>
+        ) : (
+          <>
         {/* Top Bar: Scope Switcher + Search */}
         <header className="cfg-topbar">
           <div className="cfg-topbar-left">
@@ -2096,6 +2129,8 @@ export function Config({ isServerMode, repoName, onToast }: ConfigProps) {
             </>
           ) : null}
         </div>
+          </>
+        )}
       </section>
     </div>
   );
