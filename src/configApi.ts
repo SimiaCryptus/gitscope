@@ -1,3 +1,30 @@
+import { GIT_THEME_CONFIG_KEY, THEME_OPTIONS } from "./theme";
+
+export const GITSCOPE_THEME_CONFIG_KEY = GIT_THEME_CONFIG_KEY;
+export const MCS_ALLOW_TOOLS_CONFIG_KEY = "mcs.allowTools";
+
+export interface McsToolProbe {
+  command: string;
+  label: string;
+  category: string;
+  description: string;
+  available: boolean;
+  path?: string;
+  realpath?: string;
+  isBuiltin: boolean;
+  enabledLocal: boolean;
+  enabledGlobal: boolean;
+  enabledEffective: boolean;
+}
+
+export interface McsToolsReport {
+  tools: McsToolProbe[];
+  builtinTools: string[];
+  localAllowTools: string[];
+  globalAllowTools: string[];
+  effectiveAllowTools: string[];
+}
+
 export type ConfigScope = "local" | "global";
 export type ProviderStorage = "global" | "local" | "session-env";
 
@@ -40,6 +67,8 @@ export interface ConfigSnapshot {
 
 export type SettingCategoryId =
   | "ai"
+  | "appearance"
+  | "mcs"
   | "identity"
   | "core"
   | "workflow"
@@ -75,6 +104,18 @@ export const CONFIG_CATEGORIES: {
     label: "AI Models & Keys",
     description:
       "Configure default LLM model selection and provider API keys via persistent Git config or ephemeral session environment variables.",
+  },
+  {
+    id: "appearance",
+    label: "Appearance & Theme",
+    description:
+      "Choose the default GitScope color theme read automatically when launching `git scope` (Local overrides Global).",
+  },
+  {
+    id: "mcs",
+    label: "MCS & Tools",
+    description:
+      "Enable refactoring, formatting, and scripting tools on your PATH for `git mcs` and tune Minimum Change Script derivation defaults.",
   },
   {
     id: "identity",
@@ -115,6 +156,116 @@ export const CONFIG_CATEGORIES: {
 ];
 
 export const GIT_CONFIG_SCHEMA: GitSettingDoc[] = [
+  {
+    key: GITSCOPE_THEME_CONFIG_KEY,
+    category: "appearance",
+    label: "Default Theme",
+    description:
+      "Default color theme applied automatically when launching embedded GitScope (`git scope`). Set globally in ~/.gitconfig or override per repository in .git/config.",
+    type: "enum",
+    defaultValue: "dark",
+    recommendedScope: "global",
+    options: THEME_OPTIONS.map((t) => ({
+      value: t.id,
+      label: t.label,
+      hint: t.description,
+    })),
+  },
+
+  // MCS & Tools
+  {
+    key: MCS_ALLOW_TOOLS_CONFIG_KEY,
+    category: "mcs",
+    label: "Allowed MCS Tools",
+    description:
+      "Comma-separated extra commands whitelisted inside the `git mcs` execution sandbox (e.g. ruff, sg, prettier, rustfmt). Tools must exist on host PATH.",
+    type: "string",
+    placeholder: "ruff,sg,prettier",
+    recommendedScope: "global",
+  },
+  {
+    key: "mcs.model",
+    category: "mcs",
+    label: "MCS LLM Model",
+    description:
+      "Override LLM model used specifically by `git mcs` (defaults to `untangle.model` when unset).",
+    type: "string",
+    placeholder: "anthropic::claude-sonnet-4-5",
+    recommendedScope: "global",
+  },
+  {
+    key: "mcs.metric",
+    category: "mcs",
+    label: "Compression Metric",
+    description:
+      "Objective function minimized by `git mcs` when scoring candidate scripts.",
+    type: "enum",
+    defaultValue: "bytes",
+    recommendedScope: "global",
+    options: [
+      { value: "bytes", label: "Bytes", hint: "Minimize total byte size" },
+      { value: "lines", label: "Lines", hint: "Minimize total line count" },
+    ],
+  },
+  {
+    key: "mcs.shell",
+    category: "mcs",
+    label: "Script Shell",
+    description:
+      "Shell interpreter used to execute Minimum Change Scripts inside the sandbox.",
+    type: "enum",
+    defaultValue: "bash",
+    recommendedScope: "global",
+    options: [
+      { value: "bash", label: "bash", hint: "#!/usr/bin/env bash" },
+      { value: "sh", label: "sh", hint: "#!/usr/bin/env sh (POSIX)" },
+    ],
+  },
+  {
+    key: "mcs.maxIterations",
+    category: "mcs",
+    label: "Max Derivation Iterations",
+    description:
+      "Maximum LLM refinement iterations per commit when running `git mcs derive` (1 to 50).",
+    type: "number",
+    defaultValue: "8",
+    placeholder: "8",
+    recommendedScope: "global",
+  },
+  {
+    key: "mcs.timeoutSecs",
+    category: "mcs",
+    label: "Sandbox Timeout (seconds)",
+    description:
+      "Maximum execution time allowed per candidate MCS script run (1 to 3600).",
+    type: "number",
+    defaultValue: "30",
+    placeholder: "30",
+    recommendedScope: "global",
+  },
+  {
+    key: "mcs.minSavingsBytes",
+    category: "mcs",
+    label: "Min Savings (bytes)",
+    description:
+      "Minimum byte reduction required to accept or retain a derived MCS script.",
+    type: "number",
+    defaultValue: "1024",
+    placeholder: "1024",
+    recommendedScope: "local",
+  },
+  {
+    key: "mcs.minCompressionPercent",
+    category: "mcs",
+    label: "Min Compression (%)",
+    description:
+      "Minimum compression percentage (0 to 100) required for an MCS script to be accepted.",
+    type: "number",
+    defaultValue: "10.0",
+    placeholder: "10.0",
+    recommendedScope: "local",
+  },
+
   // AI / Chat defaults (also shown in AI section)
   {
     key: "untangle.model",
@@ -606,6 +757,15 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export function fetchConfigSnapshot(): Promise<ConfigSnapshot> {
   return apiJson<ConfigSnapshot>("/api/config");
+}
+
+export function fetchMcsTools(extra?: string[]): Promise<McsToolsReport> {
+  const cleaned = (extra || []).map((s) => s.trim()).filter(Boolean);
+  const qs =
+    cleaned.length > 0
+      ? `?extra=${encodeURIComponent(cleaned.join(","))}`
+      : "";
+  return apiJson<McsToolsReport>(`/api/config/mcs-tools${qs}`);
 }
 
 export function setGitConfig(

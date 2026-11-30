@@ -4995,3 +4995,383 @@ button.blame-sha:hover {
   background: var(--color-surface-1);
   color: var(--color-text);
 }
+
+/* ── Settings UI Visual Theme Selector ── */
+.cfg-theme-card {
+  gap: 14px;
+}
+.cfg-theme-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cfg-theme-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cfg-theme-group-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+.cfg-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 10px;
+}
+.cfg-theme-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px;
+  text-align: left;
+  border-radius: 9px;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    transform 0.12s ease,
+    box-shadow 0.15s ease;
+}
+.cfg-theme-tile:hover:not(:disabled) {
+  border-color: var(--color-border);
+  background: var(--color-surface-3);
+  transform: translateY(-1px);
+}
+.cfg-theme-tile.selected {
+  border-color: var(--color-brand);
+  background: var(--color-brand-surface);
+  box-shadow: 0 0 0 1px var(--color-brand);
+}
+.cfg-theme-tile.effective:not(.selected) {
+  border-color: var(--color-accent-border);
+  box-shadow: 0 0 0 1px var(--color-accent-border);
+}
+.cfg-theme-tile:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.cfg-theme-preview {
+  height: 44px;
+  border-radius: 6px;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  overflow: hidden;
+}
+.cfg-theme-preview.system {
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.cfg-theme-preview-half {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  height: 100%;
+}
+.cfg-theme-preview-surface {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cfg-theme-preview-aa {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.cfg-theme-preview-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cfg-theme-preview-dots > span {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22);
+}
+.cfg-theme-tile-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cfg-theme-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cfg-theme-tile-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cfg-theme-tile-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--color-text-muted);
+}
+.cfg-theme-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  flex-shrink: 0;
+}
+.cfg-theme-effective-tag {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-accent-surface);
+  border: 1px solid var(--color-accent-border);
+  color: var(--color-accent);
+  flex-shrink: 0;
+}
+.cfg-theme-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* ── Settings UI Guided MCS Tools Selector ── */
+.cfg-mcs-card {
+  gap: 14px;
+}
+.cfg-mcs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-surface-0);
+  border: 1px solid var(--color-border-subtle);
+}
+.cfg-mcs-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.cfg-mcs-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.cfg-mcs-stat.ready {
+  color: var(--color-brand);
+}
+.cfg-mcs-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.cfg-mcs-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cfg-mcs-warning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--color-warning) 14%, var(--color-surface-1));
+  border: 1px solid color-mix(in oklch, var(--color-warning) 45%, var(--color-border-subtle));
+  color: var(--color-text);
+  font-size: 12px;
+}
+.cfg-mcs-warning > svg {
+  color: var(--color-warning);
+  flex-shrink: 0;
+}
+.cfg-mcs-warning-body {
+  flex: 1;
+  min-width: 220px;
+}
+.cfg-mcs-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cfg-mcs-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cfg-mcs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+.cfg-mcs-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-2);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.cfg-mcs-tile.missing {
+  opacity: 0.72;
+}
+.cfg-mcs-tile.enabled {
+  border-color: var(--color-brand-border);
+  background: var(--color-brand-surface);
+}
+.cfg-mcs-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cfg-mcs-tile-id {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.cfg-mcs-cmd {
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--color-text-strong);
+  background: var(--color-surface-0);
+  border: 1px solid var(--color-border-subtle);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.cfg-mcs-label {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cfg-mcs-avail-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.cfg-mcs-avail-pill.ready {
+  color: var(--color-brand);
+  background: var(--color-brand-surface);
+  border: 1px solid var(--color-brand-border);
+}
+.cfg-mcs-avail-pill.missing {
+  color: var(--color-text-muted);
+  background: var(--color-surface-0);
+  border: 1px solid var(--color-border-subtle);
+}
+.cfg-mcs-tile-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+.cfg-mcs-path {
+  font-size: 10.5px;
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--color-surface-0);
+  border: 1px solid var(--color-border-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+.cfg-mcs-path code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+.cfg-mcs-tile-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.cfg-mcs-custom-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.cfg-mcs-custom-form input {
+  flex: 1;
+  min-width: 220px;
+}
+.cfg-mcs-builtins {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+.cfg-mcs-builtins summary {
+  cursor: pointer;
+  user-select: none;
+}
+.cfg-mcs-builtin-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+.cfg-mcs-builtin-list code {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--color-surface-0);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text);
+}

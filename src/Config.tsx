@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   Copy,
+  Cpu,
   Eye,
   EyeOff,
   GitBranch,
@@ -9,6 +11,8 @@ import {
   HardDrive,
   KeyRound,
   LoaderCircle,
+  Monitor,
+  Palette,
   Plus,
   RefreshCw,
   Save,
@@ -27,7 +31,10 @@ import {
 import {
   CONFIG_CATEGORIES,
   GIT_CONFIG_SCHEMA,
+  GITSCOPE_THEME_CONFIG_KEY,
+  MCS_ALLOW_TOOLS_CONFIG_KEY,
   fetchConfigSnapshot,
+  fetchMcsTools,
   resolveSettingValues,
   setGitConfig,
   setProviderConfig,
@@ -36,10 +43,21 @@ import {
   type ConfigSnapshot,
   type GitConfigEntry,
   type GitSettingDoc,
+  type McsToolProbe,
+  type McsToolsReport,
   type ProviderConfigStatus,
   type ProviderStorage,
   type SettingCategoryId,
 } from "./configApi";
+import {
+  THEME_OPTIONS,
+  THEME_SWATCHES,
+  normalizeThemePreference,
+  setThemePreference,
+  type ResolvedTheme,
+  type ThemeOption,
+  type ThemePreference,
+} from "./theme";
 
 interface ConfigProps {
   isServerMode: boolean;
@@ -51,6 +69,10 @@ function categoryIcon(id: SettingCategoryId) {
   switch (id) {
     case "ai":
       return <Sparkles size={14} />;
+    case "appearance":
+      return <Palette size={14} />;
+    case "mcs":
+      return <Cpu size={14} />;
     case "identity":
       return <User size={14} />;
     case "core":
@@ -605,6 +627,735 @@ function ProviderKeyCard({
 }
 
 // ---------------------------------------------------------------------------
+// Visual Theme Selector Card (`gitscope.theme`)
+// ---------------------------------------------------------------------------
+
+function ThemeSwatchTile({
+  option,
+  selectedInScope,
+  effectiveTheme,
+  disabled,
+  onSelect,
+}: {
+  option: ThemeOption;
+  selectedInScope: boolean;
+  effectiveTheme: ThemePreference | null;
+  disabled: boolean;
+  onSelect: (id: ThemePreference) => void;
+}) {
+  const isEffective = effectiveTheme === option.id;
+  const isSystem = option.id === "system";
+  const swatch = !isSystem ? THEME_SWATCHES[option.id as ResolvedTheme] : null;
+  const darkSwatch = THEME_SWATCHES.dark;
+  const lightSwatch = THEME_SWATCHES.light;
+
+  return (
+    <button
+      type="button"
+      className={
+        "cfg-theme-tile" +
+        (selectedInScope ? " selected" : "") +
+        (isEffective ? " effective" : "")
+      }
+      aria-pressed={selectedInScope}
+      disabled={disabled}
+      onClick={() => onSelect(option.id)}
+      title={`${option.label} (${option.id}) — ${option.description}`}
+    >
+      {isSystem ? (
+        <div className="cfg-theme-preview system" aria-hidden="true">
+          <div
+            className="cfg-theme-preview-half"
+            style={{ background: darkSwatch.canvas, color: darkSwatch.text }}
+          >
+            <span className="cfg-theme-preview-aa">Aa</span>
+            <span className="cfg-theme-preview-dots">
+              <span style={{ background: darkSwatch.brand }} />
+              <span style={{ background: darkSwatch.accent }} />
+            </span>
+          </div>
+          <div
+            className="cfg-theme-preview-half"
+            style={{ background: lightSwatch.canvas, color: lightSwatch.text }}
+          >
+            <span className="cfg-theme-preview-aa">Aa</span>
+            <span className="cfg-theme-preview-dots">
+              <span style={{ background: lightSwatch.brand }} />
+              <span style={{ background: lightSwatch.accent }} />
+            </span>
+          </div>
+        </div>
+      ) : (
+        swatch && (
+          <div
+            className="cfg-theme-preview"
+            style={{ background: swatch.canvas, color: swatch.text }}
+            aria-hidden="true"
+          >
+            <div
+              className="cfg-theme-preview-surface"
+              style={{ background: swatch.surface }}
+            >
+              <span className="cfg-theme-preview-aa">Aa</span>
+              <span className="cfg-theme-preview-dots">
+                <span style={{ background: swatch.brand }} />
+                <span style={{ background: swatch.accent }} />
+              </span>
+            </div>
+          </div>
+        )
+      )}
+
+      <div className="cfg-theme-tile-meta">
+        <div className="cfg-theme-tile-top">
+          <span className="cfg-theme-tile-name">
+            {isSystem && <Monitor size={12} />}
+            {option.label}
+          </span>
+          {selectedInScope ? (
+            <span className="cfg-theme-check" title="Saved in current scope">
+              <Check size={11} />
+            </span>
+          ) : isEffective ? (
+            <span className="cfg-theme-effective-tag">active</span>
+          ) : null}
+        </div>
+        <span className="cfg-theme-tile-desc">{option.description}</span>
+      </div>
+    </button>
+  );
+}
+
+function ThemeSelectorCard({
+  entries,
+  scope,
+  onSave,
+  onUnset,
+}: {
+  entries: GitConfigEntry[];
+  scope: ConfigScope;
+  onSave: (scope: ConfigScope, key: string, value: string) => Promise<void>;
+  onUnset: (scope: ConfigScope, key: string) => Promise<void>;
+}) {
+  const resolved = useMemo(
+    () => resolveSettingValues(entries, GITSCOPE_THEME_CONFIG_KEY),
+    [entries],
+  );
+  const currentScopeRaw =
+    scope === "local" ? resolved.localValue : resolved.globalValue;
+  const currentScopeTheme = normalizeThemePreference(currentScopeRaw);
+  const effectiveTheme = normalizeThemePreference(resolved.effectiveValue);
+  const inheritedRaw =
+    scope === "local"
+      ? (resolved.globalValue ?? resolved.systemValue)
+      : resolved.systemValue;
+  const isSetInScope = currentScopeRaw !== undefined;
+  const [saving, setSaving] = useState(false);
+
+  const darkThemes = useMemo(
+    () => THEME_OPTIONS.filter((t) => t.group === "dark"),
+    [],
+  );
+  const lightThemes = useMemo(
+    () => THEME_OPTIONS.filter((t) => t.group === "light"),
+    [],
+  );
+  const autoThemes = useMemo(
+    () => THEME_OPTIONS.filter((t) => t.group === "auto"),
+    [],
+  );
+
+  async function handleSelect(pref: ThemePreference) {
+    setSaving(true);
+    try {
+      await onSave(scope, GITSCOPE_THEME_CONFIG_KEY, pref);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUnset() {
+    setSaving(true);
+    try {
+      await onUnset(scope, GITSCOPE_THEME_CONFIG_KEY);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const effectiveOption = effectiveTheme
+    ? THEME_OPTIONS.find((t) => t.id === effectiveTheme)
+    : null;
+
+  return (
+    <div className="cfg-card cfg-theme-card">
+      <div className="cfg-card-header">
+        <div className="cfg-card-title-row">
+          <Palette size={15} className="cfg-ok-icon" />
+          <strong>Default Theme</strong>
+          <code className="cfg-key-code">{GITSCOPE_THEME_CONFIG_KEY}</code>
+          <span
+            className="cfg-rec-pill"
+            title="Usually set in global scope, or per repository in local scope"
+          >
+            typically global
+          </span>
+        </div>
+        <div className="cfg-origin-badges">
+          {resolved.effectiveValue !== undefined ? (
+            <span
+              className={"cfg-scope-pill " + (resolved.effectiveScope || "")}
+              title={resolved.effectiveOrigin || undefined}
+            >
+              Effective ({resolved.effectiveScope}):{" "}
+              <code>{effectiveOption?.label || resolved.effectiveValue}</code>
+            </span>
+          ) : (
+            <span className="cfg-scope-pill default">
+              Default: <code>Midnight (dark)</code>
+            </span>
+          )}
+        </div>
+      </div>
+
+      <p className="cfg-card-desc">
+        Default color theme applied automatically when launching embedded{" "}
+        <code>git scope</code>. Set globally in <code>~/.gitconfig</code> for
+        all repositories, or override in <code>Local (.git/config)</code> to
+        give individual repositories a distinct visual identity.
+      </p>
+
+      <div className="cfg-theme-groups">
+        <div className="cfg-theme-group">
+          <div className="cfg-theme-group-label">Dark Themes</div>
+          <div className="cfg-theme-grid">
+            {darkThemes.map((opt) => (
+              <ThemeSwatchTile
+                key={opt.id}
+                option={opt}
+                selectedInScope={currentScopeTheme === opt.id}
+                effectiveTheme={effectiveTheme}
+                disabled={saving}
+                onSelect={handleSelect}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="cfg-theme-group">
+          <div className="cfg-theme-group-label">Light Themes</div>
+          <div className="cfg-theme-grid">
+            {lightThemes.map((opt) => (
+              <ThemeSwatchTile
+                key={opt.id}
+                option={opt}
+                selectedInScope={currentScopeTheme === opt.id}
+                effectiveTheme={effectiveTheme}
+                disabled={saving}
+                onSelect={handleSelect}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="cfg-theme-group">
+          <div className="cfg-theme-group-label">Automatic</div>
+          <div className="cfg-theme-grid">
+            {autoThemes.map((opt) => (
+              <ThemeSwatchTile
+                key={opt.id}
+                option={opt}
+                selectedInScope={currentScopeTheme === opt.id}
+                effectiveTheme={effectiveTheme}
+                disabled={saving}
+                onSelect={handleSelect}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="cfg-theme-footer">
+        <div className="cfg-inherited-note">
+          {!isSetInScope && inheritedRaw !== undefined ? (
+            <>
+              <Info size={12} />
+              <span>
+                Inheriting <code>{inheritedRaw}</code> from{" "}
+                {scope === "local" ? "global/system" : "system"} config. Click a
+                theme above to override in <strong>{scope}</strong> scope.
+              </span>
+            </>
+          ) : isSetInScope ? (
+            <>
+              <Check size={12} />
+              <span>
+                Saved in <strong>{scope}</strong> config as{" "}
+                <code>{currentScopeRaw}</code>.
+              </span>
+            </>
+          ) : (
+            <>
+              <Info size={12} />
+              <span>
+                Click any theme to save <code>{GITSCOPE_THEME_CONFIG_KEY}</code>{" "}
+                in <strong>{scope}</strong> config and apply immediately.
+              </span>
+            </>
+          )}
+        </div>
+
+        {isSetInScope && (
+          <button
+            type="button"
+            className="secondary small"
+            disabled={saving}
+            onClick={handleUnset}
+            title={`Unset ${GITSCOPE_THEME_CONFIG_KEY} in ${scope} config`}
+          >
+            <Trash2 size={12} />
+            Unset ({scope})
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Guided MCS Tool Availability & Allowlist Card (`mcs.allowTools`)
+// ---------------------------------------------------------------------------
+
+function McsToolsCard({
+  entries,
+  scope,
+  onSave,
+  onUnset,
+}: {
+  entries: GitConfigEntry[];
+  scope: ConfigScope;
+  onSave: (scope: ConfigScope, key: string, value: string) => Promise<void>;
+  onUnset: (scope: ConfigScope, key: string) => Promise<void>;
+}) {
+  const [report, setReport] = useState<McsToolsReport | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [probeError, setProbeError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [customProbes, setCustomProbes] = useState<string[]>([]);
+  const [customInput, setCustomInput] = useState("");
+
+  async function refreshTools(extraList: string[] = customProbes) {
+    setLoading(true);
+    setProbeError("");
+    try {
+      const data = await fetchMcsTools(extraList);
+      setReport(data);
+    } catch (e: any) {
+      setProbeError(e?.message || "Failed to probe PATH for MCS tools.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    refreshTools(customProbes);
+    // Re-probe whenever git config entries change (e.g. after save/unset/reload).
+  }, [entries, customProbes]);
+
+  const currentScopeList = useMemo(() => {
+    if (!report) return [];
+    return scope === "local"
+      ? report.localAllowTools
+      : report.globalAllowTools;
+  }, [report, scope]);
+
+  const availableCommonTools = useMemo(() => {
+    if (!report) return [];
+    return report.tools.filter((t) => t.available && !t.isBuiltin);
+  }, [report]);
+
+  const missingEnabledTools = useMemo(() => {
+    if (!report) return [];
+    return report.tools.filter((t) => t.enabledEffective && !t.available);
+  }, [report]);
+
+  const missingInScopeTools = useMemo(() => {
+    const scopeSet = new Set(currentScopeList);
+    return missingEnabledTools.filter((t) => scopeSet.has(t.command));
+  }, [currentScopeList, missingEnabledTools]);
+
+  const groupedTools = useMemo(() => {
+    if (!report) return [] as [string, McsToolProbe[]][];
+    const groups = new Map<string, McsToolProbe[]>();
+    for (const tool of report.tools) {
+      if (onlyAvailable && !tool.available && !tool.enabledEffective) continue;
+      const list = groups.get(tool.category) || [];
+      list.push(tool);
+      groups.set(tool.category, list);
+    }
+    return Array.from(groups.entries());
+  }, [report, onlyAvailable]);
+
+  async function writeScopeTools(nextList: string[]) {
+    setSaving(true);
+    try {
+      const deduped = Array.from(
+        new Set(nextList.map((t) => t.trim()).filter(Boolean)),
+      );
+      if (deduped.length === 0) {
+        await onUnset(scope, MCS_ALLOW_TOOLS_CONFIG_KEY);
+      } else {
+        await onSave(scope, MCS_ALLOW_TOOLS_CONFIG_KEY, deduped.join(","));
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleTool(command: string) {
+    const exists = currentScopeList.includes(command);
+    const next = exists
+      ? currentScopeList.filter((t) => t !== command)
+      : [...currentScopeList, command];
+    await writeScopeTools(next);
+  }
+
+  async function handleEnableAllDetected() {
+    const next = [
+      ...currentScopeList,
+      ...availableCommonTools.map((t) => t.command),
+    ];
+    await writeScopeTools(next);
+  }
+
+  async function handleRemoveMissingInScope() {
+    const missingSet = new Set(missingInScopeTools.map((t) => t.command));
+    const next = currentScopeList.filter((t) => !missingSet.has(t));
+    await writeScopeTools(next);
+  }
+
+  function handleProbeCustom(e: React.FormEvent) {
+    e.preventDefault();
+    const cmd = customInput.trim();
+    if (!cmd) return;
+    if (!customProbes.includes(cmd)) {
+      setCustomProbes((prev) => [...prev, cmd]);
+    } else {
+      refreshTools(customProbes);
+    }
+    setCustomInput("");
+  }
+
+  const allDetectedAlreadyEnabled =
+    availableCommonTools.length === 0 ||
+    availableCommonTools.every((t) => currentScopeList.includes(t.command));
+
+  return (
+    <div className="cfg-card cfg-mcs-card">
+      <div className="cfg-card-header">
+        <div className="cfg-card-title-row">
+          <Cpu size={15} className="cfg-ok-icon" />
+          <strong>MCS Sandbox Tools</strong>
+          <code className="cfg-key-code">{MCS_ALLOW_TOOLS_CONFIG_KEY}</code>
+          <span
+            className="cfg-rec-pill"
+            title="Set globally for your machine's installed tools, or locally per repository"
+          >
+            typically global
+          </span>
+        </div>
+        <div className="cfg-origin-badges">
+          {report && report.effectiveAllowTools.length > 0 ? (
+            <span className="cfg-scope-pill local">
+              Effective:{" "}
+              <code>{report.effectiveAllowTools.length} enabled</code>
+            </span>
+          ) : (
+            <span className="cfg-scope-pill default">
+              Default: <code>built-in POSIX tools only</code>
+            </span>
+          )}
+        </div>
+      </div>
+
+      <p className="cfg-card-desc">
+        <code>git mcs</code> executes Minimum Change Scripts inside a restricted{" "}
+        <code>PATH</code> sandbox. Enable extra formatters, AST rewriters, and
+        scripting tools detected on your machine so MCS can derive shorter,
+        cleaner scripts.
+      </p>
+
+      {/* Toolbar: availability summary + filter + quick actions */}
+      <div className="cfg-mcs-toolbar">
+        <div className="cfg-mcs-summary">
+          {report ? (
+            <>
+              <span className="cfg-mcs-stat ready">
+                <span className="cfg-mcs-dot" />
+                {availableCommonTools.length} detected on PATH
+              </span>
+              <span className="cfg-mcs-stat muted">
+                {currentScopeList.length} enabled in {scope}
+              </span>
+            </>
+          ) : (
+            <span className="muted">Scanning host PATH…</span>
+          )}
+        </div>
+
+        <div className="cfg-mcs-actions">
+          <div
+            className="segmented-toggle"
+            role="group"
+            aria-label="Filter MCS tools by availability"
+          >
+            <button
+              type="button"
+              className={!onlyAvailable ? "active" : ""}
+              onClick={() => setOnlyAvailable(false)}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              className={onlyAvailable ? "active" : ""}
+              onClick={() => setOnlyAvailable(true)}
+            >
+              Available
+            </button>
+          </div>
+          <button
+            type="button"
+            className="primary small"
+            disabled={saving || loading || allDetectedAlreadyEnabled}
+            onClick={handleEnableAllDetected}
+            title={`Enable all detected PATH tools in ${scope} mcs.allowTools`}
+          >
+            <Sparkles size={12} />
+            Enable all detected
+          </button>
+          <button
+            type="button"
+            className="secondary small"
+            disabled={loading}
+            onClick={() => refreshTools(customProbes)}
+            title="Re-scan host PATH for installed tools"
+          >
+            <RefreshCw size={12} className={loading ? "spin" : ""} />
+            Re-scan
+          </button>
+        </div>
+      </div>
+
+      {probeError && (
+        <div role="alert" className="alert">
+          <span>{probeError}</span>
+        </div>
+      )}
+
+      {missingEnabledTools.length > 0 && (
+        <div className="cfg-mcs-warning">
+          <AlertTriangle size={14} />
+          <div className="cfg-mcs-warning-body">
+            <strong>
+              {missingEnabledTools.length} enabled tool
+              {missingEnabledTools.length === 1 ? "" : "s"} not found on PATH:
+            </strong>{" "}
+            {missingEnabledTools.map((t) => (
+              <code key={t.command} style={{ marginRight: 4 }}>
+                {t.command}
+              </code>
+            ))}
+            <span className="muted">
+              — <code>git mcs</code> fails fast if any whitelisted tool is
+              missing.
+            </span>
+          </div>
+          {missingInScopeTools.length > 0 && (
+            <button
+              type="button"
+              className="secondary small"
+              disabled={saving}
+              onClick={handleRemoveMissingInScope}
+            >
+              Remove missing ({scope})
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Categorized Tool List */}
+      {loading && !report ? (
+        <div className="loading" style={{ padding: "16px 0" }}>
+          <LoaderCircle className="spin" size={16} />
+          Probing host PATH for MCS tools…
+        </div>
+      ) : (
+        <div className="cfg-mcs-groups">
+          {groupedTools.map(([category, tools]) => (
+            <div key={category} className="cfg-mcs-group">
+              <div className="cfg-theme-group-label">{category}</div>
+              <div className="cfg-mcs-grid">
+                {tools.map((tool) => {
+                  const enabledInScope = currentScopeList.includes(
+                    tool.command,
+                  );
+                  const inheritedEnabled =
+                    !enabledInScope && tool.enabledEffective;
+                  const resolvedDisplay = tool.realpath || tool.path;
+                  const isSymlinked =
+                    tool.path &&
+                    tool.realpath &&
+                    tool.path !== tool.realpath;
+
+                  return (
+                    <div
+                      key={tool.command}
+                      className={
+                        "cfg-mcs-tile" +
+                        (tool.available ? " available" : " missing") +
+                        (enabledInScope ? " enabled" : "")
+                      }
+                    >
+                      <div className="cfg-mcs-tile-top">
+                        <div className="cfg-mcs-tile-id">
+                          <code className="cfg-mcs-cmd">{tool.command}</code>
+                          {tool.label !== tool.command && (
+                            <span className="cfg-mcs-label">{tool.label}</span>
+                          )}
+                        </div>
+                        <span
+                          className={
+                            "cfg-mcs-avail-pill " +
+                            (tool.available ? "ready" : "missing")
+                          }
+                        >
+                          <span className="cfg-mcs-dot" />
+                          {tool.available ? "On PATH" : "Not found"}
+                        </span>
+                      </div>
+
+                      <p className="cfg-mcs-tile-desc">{tool.description}</p>
+
+                      <div
+                        className="cfg-mcs-path"
+                        title={
+                          isSymlinked
+                            ? `PATH: ${tool.path}\nrealpath: ${tool.realpath}`
+                            : resolvedDisplay || "Not found on host PATH"
+                        }
+                      >
+                        {resolvedDisplay ? (
+                          <code>{resolvedDisplay}</code>
+                        ) : (
+                          <span className="muted">Not detected in PATH</span>
+                        )}
+                      </div>
+
+                      <div className="cfg-mcs-tile-foot">
+                        {tool.isBuiltin ? (
+                          <span className="cfg-scope-pill default">
+                            Built-in
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className={
+                                enabledInScope
+                                  ? "primary small"
+                                  : "secondary small"
+                              }
+                              disabled={
+                                saving || (!tool.available && !enabledInScope)
+                              }
+                              onClick={() => toggleTool(tool.command)}
+                              title={
+                                !tool.available && !enabledInScope
+                                  ? `Install ${tool.command} on PATH before enabling`
+                                  : enabledInScope
+                                    ? `Remove ${tool.command} from ${scope} mcs.allowTools`
+                                    : `Add ${tool.command} to ${scope} mcs.allowTools`
+                              }
+                            >
+                              {enabledInScope ? (
+                                <>
+                                  <Check size={12} />
+                                  Enabled ({scope})
+                                </>
+                              ) : (
+                                <>
+                                  <Plus size={12} />
+                                  Enable ({scope})
+                                </>
+                              )}
+                            </button>
+                            {inheritedEnabled && (
+                              <span className="cfg-theme-effective-tag">
+                                via {scope === "local" ? "global" : "local"}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Custom command probe row */}
+      <form className="cfg-mcs-custom-form" onSubmit={handleProbeCustom}>
+        <input
+          aria-label="Probe custom command on PATH"
+          placeholder="Probe another command on PATH (e.g. deno, xmlstarlet, ktlint)…"
+          value={customInput}
+          onChange={(e) => setCustomInput(e.target.value)}
+        />
+        <button
+          type="submit"
+          className="secondary small"
+          disabled={!customInput.trim() || loading}
+        >
+          <Search size={12} />
+          Probe PATH
+        </button>
+        {currentScopeList.length > 0 && (
+          <button
+            type="button"
+            className="secondary small"
+            disabled={saving}
+            onClick={() => writeScopeTools([])}
+            title={`Clear all mcs.allowTools in ${scope} scope`}
+          >
+            <Trash2 size={12} />
+            Clear ({scope})
+          </button>
+        )}
+      </form>
+
+      {report && report.builtinTools.length > 0 && (
+        <details className="cfg-mcs-builtins">
+          <summary>
+            Built-in sandbox tools ({report.builtinTools.length} always
+            available without configuring <code>mcs.allowTools</code>)
+          </summary>
+          <div className="cfg-mcs-builtin-list">
+            {report.builtinTools.map((b) => (
+              <code key={b}>{b}</code>
+            ))}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Main Config Workspace Component
 // ---------------------------------------------------------------------------
 
@@ -666,6 +1417,17 @@ export function Config({ isServerMode, repoName, onToast }: ConfigProps) {
     setModelDraft(val ?? "");
   }, [modelResolved.localValue, modelResolved.globalValue, scope]);
 
+  function syncThemeIfAffected(key: string, entries: GitConfigEntry[]) {
+    if (key.trim().toLowerCase() !== GITSCOPE_THEME_CONFIG_KEY) return;
+    const resolved = resolveSettingValues(entries, GITSCOPE_THEME_CONFIG_KEY);
+    const next = normalizeThemePreference(resolved.effectiveValue);
+    if (next) {
+      setThemePreference(next, { persist: false });
+    } else {
+      setThemePreference("dark", { persist: false });
+    }
+  }
+
   async function handleSaveSetting(
     targetScope: ConfigScope,
     key: string,
@@ -675,6 +1437,7 @@ export function Config({ isServerMode, repoName, onToast }: ConfigProps) {
     try {
       const updated = await setGitConfig(targetScope, key, value);
       setSnapshot(updated);
+      syncThemeIfAffected(key, updated.entries);
       onToast?.(`Saved ${key} (${targetScope}).`);
     } catch (e: any) {
       setError(e?.message || String(e));
@@ -686,6 +1449,7 @@ export function Config({ isServerMode, repoName, onToast }: ConfigProps) {
     try {
       const updated = await unsetGitConfig(targetScope, key);
       setSnapshot(updated);
+      syncThemeIfAffected(key, updated.entries);
       onToast?.(`Unset ${key} (${targetScope}).`);
     } catch (e: any) {
       setError(e?.message || String(e));
@@ -726,6 +1490,7 @@ export function Config({ isServerMode, repoName, onToast }: ConfigProps) {
         customValue,
       );
       setSnapshot(updated);
+      syncThemeIfAffected(customKey, updated.entries);
       onToast?.(`Set ${customKey.trim()} in ${customScope} config.`);
       setCustomKey("");
       setCustomValue("");
@@ -1093,16 +1858,34 @@ export function Config({ isServerMode, repoName, onToast }: ConfigProps) {
                           doc.key === "untangle.model"
                         ),
                     )
-                    .map((doc) => (
-                      <SettingCard
-                        key={doc.key}
-                        doc={doc}
-                        entries={snapshot.entries}
-                        scope={scope}
-                        onSave={handleSaveSetting}
-                        onUnset={handleUnsetSetting}
-                      />
-                    ))}
+                    .map((doc) =>
+                      doc.key === GITSCOPE_THEME_CONFIG_KEY ? (
+                        <ThemeSelectorCard
+                          key={doc.key}
+                          entries={snapshot.entries}
+                          scope={scope}
+                          onSave={handleSaveSetting}
+                          onUnset={handleUnsetSetting}
+                        />
+                      ) : doc.key === MCS_ALLOW_TOOLS_CONFIG_KEY ? (
+                        <McsToolsCard
+                          key={doc.key}
+                          entries={snapshot.entries}
+                          scope={scope}
+                          onSave={handleSaveSetting}
+                          onUnset={handleUnsetSetting}
+                        />
+                      ) : (
+                        <SettingCard
+                          key={doc.key}
+                          doc={doc}
+                          entries={snapshot.entries}
+                          scope={scope}
+                          onSave={handleSaveSetting}
+                          onUnset={handleUnsetSetting}
+                        />
+                      ),
+                    )}
                 </div>
               )}
 

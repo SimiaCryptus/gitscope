@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  CONFIG_CATEGORIES,
   GIT_CONFIG_SCHEMA,
+  GITSCOPE_THEME_CONFIG_KEY,
+  MCS_ALLOW_TOOLS_CONFIG_KEY,
   resolveSettingValues,
   type GitConfigEntry,
 } from "../src/configApi";
@@ -64,6 +67,10 @@ describe("Git Config UI helpers & URL routing", () => {
     }
     expect(keys.has("user.name")).toBe(true);
     expect(keys.has("untangle.model")).toBe(true);
+    expect(keys.has(GITSCOPE_THEME_CONFIG_KEY)).toBe(true);
+    expect(keys.has(MCS_ALLOW_TOOLS_CONFIG_KEY.toLowerCase())).toBe(true);
+    expect(CONFIG_CATEGORIES.some((c) => c.id === "appearance")).toBe(true);
+    expect(CONFIG_CATEGORIES.some((c) => c.id === "mcs")).toBe(true);
   });
 
   it("round-trips the Config view slug in URL state", () => {

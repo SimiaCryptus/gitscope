@@ -3,8 +3,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import themeModule from "../src/theme.themecad.js";
 import {
+  GIT_THEME_CONFIG_KEY,
   THEME_OPTIONS,
+  THEME_SWATCHES,
   getMonacoTheme,
+  normalizeThemePreference,
   resolveTheme,
   type ResolvedTheme,
 } from "../src/theme";
@@ -51,6 +54,22 @@ describe("ThemeCAD color themes", () => {
     expect(getMonacoTheme("oceanic")).toBe("vs");
     expect(getMonacoTheme("solarized")).toBe("vs");
     expect(getMonacoTheme("lavender")).toBe("vs");
+
+    for (const id of ALL_RESOLVED_THEMES) {
+      expect(THEME_SWATCHES[id].canvas).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(THEME_SWATCHES[id].brand).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+
+  it("normalizes gitscope.theme config values case-insensitively", () => {
+    expect(GIT_THEME_CONFIG_KEY).toBe("gitscope.theme");
+    expect(normalizeThemePreference("nordic")).toBe("nordic");
+    expect(normalizeThemePreference("  CYBERAMBER ")).toBe("cyberAmber");
+    expect(normalizeThemePreference("HighContrast")).toBe("highContrast");
+    expect(normalizeThemePreference("SYSTEM")).toBe("system");
+    expect(normalizeThemePreference("unknown-theme")).toBeNull();
+    expect(normalizeThemePreference("")).toBeNull();
+    expect(normalizeThemePreference(undefined)).toBeNull();
   });
 
   it("exports a valid theme.themecad.js module with all 13 themes", () => {

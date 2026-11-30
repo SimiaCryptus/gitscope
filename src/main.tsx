@@ -83,12 +83,19 @@ import { Code, Diff, type DiffHandle, type ReviewSelectionDraft } from "./Editor
 import { Changes, Terminal } from "./Panels";
 import { Chat } from "./Chat";
 import { Config } from "./Config";
+import {
+  GITSCOPE_THEME_CONFIG_KEY,
+  fetchConfigSnapshot,
+  resolveSettingValues,
+} from "./configApi";
 import { ReviewTab } from "./ReviewTab";
 import { ChangedFilesTree } from "./FileTree";
 import type { CreateChatSessionParams } from "./chatApi";
 import {
   THEME_OPTIONS,
   initTheme,
+  normalizeThemePreference,
+  setThemePreference,
   useTheme,
   type ThemePreference,
 } from "./theme";
@@ -830,6 +837,31 @@ function App() {
         window.removeEventListener("beforeinstallprompt", onBeforeInstall);
         window.removeEventListener("appinstalled", onAppInstalled);
       }
+    };
+  }, []);
+  useEffect(() => {
+    if (!isServerMode) return;
+    let cancelled = false;
+    fetchConfigSnapshot()
+      .then((snap) => {
+        if (cancelled) return;
+        const resolved = resolveSettingValues(
+          snap.entries,
+          GITSCOPE_THEME_CONFIG_KEY,
+        );
+        const configured = normalizeThemePreference(resolved.effectiveValue);
+        if (configured) {
+          setThemePreference(configured, { persist: false });
+        }
+      })
+      .catch((err) => {
+        log.debug(
+          "Could not read gitscope.theme from git config",
+          formatError(err),
+        );
+      });
+    return () => {
+      cancelled = true;
     };
   }, []);
   useEffect(() => {
