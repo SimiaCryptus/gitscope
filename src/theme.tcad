@@ -1,0 +1,440 @@
+# GitScope — one OKLab colour model, 13 themes (dark observed; 12 proposed)
+space oklab
+units none deg
+gamut srgb
+
+project "GitScope"
+template html "preview.html"
+template css "preview.css"
+output css "tokens.css" prefix "color-" format oklch scope ":root" switching "media,attribute" default dark fallback
+output tokens "tokens.json"
+output guide "integration.md"
+
+# ---- variables ----------------------------------------------------------
+var stepL       =  0.044              # surface lightness step (+ in dark, - in light; measured ~0.044)
+var sunkenL     = -0.024              # sunken code/input surface offset from canvas
+var surfaceDC   =  0.008              # subtle chroma lift on elevated surfaces
+var hoverStep   =  0.030              # brand hover lightness delta (flips sign in light themes)
+var tintStepL   =  0.095              # tinted badge/pill surface lightness delta from canvas
+var tintBorderL =  0.140              # tinted badge/pill border lightness delta from tinted surface
+var textC       =  7.0    locked      # AAA body text contrast floor
+var mutedC      =  4.5    locked      # AA secondary text contrast floor
+var borderC     =  3.0    locked      # WCAG UI component border contrast floor
+var accentC     =  0.1426 shared      # complementary accent chroma shared across themes
+
+# ---- inputs -------------------------------------------------------------
+point canvas      at #101319                 anchor       label "canvas"        # observed body background oklch(18.617% 0.01447 261.33)
+point brand       at #b5f477                 anchor       label "brand"         # observed signature lime --green oklch(89.819% 0.16891 131.22)
+point warmth      at oklch(28% 0.025 261)    orientation  label "warmth"        # surface hue orientation (cool slate-blue in dark)
+point readingGray at oklch(70% 0.018 258)    orientation  label "reading-gray"  # neutral text/border hue & chroma orientation
+
+# ---- outputs (seeds = observed dark values) -----------------------------
+point surface0      at oklch(16.2% 0.014 261)  derived label "surface-0"
+point surface1      at oklch(23.0% 0.022 261)  derived label "surface-1"
+point surface2      at oklch(27.4% 0.022 261)  derived label "surface-2"
+point surface3      at oklch(31.8% 0.022 261)  derived label "surface-3"
+point text          at oklch(90.8% 0.018 258)  derived label "text"
+point textStrong    at oklch(95.5% 0.013 258)  derived label "text-strong"
+point textMuted     at oklch(68.0% 0.025 258)  derived label "text-muted"
+point border        at oklch(49.2% 0.022 258)  derived label "border"
+point borderSubtle  at oklch(30.4% 0.022 258)  derived label "border-subtle"
+point brandHover    at oklch(92.8% 0.169 131)  derived label "brand-hover"
+point brandSurface  at oklch(28.1% 0.042 131)  derived label "brand-surface"
+point brandBorder   at oklch(42.1% 0.075 131)  derived label "brand-border"
+point onBrand       at oklch(22.0% 0.025 131)  derived label "on-brand"
+point accent        at oklch(75.3% 0.143 295)  derived label "accent"
+point accentSurface at oklch(28.1% 0.042 295)  derived label "accent-surface"
+point accentBorder  at oklch(42.1% 0.075 295)  derived label "accent-border"
+point info          at oklch(79.0% 0.113 246)  derived label "info"
+point warning       at oklch(82.0% 0.135 77)   derived label "warning"
+point danger        at oklch(73.5% 0.160 25)   derived label "danger"
+point rose          at oklch(78.5% 0.130 355)  derived label "rose"
+
+# ---- surface ramp -------------------------------------------------------
+dL canvas surface0 = sunkenL
+lock H warmth surface0 weight 0.3
+lock C canvas surface0
+
+dL canvas surface1 = stepL
+dL surface1 surface2 = stepL
+dL surface2 surface3 = stepL
+lock H warmth surface1 surface2 surface3 weight 0.3
+lock C surface1 surface2 surface3
+dC canvas surface3 = surfaceDC
+
+# ---- text & border family -----------------------------------------------
+lock H readingGray text textStrong textMuted border borderSubtle
+lock C readingGray text border borderSubtle
+contrast text canvas       >= textC          note "AAA body text"
+contrast textStrong canvas >= 10             note "headings and emphasis"
+contrast textMuted canvas  >= mutedC         note "AA secondary text"
+contrast border canvas     >= borderC        note "WCAG UI border floor (original #292e38 was 1.36:1)"
+dL surface2 borderSubtle   = 0.030           note "subtle divider hairline"
+distance canvas textMuted  -> min weight 0.05
+distance canvas border     -> min weight 0.05
+
+# ---- brand family -------------------------------------------------------
+lock H brand brandHover brandSurface brandBorder onBrand
+lock C brand brandHover
+dL brand brandHover = hoverStep
+C brandSurface = 0.042
+dL canvas brandSurface = tintStepL
+C brandBorder = 0.075
+dL brandSurface brandBorder = tintBorderL
+C onBrand = 0.025
+contrast onBrand brand >= 4.5                note "primary button label on brand fill"
+
+# ---- accent (complementary) family --------------------------------------
+dH brand accent = 164                        note "measured 164 deg from brand (#b5f477 -> #b69bff)"
+C accent = accentC
+contrast accent canvas >= 4.5                note "AA complementary accent legibility"
+lock H accent accentSurface accentBorder
+C accentSurface = 0.042
+dL canvas accentSurface = tintStepL
+C accentBorder = 0.075
+dL accentSurface accentBorder = tintBorderL
+
+# ---- semantic & graph lane colours --------------------------------------
+H info = 246
+C info = 0.115
+contrast info canvas >= 4.5                  note "links, info badges, graph lane 3"
+
+H warning = 77
+C warning = 0.120
+contrast warning canvas >= 4.5               note "warnings, uncommitted blame, graph lane 4"
+
+H danger = 25
+C danger = 0.160
+contrast danger canvas >= 4.5                note "errors, deletions, conflict states"
+
+H rose = 355
+C rose = 0.130
+contrast rose canvas >= 4.5                  note "graph lane 5"
+
+# ---- themes -------------------------------------------------------------
+theme dark {
+  # Observed default GitScope dark theme
+  canvas      at oklch(18.617% 0.01447 261.33)
+  brand       at oklch(89.819% 0.16891 131.22)
+  warmth      at oklch(28.000% 0.02500 261.00)
+  readingGray at oklch(70.000% 0.01800 258.00)
+}
+
+theme synthwave {
+  # Proposed: vibrant retro-futuristic plum, hot magenta & electric cyan
+  canvas      at oklch(17.500% 0.04200 298.00)
+  brand       at oklch(74.000% 0.24500 344.00)
+  warmth      at oklch(28.000% 0.05500 296.00)
+  readingGray at oklch(76.000% 0.03200 302.00)
+  var stepL       =  0.048
+  var sunkenL     = -0.025
+  var surfaceDC   =  0.014
+  var hoverStep   =  0.045
+  var tintStepL   =  0.105
+  var tintBorderL =  0.150
+  # seeds only
+  text         at oklch(93.000% 0.03200 302.00)
+  textStrong   at oklch(97.000% 0.01697 302.00)
+  textMuted    at oklch(72.000% 0.04320 302.00)
+  border       at oklch(50.000% 0.03840 302.00)
+  borderSubtle at oklch(30.300% 0.04160 302.00)
+  onBrand      at oklch(20.000% 0.02200 344.00)
+  accent       at oklch(84.000% 0.15500 148.00)
+  info         at oklch(82.000% 0.09603 246.00)
+  warning      at oklch(85.000% 0.13481 77.00)
+  danger       at oklch(74.000% 0.15826 25.00)
+  rose         at oklch(80.000% 0.12982 355.00)
+}
+
+theme cyber-amber {
+  # Proposed: high-energy molten amber gold & electric cobalt on warm obsidian
+  canvas      at oklch(17.200% 0.02200 52.00)
+  brand       at oklch(83.500% 0.17200 82.00)
+  warmth      at oklch(27.000% 0.03200 55.00)
+  readingGray at oklch(74.000% 0.02400 65.00)
+  var stepL       =  0.046
+  var sunkenL     = -0.024
+  var surfaceDC   =  0.010
+  var hoverStep   =  0.035
+  var tintStepL   =  0.095
+  var tintBorderL =  0.145
+  # seeds only
+  text         at oklch(92.500% 0.02400 65.00)
+  textStrong   at oklch(96.800% 0.01680 65.00)
+  textMuted    at oklch(70.000% 0.03240 65.00)
+  border       at oklch(49.500% 0.02880 65.00)
+  borderSubtle at oklch(29.600% 0.03120 65.00)
+  onBrand      at oklch(20.000% 0.02200 82.00)
+  accent       at oklch(76.000% 0.13100 246.00)
+  info         at oklch(79.000% 0.11332 246.00)
+  warning      at oklch(85.000% 0.13481 77.00)
+  danger       at oklch(73.000% 0.16000 25.00)
+  rose         at oklch(78.500% 0.13000 355.00)
+}
+
+theme nordic {
+  # Proposed: arctic fjord blue-steel with luminous glacier cyan & coral
+  canvas      at oklch(21.500% 0.03000 238.00)
+  brand       at oklch(82.500% 0.13000 206.00)
+  warmth      at oklch(31.000% 0.03800 236.00)
+  readingGray at oklch(76.000% 0.02400 232.00)
+  var stepL       =  0.045
+  var sunkenL     = -0.026
+  var surfaceDC   =  0.008
+  var hoverStep   =  0.038
+  var tintStepL   =  0.090
+  var tintBorderL =  0.140
+  # seeds only
+  text         at oklch(92.500% 0.02400 232.00)
+  textStrong   at oklch(96.800% 0.01680 232.00)
+  textMuted    at oklch(71.500% 0.03240 232.00)
+  border       at oklch(52.000% 0.02880 232.00)
+  borderSubtle at oklch(33.700% 0.03120 232.00)
+  onBrand      at oklch(20.000% 0.02200 206.00)
+  accent       at oklch(78.500% 0.12847 10.00)
+  info         at oklch(81.000% 0.10175 246.00)
+  warning      at oklch(83.500% 0.13500 77.00)
+  danger       at oklch(74.500% 0.15439 25.00)
+  rose         at oklch(80.000% 0.12982 355.00)
+}
+
+theme emerald {
+  # Proposed: botanical deep pine canopy with bright jade & orchid violet
+  canvas      at oklch(18.000% 0.03200 160.00)
+  brand       at oklch(84.000% 0.16500 158.00)
+  warmth      at oklch(28.000% 0.04200 162.00)
+  readingGray at oklch(74.000% 0.02200 158.00)
+  var stepL       =  0.046
+  var sunkenL     = -0.024
+  var surfaceDC   =  0.010
+  var hoverStep   =  0.035
+  var tintStepL   =  0.095
+  var tintBorderL =  0.145
+  # seeds only
+  text         at oklch(92.000% 0.02200 158.00)
+  textStrong   at oklch(96.500% 0.01540 158.00)
+  textMuted    at oklch(70.000% 0.02970 158.00)
+  border       at oklch(50.000% 0.02640 158.00)
+  borderSubtle at oklch(30.400% 0.02860 158.00)
+  onBrand      at oklch(20.000% 0.02200 158.00)
+  accent       at oklch(78.000% 0.15500 322.00)
+  info         at oklch(80.000% 0.10752 246.00)
+  warning      at oklch(83.500% 0.13500 77.00)
+  danger       at oklch(74.000% 0.15826 25.00)
+  rose         at oklch(79.000% 0.13000 355.00)
+}
+
+theme crimson {
+  # Proposed: volcanic dark garnet with blazing coral-vermilion & aqua accent
+  canvas      at oklch(17.500% 0.03200 18.00)
+  brand       at oklch(72.500% 0.20500 28.00)
+  warmth      at oklch(28.000% 0.04200 16.00)
+  readingGray at oklch(74.000% 0.02400 22.00)
+  var stepL       =  0.046
+  var sunkenL     = -0.024
+  var surfaceDC   =  0.010
+  var hoverStep   =  0.045
+  var tintStepL   =  0.095
+  var tintBorderL =  0.145
+  # seeds only
+  text         at oklch(92.500% 0.02400 22.00)
+  textStrong   at oklch(96.800% 0.01565 22.00)
+  textMuted    at oklch(71.000% 0.03240 22.00)
+  border       at oklch(50.000% 0.02880 22.00)
+  borderSubtle at oklch(29.900% 0.03120 22.00)
+  onBrand      at oklch(20.000% 0.02200 28.00)
+  accent       at oklch(82.000% 0.14079 192.00)
+  info         at oklch(80.000% 0.10752 246.00)
+  warning      at oklch(84.000% 0.13500 77.00)
+  danger       at oklch(75.000% 0.15055 25.00)
+  rose         at oklch(79.500% 0.13000 355.00)
+}
+
+theme high-contrast {
+  # Proposed: high-contrast obsidian dark theme (WCAG AAA+ text & AA borders)
+  canvas      at oklch(11.000% 0.00500 261.00)
+  brand       at oklch(92.000% 0.18000 131.00)
+  warmth      at oklch(20.000% 0.01200 261.00)
+  readingGray at oklch(85.000% 0.00600 258.00)
+  var stepL       =  0.055
+  var sunkenL     = -0.030
+  var surfaceDC   =  0.005
+  var hoverStep   =  0.035
+  var tintStepL   =  0.110
+  var tintBorderL =  0.180
+  var textC       = 12.0
+  var mutedC      = 7.0
+  var borderC     = 4.5
+  # seeds only
+  text         at oklch(96.000% 0.00600 258.00)
+  textStrong   at oklch(99.000% 0.00420 258.00)
+  textMuted    at oklch(80.000% 0.00810 258.00)
+  border       at oklch(60.000% 0.00720 258.00)
+  borderSubtle at oklch(25.200% 0.00780 258.00)
+  onBrand      at oklch(20.000% 0.02200 131.00)
+  accent       at oklch(82.000% 0.10079 295.00)
+  info         at oklch(84.000% 0.08471 246.00)
+  warning      at oklch(86.000% 0.12506 77.00)
+  danger       at oklch(79.000% 0.12127 25.00)
+  rose         at oklch(83.000% 0.10686 355.00)
+}
+
+theme light {
+  # Proposed: daylight slate theme for prefers-color-scheme: light
+  canvas      at oklch(97.800% 0.00400 255.00)
+  brand       at oklch(51.500% 0.14500 135.00)
+  warmth      at oklch(90.000% 0.01000 255.00)
+  readingGray at oklch(45.000% 0.01800 258.00)
+  var stepL       = -0.034
+  var sunkenL     =  0.018
+  var surfaceDC   =  0.006
+  var hoverStep   = -0.045
+  var tintStepL   = -0.048
+  var tintBorderL = -0.140
+  # seeds only
+  text         at oklch(24.000% 0.01800 258.00)
+  textStrong   at oklch(16.000% 0.01260 258.00)
+  textMuted    at oklch(48.000% 0.02430 258.00)
+  border       at oklch(62.000% 0.02160 258.00)
+  borderSubtle at oklch(86.800% 0.02340 258.00)
+  onBrand      at oklch(98.000% 0.02200 135.00)
+  accent       at oklch(48.000% 0.14260 299.00)
+  info         at oklch(49.000% 0.12602 246.00)
+  warning      at oklch(55.733% 0.11661 77.00)
+  danger       at oklch(52.000% 0.16000 25.00)
+  rose         at oklch(53.000% 0.13000 355.00)
+}
+
+theme warm {
+  # Proposed: warm studio paper light theme
+  canvas      at oklch(97.200% 0.00900 85.00)
+  brand       at oklch(49.500% 0.13500 138.00)
+  warmth      at oklch(90.000% 0.01800 82.00)
+  readingGray at oklch(42.000% 0.01600 72.00)
+  var stepL       = -0.034
+  var sunkenL     =  0.020
+  var surfaceDC   =  0.007
+  var hoverStep   = -0.045
+  var tintStepL   = -0.045
+  var tintBorderL = -0.140
+  # seeds only
+  text         at oklch(25.000% 0.01600 72.00)
+  textStrong   at oklch(17.000% 0.01120 72.00)
+  textMuted    at oklch(48.000% 0.02160 72.00)
+  border       at oklch(61.000% 0.01920 72.00)
+  borderSubtle at oklch(86.200% 0.02080 72.00)
+  onBrand      at oklch(98.000% 0.02200 138.00)
+  accent       at oklch(48.000% 0.14260 302.00)
+  info         at oklch(48.000% 0.12345 246.00)
+  warning      at oklch(55.000% 0.11508 77.00)
+  danger       at oklch(51.000% 0.16000 25.00)
+  rose         at oklch(52.000% 0.13000 355.00)
+}
+
+theme sakura {
+  # Proposed: vibrant Japanese blossom blush canvas with rich cherry-rose & jade
+  canvas      at oklch(96.800% 0.02200 352.00)
+  brand       at oklch(51.000% 0.19500 354.00)
+  warmth      at oklch(90.000% 0.03200 350.00)
+  readingGray at oklch(42.000% 0.02400 345.00)
+  var stepL       = -0.036
+  var sunkenL     =  0.022
+  var surfaceDC   =  0.012
+  var hoverStep   = -0.048
+  var tintStepL   = -0.052
+  var tintBorderL = -0.140
+  # seeds only
+  text         at oklch(24.000% 0.02400 345.00)
+  textStrong   at oklch(16.000% 0.01680 345.00)
+  textMuted    at oklch(47.000% 0.03240 345.00)
+  border       at oklch(60.000% 0.02880 345.00)
+  borderSubtle at oklch(85.400% 0.03120 345.00)
+  onBrand      at oklch(98.000% 0.01099 354.00)
+  accent       at oklch(48.500% 0.11346 158.00)
+  info         at oklch(48.000% 0.12345 246.00)
+  warning      at oklch(54.000% 0.11299 77.00)
+  danger       at oklch(50.000% 0.16000 25.00)
+  rose         at oklch(50.000% 0.13000 355.00)
+}
+
+theme oceanic {
+  # Proposed: airy coastal azure canvas with vivid cerulean blue & tangerine
+  canvas      at oklch(96.600% 0.02000 224.00)
+  brand       at oklch(49.500% 0.17500 248.00)
+  warmth      at oklch(90.000% 0.03000 226.00)
+  readingGray at oklch(42.000% 0.02500 236.00)
+  var stepL       = -0.036
+  var sunkenL     =  0.024
+  var surfaceDC   =  0.012
+  var hoverStep   = -0.048
+  var tintStepL   = -0.050
+  var tintBorderL = -0.140
+  # seeds only
+  text         at oklch(23.500% 0.02500 236.00)
+  textStrong   at oklch(16.000% 0.01750 236.00)
+  textMuted    at oklch(47.000% 0.03375 236.00)
+  border       at oklch(60.000% 0.03000 236.00)
+  borderSubtle at oklch(85.200% 0.03250 236.00)
+  onBrand      at oklch(98.000% 0.00991 248.00)
+  accent       at oklch(52.000% 0.13374 52.00)
+  info         at oklch(47.000% 0.12087 246.00)
+  warning      at oklch(54.000% 0.11299 77.00)
+  danger       at oklch(50.000% 0.16000 25.00)
+  rose         at oklch(51.000% 0.13000 355.00)
+}
+
+theme solarized {
+  # Proposed: sunlit warm golden-cream canvas with vivid teal & crimson-magenta
+  canvas      at oklch(96.000% 0.02800 92.00)
+  brand       at oklch(49.000% 0.12500 194.00)
+  warmth      at oklch(89.000% 0.03800 90.00)
+  readingGray at oklch(42.000% 0.02200 85.00)
+  var stepL       = -0.038
+  var sunkenL     =  0.028
+  var surfaceDC   =  0.012
+  var hoverStep   = -0.048
+  var tintStepL   = -0.050
+  var tintBorderL = -0.140
+  # seeds only
+  text         at oklch(24.000% 0.02200 85.00)
+  textStrong   at oklch(16.500% 0.01540 85.00)
+  textMuted    at oklch(46.500% 0.02970 85.00)
+  border       at oklch(59.500% 0.02640 85.00)
+  borderSubtle at oklch(84.200% 0.02860 85.00)
+  onBrand      at oklch(98.000% 0.02200 194.00)
+  accent       at oklch(49.000% 0.15500 358.00)
+  info         at oklch(47.000% 0.12087 246.00)
+  warning      at oklch(53.000% 0.11090 77.00)
+  danger       at oklch(49.500% 0.16000 25.00)
+  rose         at oklch(50.000% 0.13000 355.00)
+}
+
+theme lavender {
+  # Proposed: dreamy lilac-tinted light canvas with royal violet & warm chartreuse
+  canvas      at oklch(96.600% 0.02400 294.00)
+  brand       at oklch(47.500% 0.19500 288.00)
+  warmth      at oklch(90.000% 0.03400 292.00)
+  readingGray at oklch(42.000% 0.02500 288.00)
+  var stepL       = -0.036
+  var sunkenL     =  0.024
+  var surfaceDC   =  0.012
+  var hoverStep   = -0.048
+  var tintStepL   = -0.050
+  var tintBorderL = -0.140
+  # seeds only
+  text         at oklch(23.500% 0.02500 288.00)
+  textStrong   at oklch(16.000% 0.01750 288.00)
+  textMuted    at oklch(47.000% 0.03375 288.00)
+  border       at oklch(60.000% 0.03000 288.00)
+  borderSubtle at oklch(85.200% 0.03250 288.00)
+  onBrand      at oklch(98.000% 0.00993 288.00)
+  accent       at oklch(52.000% 0.10638 92.00)
+  info         at oklch(47.500% 0.12216 246.00)
+  warning      at oklch(54.000% 0.11299 77.00)
+  danger       at oklch(50.000% 0.16000 25.00)
+  rose         at oklch(51.000% 0.13000 355.00)
+}
+
+solver gauss-newton iterations 200 tolerance 1e-6
+view camera (300, 250, 400) target (0, 0, 200) up (0, 0, 1) perspective
+view grid none show labels axes hide seeds

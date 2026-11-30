@@ -21,8 +21,12 @@ import {
   type ReviewEditorProps,
   type ReviewSelectionDraft,
 } from "./reviewEditor";
+import { getMonacoTheme, subscribeTheme } from "./theme";
 
 (self as any).MonacoEnvironment = { getWorker: () => new EditorWorker() };
+subscribeTheme(() => {
+  monaco.editor.setTheme(getMonacoTheme());
+});
 const language = (path: string) =>
   path.endsWith(".ts") || path.endsWith(".tsx") || path.endsWith(".js") || path.endsWith(".jsx")
     ? "typescript"
@@ -59,8 +63,8 @@ function blameAgeColor(
   minTime: number,
   maxTime: number,
 ): string {
-  if (line.uncommitted || !line.oid) return "#f5b851";
-  if (maxTime <= minTime) return "#7ec88a";
+  if (line.uncommitted || !line.oid) return "var(--color-warning)";
+  if (maxTime <= minTime) return "var(--color-brand)";
   const ratio = Math.max(0, Math.min(1, (line.time - minTime) / (maxTime - minTime)));
   // Interpolate hue from slate-blue (215) for older commits to green (105) for newer commits
   const hue = Math.round(215 - ratio * 110);
@@ -368,7 +372,7 @@ export function Code({
     const model = monaco.editor.createModel(value, language(path));
     const e = monaco.editor.create(host.current, {
       model,
-      theme: "vs-dark",
+      theme: getMonacoTheme(),
       readOnly,
       minimap: { enabled: false },
       fontSize: 12,
@@ -580,7 +584,7 @@ export const Diff = forwardRef<
     const original = monaco.editor.createModel(before, language(path)),
       modified = monaco.editor.createModel(after, language(path));
     const e = monaco.editor.createDiffEditor(host.current, {
-      theme: "vs-dark",
+      theme: getMonacoTheme(),
       readOnly: true,
       originalEditable: false,
       minimap: { enabled: false },

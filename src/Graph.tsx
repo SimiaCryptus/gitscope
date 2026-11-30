@@ -7,7 +7,13 @@ import {
 } from "./algorithms";
 import type { Commit, Snapshot } from "./types";
 
-const colors = ["#b5f477", "#b69bff", "#70c6ff", "#ffb580", "#fb92bc"];
+const colors = [
+  "var(--color-brand)",
+  "var(--color-accent)",
+  "var(--color-info)",
+  "var(--color-warning)",
+  "var(--color-rose)",
+];
 const ROW_HEIGHT = 62;
 const LANE_STEP = 24;
 const START_X = 20;
@@ -232,7 +238,7 @@ export default function Graph({
                 cx={cx}
                 cy={cy}
                 r={isSelected ? 7 : 5}
-                fill={isSelected ? color : "#13171e"}
+                fill={isSelected ? color : "var(--color-surface-1)"}
                 stroke={color}
                 strokeWidth={2.5}
               />

@@ -31,6 +31,7 @@ import {
   Filter,
   History,
   MessageSquareText,
+  Palette,
   Settings2,
   Sparkles,
 } from "lucide-react";
@@ -85,8 +86,15 @@ import { Config } from "./Config";
 import { ReviewTab } from "./ReviewTab";
 import { ChangedFilesTree } from "./FileTree";
 import type { CreateChatSessionParams } from "./chatApi";
+import {
+  THEME_OPTIONS,
+  initTheme,
+  useTheme,
+  type ThemePreference,
+} from "./theme";
 import "./style.css";
 
+initTheme();
 const log = createLogger("ui");
 installGlobalErrorHandlers("window");
 
@@ -185,6 +193,7 @@ function App() {
         Boolean((navigator as any).standalone),
     ),
     [updateSW, setUpdateSW] = useState<(() => Promise<void>) | null>(null);
+  const { preference: themePref, setTheme: handleThemeChange } = useTheme();
   const supportsLocalFs =
     typeof window !== "undefined" && "showDirectoryPicker" in window;
   const proxyBase = (import.meta as any).env?.VITE_GIT_PROXY_URL || "/git";
@@ -2458,6 +2467,43 @@ function App() {
                 Offline
               </span>
             )}
+            <div className="theme-switcher" title="Color theme (Point-CAD OKLCH)">
+              <Palette size={14} className="theme-switcher-icon" />
+              <select
+                aria-label="Color theme"
+                value={themePref}
+                onChange={(e) => {
+                  const next = e.target.value as ThemePreference;
+                  handleThemeChange(next);
+                }}
+              >
+                <optgroup label="Dark">
+                  {THEME_OPTIONS.filter((opt) => opt.group === "dark").map(
+                    (opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ),
+                  )}
+                </optgroup>
+                <optgroup label="Light">
+                  {THEME_OPTIONS.filter((opt) => opt.group === "light").map(
+                    (opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ),
+                  )}
+                </optgroup>
+                {THEME_OPTIONS.filter((opt) => opt.group === "auto").map(
+                  (opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ),
+                )}
+              </select>
+            </div>
             <button
               className="icon-button"
               aria-label="About GitScope"
