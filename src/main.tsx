@@ -34,7 +34,6 @@ import {
   Palette,
   Settings2,
   Sparkles,
-  Webhook,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
 import { isServerMode, rpc, rpcCancelable, useStore } from "./store";
@@ -91,7 +90,6 @@ import {
   resolveSettingValues,
 } from "./configApi";
 import { ReviewTab } from "./ReviewTab";
-import { Hooks } from "./Hooks";
 import { ChangedFilesTree } from "./FileTree";
 import type { CreateChatSessionParams } from "./chatApi";
 import {
@@ -117,14 +115,9 @@ const navigation = [
   ["History", GitBranch],
   ["Reviews", MessageSquareText],
   ["Working files", FileCode2],
-  ["Hooks", Webhook],
   ["Terminal", TerminalSquare],
-  ...(isServerMode
-    ? ([
-        ["Chat", Sparkles],
-        ["Config", Settings2],
-      ] as const)
-    : []),
+  ...(isServerMode ? ([["Chat", Sparkles]] as const) : []),
+  ["Config", Settings2],
 ] as const;
 
 function App() {
@@ -185,6 +178,9 @@ function App() {
     [reviewBusy, setReviewBusy] = useState(false),
     [pendingChatLaunch, setPendingChatLaunch] =
       useState<CreateChatSessionParams | null>(null),
+    [configInitialCategory, setConfigInitialCategory] = useState<
+      "hooks" | undefined
+    >(undefined),
     [showHistoryBlame, setShowHistoryBlame] = useState(false),
     [historyBlameLines, setHistoryBlameLines] = useState<BlameLine[]>([]),
     [historyBlameLoading, setHistoryBlameLoading] = useState(false),
