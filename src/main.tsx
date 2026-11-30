@@ -31,6 +31,7 @@ import {
   Filter,
   History,
   MessageSquareText,
+  Settings2,
   Sparkles,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
@@ -80,6 +81,7 @@ import Graph from "./Graph";
 import { Code, Diff, type DiffHandle, type ReviewSelectionDraft } from "./Editor";
 import { Changes, Terminal } from "./Panels";
 import { Chat } from "./Chat";
+import { Config } from "./Config";
 import { ChangedFilesTree } from "./FileTree";
 import "./style.css";
 
@@ -95,7 +97,12 @@ const navigation = [
   ["History", GitBranch],
   ["Working files", FileCode2],
   ["Terminal", TerminalSquare],
-  ...(isServerMode ? ([["Chat", Sparkles]] as const) : []),
+  ...(isServerMode
+    ? ([
+        ["Chat", Sparkles],
+        ["Config", Settings2],
+      ] as const)
+    : []),
 ] as const;
 
 function App() {
@@ -2349,17 +2356,30 @@ function App() {
 
           <div className="top-actions">
             {isServerMode && s && (
-              <button
-                type="button"
-                className={
-                  "chat-topbar-btn " + (view === "Chat" ? "active" : "")
-                }
-                title="Open realtime Git Chat sessions"
-                onClick={() => go(view === "Chat" ? "History" : "Chat")}
-              >
-                <Sparkles size={14} />
-                Chat
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={
+                    "chat-topbar-btn " + (view === "Chat" ? "active" : "")
+                  }
+                  title="Open realtime Git Chat sessions"
+                  onClick={() => go(view === "Chat" ? "History" : "Chat")}
+                >
+                  <Sparkles size={14} />
+                  Chat
+                </button>
+                <button
+                  type="button"
+                  className={
+                    "chat-topbar-btn " + (view === "Config" ? "active" : "")
+                  }
+                  title="Open Git & AI Configuration"
+                  onClick={() => go(view === "Config" ? "History" : "Config")}
+                >
+                  <Settings2 size={14} />
+                  Config
+                </button>
+              </>
             )}
             {s && (
               <div className="review-topbar-group">
@@ -2681,6 +2701,14 @@ function App() {
                       select(oid);
                       commitUrl({ view: "History", commit: oid }, "push");
                     }}
+                  />
+                )}
+                {view === "Config" && (
+                  <Config
+                    key={s.id}
+                    isServerMode={isServerMode}
+                    repoName={s.name}
+                    onToast={setToast}
                   />
                 )}
               </>

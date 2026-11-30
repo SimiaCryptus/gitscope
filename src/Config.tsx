@@ -1,0 +1,1319 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  GitBranch,
+  Globe,
+  HardDrive,
+  KeyRound,
+  LoaderCircle,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  Settings2,
+  ShieldAlert,
+  Sliders,
+  Sparkles,
+  Terminal,
+  Trash2,
+  User,
+  Wrench,
+  X,
+  Info,
+} from "lucide-react";
+import {
+  CONFIG_CATEGORIES,
+  GIT_CONFIG_SCHEMA,
+  fetchConfigSnapshot,
+  resolveSettingValues,
+  setGitConfig,
+  setProviderConfig,
+  unsetGitConfig,
+  type ConfigScope,
+  type ConfigSnapshot,
+  type GitConfigEntry,
+  type GitSettingDoc,
+  type ProviderConfigStatus,
+  type ProviderStorage,
+  type SettingCategoryId,
+} from "./configApi";
+
+interface ConfigProps {
+  isServerMode: boolean;
+  repoName?: string;
+  onToast?: (msg: string) => void;
+}
+
+function categoryIcon(id: SettingCategoryId) {
+  switch (id) {
+    case "ai":
+      return <Sparkles size={14} />;
+    case "identity":
+      return <User size={14} />;
+    case "core":
+      return <Settings2 size={14} />;
+    case "workflow":
+      return <GitBranch size={14} />;
+    case "diff":
+      return <Sliders size={14} />;
+    case "untangle":
+      return <Wrench size={14} />;
+    case "all":
+      return <Terminal size={14} />;
+  }
+}
+
+function sourceLabel(source: string): string {
+  switch (source) {
+    case "session-env":
+      return "Session Env (ephemeral)";
+    case "env":
+      return "Shell Env";
+    case "local":
+      return "Local Git Config";
+    case "global":
+      return "Global Git Config";
+    case "system":
+      return "System Git Config";
+    case "default":
+      return "Default";
+    default:
+      return "Not set";
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Self-Documenting Standard Setting Card
+// ---------------------------------------------------------------------------
+
+function SettingCard({
+  doc,
+  entries,
+  scope,
+  onSave,
+  onUnset,
+}: {
+  doc: GitSettingDoc;
+  entries: GitConfigEntry[];
+  scope: ConfigScope;
+  onSave: (scope: ConfigScope, key: string, value: string) => Promise<void>;
+  onUnset: (scope: ConfigScope, key: string) => Promise<void>;
+}) {
+  const resolved = useMemo(
+    () => resolveSettingValues(entries, doc.key),
+    [entries, doc.key],
+  );
+  const currentScopeVal =
+    scope === "local" ? resolved.localValue : resolved.globalValue;
+  const inheritedVal =
+    scope === "local" ? resolved.globalValue ?? resolved.systemValue : resolved.systemValue;
+
+  const [draft, setDraft] = useState(currentScopeVal ?? "");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setDraft(currentScopeVal ?? "");
+  }, [currentScopeVal, scope]);
+
+  const isDirty = draft !== (currentScopeVal ?? "");
+  const isSetInScope = currentScopeVal !== undefined;
+
+  async function handleSave(valOverride?: string) {
+    const val = valOverride ?? draft;
+    if (!val.trim() && doc.type !== "string") return;
+    setSaving(true);
+    try {
+      await onSave(scope, doc.key, val);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUnset() {
+    setSaving(true);
+    try {
+      await onUnset(scope, doc.key);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="cfg-card">
+      <div className="cfg-card-header">
+        <div className="cfg-card-title-row">
+          <strong>{doc.label}</strong>
+          <code className="cfg-key-code">{doc.key}</code>
+          {doc.recommendedScope && (
+            <span className="cfg-rec-pill" title={`Usually set in ${doc.recommendedScope} scope`}>
+              typically {doc.recommendedScope}
+            </span>
+          )}
+        </div>
+        <div className="cfg-origin-badges">
+          {resolved.effectiveValue !== undefined ? (
+            <span
+              className={"cfg-scope-pill " + (resolved.effectiveScope || "")}
+              title={resolved.effectiveOrigin || undefined}
+            >
+              Effective ({resolved.effectiveScope}):{" "}
+              <code>{resolved.effectiveValue}</code>
+            </span>
+          ) : doc.defaultValue !== undefined ? (
+            <span className="cfg-scope-pill default">
+              Default: <code>{doc.defaultValue}</code>
+            </span>
+          ) : (
+            <span className="cfg-scope-pill unset">Not set</span>
+          )}
+        </div>
+      </div>
+
+      <p className="cfg-card-desc">{doc.description}</p>
+
+      <div className="cfg-card-controls">
+        {doc.type === "boolean" ? (
+          <div className="cfg-bool-row">
+            <div className="segmented-toggle" role="group" aria-label={doc.label}>
+              <button
+                type="button"
+                className={
+                  (currentScopeVal || "").toLowerCase() === "true" ? "active" : ""
+                }
+                disabled={saving}
+                onClick={() => handleSave("true")}
+              >
+                true
+              </button>
+              <button
+                type="button"
+                className={
+                  (currentScopeVal || "").toLowerCase() === "false" ? "active" : ""
+                }
+                disabled={saving}
+                onClick={() => handleSave("false")}
+              >
+                false
+              </button>
+            </div>
+            {isSetInScope && (
+              <button
+                type="button"
+                className="secondary small"
+                disabled={saving}
+                onClick={handleUnset}
+              >
+                <Trash2 size={12} />
+                Unset ({scope})
+              </button>
+            )}
+          </div>
+        ) : doc.type === "enum" && doc.options ? (
+          <div className="cfg-input-row">
+            <select
+              aria-label={doc.label}
+              value={draft}
+              disabled={saving}
+              onChange={(e) => setDraft(e.target.value)}
+            >
+              <option value="">
+                {inheritedVal !== undefined
+                  ? `— Inherit (${inheritedVal}) —`
+                  : doc.defaultValue
+                    ? `— Default (${doc.defaultValue}) —`
+                    : "— Select value —"}
+              </option>
+              {doc.options.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                  {opt.hint ? ` — ${opt.hint}` : ""}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="primary small"
+              disabled={saving || !isDirty || !draft}
+              onClick={() => handleSave()}
+            >
+              {saving ? <LoaderCircle size={12} className="spin" /> : <Save size={12} />}
+              Save ({scope})
+            </button>
+            {isSetInScope && (
+              <button
+                type="button"
+                className="secondary small"
+                disabled={saving}
+                onClick={handleUnset}
+              >
+                <Trash2 size={12} />
+                Unset
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="cfg-input-row">
+            <input
+              type={doc.type === "number" ? "number" : "text"}
+              aria-label={doc.label}
+              placeholder={
+                inheritedVal !== undefined
+                  ? `Inherited: ${inheritedVal}`
+                  : doc.placeholder || doc.defaultValue || "Enter value…"
+              }
+              value={draft}
+              disabled={saving}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && isDirty && draft.trim()) {
+                  e.preventDefault();
+                  handleSave();
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="primary small"
+              disabled={saving || !isDirty || !draft.trim()}
+              onClick={() => handleSave()}
+            >
+              {saving ? <LoaderCircle size={12} className="spin" /> : <Save size={12} />}
+              Save ({scope})
+            </button>
+            {isSetInScope && (
+              <button
+                type="button"
+                className="secondary small"
+                disabled={saving}
+                onClick={handleUnset}
+              >
+                <Trash2 size={12} />
+                Unset
+              </button>
+            )}
+          </div>
+        )}
+
+        {scope === "local" && resolved.globalValue !== undefined && (
+          <div className="cfg-inherited-note">
+            Global value: <code>{resolved.globalValue}</code>
+            {resolved.localValue !== undefined && " (overridden locally)"}
+          </div>
+        )}
+        {scope === "global" && resolved.localValue !== undefined && (
+          <div className="cfg-inherited-note">
+            Local repo override active: <code>{resolved.localValue}</code>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Provider API Key & Endpoint Card
+// ---------------------------------------------------------------------------
+
+function ProviderKeyCard({
+  provider,
+  defaultStorage,
+  onSaveProvider,
+}: {
+  provider: ProviderConfigStatus;
+  defaultStorage: ProviderStorage;
+  onSaveProvider: (params: {
+    provider: string;
+    storage: ProviderStorage;
+    apiKey?: string;
+    clearApiKey?: boolean;
+    baseUrl?: string;
+    clearBaseUrl?: boolean;
+  }) => Promise<void>;
+}) {
+  const [storage, setStorage] = useState<ProviderStorage>(defaultStorage);
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const [baseUrlInput, setBaseUrlInput] = useState(
+    provider.effectiveBaseUrl || "",
+  );
+  const [showEndpoint, setShowEndpoint] = useState(!provider.requiresApiKey);
+  const [saving, setSaving] = useState(false);
+  const [copiedEnv, setCopiedEnv] = useState(false);
+
+  useEffect(() => {
+    setBaseUrlInput(provider.effectiveBaseUrl || "");
+  }, [provider.effectiveBaseUrl]);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!apiKeyInput.trim() && !baseUrlInput.trim()) return;
+    setSaving(true);
+    try {
+      await onSaveProvider({
+        provider: provider.id,
+        storage,
+        apiKey: apiKeyInput.trim() || undefined,
+        baseUrl: baseUrlInput.trim() || undefined,
+      });
+      setApiKeyInput("");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleClear(targetStorage: ProviderStorage) {
+    setSaving(true);
+    try {
+      await onSaveProvider({
+        provider: provider.id,
+        storage: targetStorage,
+        clearApiKey: provider.requiresApiKey,
+        clearBaseUrl: !provider.requiresApiKey,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const exportCmd = provider.requiresApiKey
+    ? `export ${provider.envVar}="your-api-key"`
+    : `export ${provider.baseUrlEnvVar}="${provider.defaultBaseUrl}"`;
+
+  return (
+    <form className="cfg-provider-card" onSubmit={handleSave}>
+      <div className="cfg-provider-top">
+        <div className="cfg-provider-title">
+          <KeyRound size={15} className={provider.configured ? "cfg-ok-icon" : "muted"} />
+          <strong>{provider.label}</strong>
+          <span
+            className={
+              "cfg-status-pill " + (provider.configured ? "ready" : "missing")
+            }
+          >
+            {provider.configured ? "Configured" : "Not configured"}
+          </span>
+        </div>
+        <span className="cfg-source-tag">
+          {provider.requiresApiKey
+            ? sourceLabel(provider.activeSource)
+            : sourceLabel(provider.baseUrlSource)}
+        </span>
+      </div>
+
+      {/* Current active sources summary */}
+      <div className="cfg-provider-meta">
+        {provider.requiresApiKey ? (
+          <div className="cfg-provider-kv">
+            <span className="muted">Env var:</span>{" "}
+            <code>{provider.envVar}</code>
+            {provider.envConfigured && (
+              <span className="cfg-mini-badge ok">set in shell</span>
+            )}
+            {provider.sessionEnvConfigured && (
+              <span className="cfg-mini-badge warn">session override</span>
+            )}
+          </div>
+        ) : (
+          <div className="cfg-provider-kv">
+            <span className="muted">Host env:</span>{" "}
+            <code>{provider.baseUrlEnvVar}</code>
+          </div>
+        )}
+        <div className="cfg-provider-kv">
+          <span className="muted">Git config:</span>{" "}
+          <code>
+            {provider.requiresApiKey
+              ? provider.gitApiKey
+              : provider.gitBaseUrlKey}
+          </code>
+          {provider.globalConfigured && (
+            <span className="cfg-mini-badge ok">global</span>
+          )}
+          {provider.localConfigured && (
+            <span className="cfg-mini-badge accent">local</span>
+          )}
+        </div>
+        {provider.maskedKey && (
+          <div className="cfg-provider-kv">
+            <span className="muted">Active key:</span>{" "}
+            <code className="cfg-masked-key">{provider.maskedKey}</code>
+          </div>
+        )}
+      </div>
+
+      {/* Storage destination selector */}
+      <div className="cfg-storage-row">
+        <span className="muted">Store in:</span>
+        <div className="segmented-toggle" role="group" aria-label={`${provider.label} storage`}>
+          <button
+            type="button"
+            className={storage === "global" ? "active" : ""}
+            onClick={() => setStorage("global")}
+            title="Persist in ~/.gitconfig (available across all repos)"
+          >
+            Global git config
+          </button>
+          <button
+            type="button"
+            className={storage === "local" ? "active" : ""}
+            onClick={() => setStorage("local")}
+            title="Persist in this repository's .git/config"
+          >
+            Local git config
+          </button>
+          <button
+            type="button"
+            className={storage === "session-env" ? "active" : ""}
+            onClick={() => setStorage("session-env")}
+            title="In-memory for this git-scope server session only (not persisted to disk)"
+          >
+            Session env
+          </button>
+        </div>
+      </div>
+
+      {storage === "session-env" && (
+        <div className="cfg-ephemeral-note">
+          <Info size={13} />
+          <span>
+            Session env variables live in memory for this{" "}
+            <code>git-scope</code> process only and are cleared when the server
+            stops. To persist via shell env, add{" "}
+            <code>{exportCmd}</code> to your shell profile.
+          </span>
+          <button
+            type="button"
+            className="chat-code-copy"
+            title="Copy export command"
+            onClick={() => {
+              navigator.clipboard?.writeText(exportCmd);
+              setCopiedEnv(true);
+              setTimeout(() => setCopiedEnv(false), 1500);
+            }}
+          >
+            {copiedEnv ? <Check size={12} /> : <Copy size={12} />}
+          </button>
+        </div>
+      )}
+
+      {storage === "local" && provider.requiresApiKey && (
+        <div className="cfg-ephemeral-note">
+          <ShieldAlert size={13} />
+          <span>
+            Stored in this repo&apos;s <code>.git/config</code> (untracked by
+            Git, local to this machine). Global <code>~/.gitconfig</code> is
+            usually preferred for API keys.
+          </span>
+        </div>
+      )}
+
+      {provider.requiresApiKey && (
+        <div className="cfg-secret-input-wrap">
+          <input
+            type={showKey ? "text" : "password"}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={
+              provider.maskedKey
+                ? `Enter new ${provider.label} API key to replace…`
+                : `Enter ${provider.label} API key…`
+            }
+            value={apiKeyInput}
+            onChange={(e) => setApiKeyInput(e.target.value)}
+            disabled={saving}
+          />
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={showKey ? "Hide API key" : "Show API key"}
+            onClick={() => setShowKey((v) => !v)}
+          >
+            {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
+          </button>
+        </div>
+      )}
+
+      {provider.requiresApiKey && (
+        <button
+          type="button"
+          className="cfg-link-toggle"
+          onClick={() => setShowEndpoint((v) => !v)}
+        >
+          {showEndpoint ? "Hide custom base URL" : "Custom base URL (optional)"}
+        </button>
+      )}
+
+      {showEndpoint && (
+        <label className="cfg-endpoint-label">
+          {provider.id === "ollama" ? "Ollama Host URL" : "Custom Base URL"}
+          <input
+            type="text"
+            placeholder={provider.defaultBaseUrl}
+            value={baseUrlInput}
+            onChange={(e) => setBaseUrlInput(e.target.value)}
+            disabled={saving}
+          />
+        </label>
+      )}
+
+      <div className="cfg-provider-actions">
+        <button
+          type="submit"
+          className="primary small"
+          disabled={saving || (!apiKeyInput.trim() && !baseUrlInput.trim())}
+        >
+          {saving ? <LoaderCircle size={12} className="spin" /> : <Save size={12} />}
+          Save to {storage === "session-env" ? "Session Env" : `${storage} config`}
+        </button>
+
+        {provider.sessionEnvConfigured && (
+          <button
+            type="button"
+            className="secondary small"
+            disabled={saving}
+            onClick={() => handleClear("session-env")}
+          >
+            Clear session env
+          </button>
+        )}
+        {provider.globalConfigured && (
+          <button
+            type="button"
+            className="secondary small"
+            disabled={saving}
+            onClick={() => handleClear("global")}
+          >
+            Clear global
+          </button>
+        )}
+        {provider.localConfigured && (
+          <button
+            type="button"
+            className="secondary small"
+            disabled={saving}
+            onClick={() => handleClear("local")}
+          >
+            Clear local
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main Config Workspace Component
+// ---------------------------------------------------------------------------
+
+export function Config({ isServerMode, repoName, onToast }: ConfigProps) {
+  const [snapshot, setSnapshot] = useState<ConfigSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [activeCategory, setActiveCategory] = useState<SettingCategoryId>("ai");
+  const [scope, setScope] = useState<ConfigScope>("global");
+  const [search, setSearch] = useState("");
+
+  // Default model quick editor state
+  const [modelDraft, setModelDraft] = useState("");
+  const [savingModel, setSavingModel] = useState(false);
+
+  // All/Custom settings state
+  const [rawScopeFilter, setRawScopeFilter] = useState<
+    "all" | "local" | "global" | "system"
+  >("all");
+  const [customKey, setCustomKey] = useState("");
+  const [customValue, setCustomValue] = useState("");
+  const [customScope, setCustomScope] = useState<ConfigScope>("local");
+  const [addingCustom, setAddingCustom] = useState(false);
+  const [editingRaw, setEditingRaw] = useState<{
+    key: string;
+    scope: ConfigScope;
+    value: string;
+  } | null>(null);
+
+  async function reload() {
+    setLoading(true);
+    setError("");
+    try {
+      const snap = await fetchConfigSnapshot();
+      setSnapshot(snap);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load git configuration.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!isServerMode) return;
+    reload();
+  }, [isServerMode]);
+
+  const modelResolved = useMemo(
+    () =>
+      snapshot
+        ? resolveSettingValues(snapshot.entries, "untangle.model")
+        : {},
+    [snapshot],
+  );
+
+  useEffect(() => {
+    const val =
+      scope === "local" ? modelResolved.localValue : modelResolved.globalValue;
+    setModelDraft(val ?? "");
+  }, [modelResolved.localValue, modelResolved.globalValue, scope]);
+
+  async function handleSaveSetting(
+    targetScope: ConfigScope,
+    key: string,
+    value: string,
+  ) {
+    setError("");
+    try {
+      const updated = await setGitConfig(targetScope, key, value);
+      setSnapshot(updated);
+      onToast?.(`Saved ${key} (${targetScope}).`);
+    } catch (e: any) {
+      setError(e?.message || String(e));
+    }
+  }
+
+  async function handleUnsetSetting(targetScope: ConfigScope, key: string) {
+    setError("");
+    try {
+      const updated = await unsetGitConfig(targetScope, key);
+      setSnapshot(updated);
+      onToast?.(`Unset ${key} (${targetScope}).`);
+    } catch (e: any) {
+      setError(e?.message || String(e));
+    }
+  }
+
+  async function handleSaveProvider(params: {
+    provider: string;
+    storage: ProviderStorage;
+    apiKey?: string;
+    clearApiKey?: boolean;
+    baseUrl?: string;
+    clearBaseUrl?: boolean;
+  }) {
+    setError("");
+    try {
+      const updated = await setProviderConfig(params);
+      setSnapshot(updated);
+      const action =
+        params.clearApiKey || params.clearBaseUrl ? "Cleared" : "Updated";
+      onToast?.(
+        `${action} ${params.provider} credentials (${params.storage}).`,
+      );
+    } catch (e: any) {
+      setError(e?.message || String(e));
+    }
+  }
+
+  async function handleAddCustom(e: React.FormEvent) {
+    e.preventDefault();
+    if (!customKey.trim()) return;
+    setAddingCustom(true);
+    setError("");
+    try {
+      const updated = await setGitConfig(
+        customScope,
+        customKey.trim(),
+        customValue,
+      );
+      setSnapshot(updated);
+      onToast?.(`Set ${customKey.trim()} in ${customScope} config.`);
+      setCustomKey("");
+      setCustomValue("");
+    } catch (err: any) {
+      setError(err?.message || String(err));
+    } finally {
+      setAddingCustom(false);
+    }
+  }
+
+  const normalizedQuery = search.trim().toLowerCase();
+
+  const filteredSchema = useMemo(() => {
+    return GIT_CONFIG_SCHEMA.filter((doc) => {
+      if (normalizedQuery) {
+        return (
+          doc.key.toLowerCase().includes(normalizedQuery) ||
+          doc.label.toLowerCase().includes(normalizedQuery) ||
+          doc.description.toLowerCase().includes(normalizedQuery)
+        );
+      }
+      if (activeCategory === "all") return false;
+      return doc.category === activeCategory;
+    });
+  }, [activeCategory, normalizedQuery]);
+
+  const filteredRawEntries = useMemo(() => {
+    if (!snapshot) return [];
+    return snapshot.entries.filter((e) => {
+      if (rawScopeFilter !== "all" && e.scope.toLowerCase() !== rawScopeFilter) {
+        return false;
+      }
+      if (normalizedQuery) {
+        return (
+          e.key.toLowerCase().includes(normalizedQuery) ||
+          e.value.toLowerCase().includes(normalizedQuery) ||
+          e.origin.toLowerCase().includes(normalizedQuery)
+        );
+      }
+      return true;
+    });
+  }, [snapshot, rawScopeFilter, normalizedQuery]);
+
+  if (!isServerMode) {
+    return (
+      <div className="chat-unavailable">
+        <Settings2 size={28} />
+        <h2>Git Config UI requires the local git-scope server</h2>
+        <p>
+          Launch GitScope via <code>git scope</code> in your repository to view
+          and edit local and global Git settings, default AI models, and
+          provider API keys.
+        </p>
+      </div>
+    );
+  }
+
+  const configuredProvidersCount =
+    snapshot?.providers.filter((p) => p.configured).length || 0;
+
+  return (
+    <div className="cfg-workspace">
+      {/* Left Sidebar: Categories */}
+      <aside className="cfg-sidebar" aria-label="Configuration categories">
+        <div className="cfg-sidebar-header">
+          <Settings2 size={15} />
+          <span>Configuration</span>
+        </div>
+
+        <nav className="cfg-nav">
+          {CONFIG_CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              className={
+                "cfg-nav-btn " +
+                (!normalizedQuery && activeCategory === cat.id ? "active" : "")
+              }
+              onClick={() => {
+                setActiveCategory(cat.id);
+                setSearch("");
+              }}
+            >
+              <span className="cfg-nav-icon">{categoryIcon(cat.id)}</span>
+              <span className="cfg-nav-label">{cat.label}</span>
+              {cat.id === "ai" && snapshot && (
+                <span className="chat-count-badge">
+                  {configuredProvidersCount}/{snapshot.providers.length}
+                </span>
+              )}
+              {cat.id === "all" && snapshot && (
+                <span className="chat-count-badge">
+                  {snapshot.entries.length}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+
+        <div className="cfg-sidebar-footer">
+          <div className="cfg-scope-explainer">
+            <strong>Scope precedence</strong>
+            <p className="muted">
+              <code>Local</code> (.git/config) overrides{" "}
+              <code>Global</code> (~/.gitconfig) which overrides{" "}
+              <code>System</code>. For API keys,{" "}
+              <code>Session Env</code> &gt; <code>Shell Env</code> &gt;{" "}
+              <code>Local</code> &gt; <code>Global</code>.
+            </p>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Panel */}
+      <section className="cfg-main">
+        {/* Top Bar: Scope Switcher + Search */}
+        <header className="cfg-topbar">
+          <div className="cfg-topbar-left">
+            <span className="cfg-scope-label">Editing scope:</span>
+            <div
+              className="segmented-toggle"
+              role="group"
+              aria-label="Target git config scope"
+            >
+              <button
+                type="button"
+                className={scope === "local" ? "active" : ""}
+                onClick={() => setScope("local")}
+                title={`Write settings to ${repoName || "this repo"}'s .git/config`}
+              >
+                <HardDrive size={12} />
+                Local ({repoName || "repo"})
+              </button>
+              <button
+                type="button"
+                className={scope === "global" ? "active" : ""}
+                onClick={() => setScope("global")}
+                title="Write settings to your global ~/.gitconfig"
+              >
+                <Globe size={12} />
+                Global (~/.gitconfig)
+              </button>
+            </div>
+          </div>
+
+          <div className="cfg-topbar-right">
+            <label className="search-box">
+              <Search size={14} />
+              <input
+                aria-label="Search git settings"
+                placeholder="Search settings or keys…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="filter-clear-btn"
+                  aria-label="Clear search"
+                  onClick={() => setSearch("")}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </label>
+            <button
+              type="button"
+              className="secondary small"
+              disabled={loading}
+              onClick={reload}
+            >
+              <RefreshCw size={13} className={loading ? "spin" : ""} />
+              Reload
+            </button>
+          </div>
+        </header>
+
+        {error && (
+          <div role="alert" className="alert" style={{ margin: "12px 18px 0" }}>
+            <span>{error}</span>
+            <button type="button" onClick={() => setError("")}>
+              <X size={15} />
+            </button>
+          </div>
+        )}
+
+        <div className="cfg-scroll">
+          {loading && !snapshot ? (
+            <div className="loading">
+              <LoaderCircle className="spin" />
+              Loading Git configuration…
+            </div>
+          ) : snapshot ? (
+            <>
+              {/* Category Header */}
+              {!normalizedQuery && (
+                <div className="cfg-section-header">
+                  <h2>
+                    {
+                      CONFIG_CATEGORIES.find((c) => c.id === activeCategory)
+                        ?.label
+                    }
+                  </h2>
+                  <p className="muted">
+                    {
+                      CONFIG_CATEGORIES.find((c) => c.id === activeCategory)
+                        ?.description
+                    }
+                  </p>
+                </div>
+              )}
+
+              {normalizedQuery && (
+                <div className="cfg-section-header">
+                  <h2>Search results for &ldquo;{search}&rdquo;</h2>
+                  <p className="muted">
+                    {filteredSchema.length} documented setting
+                    {filteredSchema.length === 1 ? "" : "s"} ·{" "}
+                    {filteredRawEntries.length} active config entr
+                    {filteredRawEntries.length === 1 ? "y" : "ies"}
+                  </p>
+                </div>
+              )}
+
+              {/* AI Section: Default Model + Provider API Keys */}
+              {!normalizedQuery && activeCategory === "ai" && (
+                <div className="cfg-ai-section">
+                  {/* Default Model Card */}
+                  <div className="cfg-card cfg-model-hero">
+                    <div className="cfg-card-header">
+                      <div className="cfg-card-title-row">
+                        <Sparkles size={15} className="cfg-ok-icon" />
+                        <strong>Default LLM Model</strong>
+                        <code className="cfg-key-code">untangle.model</code>
+                      </div>
+                      <div className="cfg-origin-badges">
+                        {snapshot.effectiveModel ? (
+                          <span
+                            className={
+                              "cfg-scope-pill " +
+                              (snapshot.effectiveModelSource || "")
+                            }
+                          >
+                            Effective ({snapshot.effectiveModelSource}):{" "}
+                            <code>{snapshot.effectiveModel}</code>
+                          </span>
+                        ) : (
+                          <span className="cfg-scope-pill unset">Not set</span>
+                        )}
+                      </div>
+                    </div>
+                    <p className="cfg-card-desc">
+                      Default model used automatically by <code>git chat</code>,{" "}
+                      <code>git untangle</code>, <code>git mcs</code>, and the
+                      GitScope Chat tab. Use <code>provider::model-id</code>.
+                    </p>
+                    <div className="cfg-input-row">
+                      <input
+                        aria-label="Default LLM model"
+                        placeholder="e.g. anthropic::claude-sonnet-4-5"
+                        value={modelDraft}
+                        disabled={savingModel}
+                        onChange={(e) => setModelDraft(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="primary small"
+                        disabled={
+                          savingModel ||
+                          !modelDraft.trim() ||
+                          modelDraft ===
+                            ((scope === "local"
+                              ? modelResolved.localValue
+                              : modelResolved.globalValue) ?? "")
+                        }
+                        onClick={async () => {
+                          setSavingModel(true);
+                          try {
+                            await handleSaveSetting(
+                              scope,
+                              "untangle.model",
+                              modelDraft.trim(),
+                            );
+                          } finally {
+                            setSavingModel(false);
+                          }
+                        }}
+                      >
+                        <Save size={12} />
+                        Save ({scope})
+                      </button>
+                      {(scope === "local"
+                        ? modelResolved.localValue
+                        : modelResolved.globalValue) !== undefined && (
+                        <button
+                          type="button"
+                          className="secondary small"
+                          disabled={savingModel}
+                          onClick={() =>
+                            handleUnsetSetting(scope, "untangle.model")
+                          }
+                        >
+                          <Trash2 size={12} />
+                          Unset
+                        </button>
+                      )}
+                    </div>
+                    <div className="chat-provider-chips" style={{ marginTop: 4 }}>
+                      {snapshot.providers.map((p) => (
+                        <div key={p.id} className="chat-provider-group">
+                          <span
+                            className={
+                              "chat-provider-badge " +
+                              (p.configured ? "ready" : "missing")
+                            }
+                          >
+                            <span className="chat-provider-dot" />
+                            {p.label}
+                          </span>
+                          {p.exampleModels.map((ex) => (
+                            <button
+                              key={ex}
+                              type="button"
+                              className={
+                                "chat-chip " +
+                                (modelDraft.trim() === ex ? "active" : "")
+                              }
+                              onClick={() => setModelDraft(ex)}
+                            >
+                              {ex.split("::")[1] || ex}
+                            </button>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Provider Keys & Endpoints */}
+                  <div className="cfg-subsection-title">
+                    <KeyRound size={14} />
+                    Provider API Keys & Endpoints
+                  </div>
+                  <div className="cfg-providers-grid">
+                    {snapshot.providers.map((p) => (
+                      <ProviderKeyCard
+                        key={p.id}
+                        provider={p}
+                        defaultStorage={scope === "local" ? "local" : "global"}
+                        onSaveProvider={handleSaveProvider}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Documented Settings List */}
+              {filteredSchema.length > 0 && (
+                <div className="cfg-cards-list">
+                  {filteredSchema
+                    .filter(
+                      (doc) =>
+                        !(
+                          !normalizedQuery &&
+                          activeCategory === "ai" &&
+                          doc.key === "untangle.model"
+                        ),
+                    )
+                    .map((doc) => (
+                      <SettingCard
+                        key={doc.key}
+                        doc={doc}
+                        entries={snapshot.entries}
+                        scope={scope}
+                        onSave={handleSaveSetting}
+                        onUnset={handleUnsetSetting}
+                      />
+                    ))}
+                </div>
+              )}
+
+              {/* All & Custom Settings Section (or shown alongside search results) */}
+              {(activeCategory === "all" || normalizedQuery) && (
+                <div className="cfg-raw-section">
+                  {activeCategory === "all" && (
+                    <form
+                      className="cfg-custom-add-card"
+                      onSubmit={handleAddCustom}
+                    >
+                      <div className="cfg-subsection-title">
+                        <Plus size={14} />
+                        Add or Update Custom Git Config Setting
+                      </div>
+                      <div className="cfg-custom-form-row">
+                        <select
+                          aria-label="Custom setting scope"
+                          value={customScope}
+                          onChange={(e) =>
+                            setCustomScope(e.target.value as ConfigScope)
+                          }
+                        >
+                          <option value="local">Local (this repo)</option>
+                          <option value="global">Global (~/.gitconfig)</option>
+                        </select>
+                        <input
+                          aria-label="Custom git config key"
+                          placeholder="section.key or section.sub.key (e.g. alias.st)"
+                          value={customKey}
+                          onChange={(e) => setCustomKey(e.target.value)}
+                          required
+                        />
+                        <input
+                          aria-label="Custom git config value"
+                          placeholder="Value (e.g. status -sb)"
+                          value={customValue}
+                          onChange={(e) => setCustomValue(e.target.value)}
+                        />
+                        <button
+                          type="submit"
+                          className="primary small"
+                          disabled={addingCustom || !customKey.trim()}
+                        >
+                          {addingCustom ? (
+                            <LoaderCircle size={12} className="spin" />
+                          ) : (
+                            <Plus size={12} />
+                          )}
+                          Set
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  <div className="cfg-raw-toolbar">
+                    <div className="cfg-subsection-title">
+                      <Terminal size={14} />
+                      Active Git Config Entries ({filteredRawEntries.length})
+                    </div>
+                    <div className="segmented-toggle" role="group" aria-label="Filter by scope">
+                      {(["all", "local", "global", "system"] as const).map(
+                        (sc) => (
+                          <button
+                            key={sc}
+                            type="button"
+                            className={rawScopeFilter === sc ? "active" : ""}
+                            onClick={() => setRawScopeFilter(sc)}
+                          >
+                            {sc === "all"
+                              ? "All scopes"
+                              : sc[0].toUpperCase() + sc.slice(1)}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="cfg-raw-table">
+                    {filteredRawEntries.length === 0 ? (
+                      <div className="cfg-raw-empty muted">
+                        No git config entries match the current filter.
+                      </div>
+                    ) : (
+                      filteredRawEntries.map((entry, idx) => {
+                        const editableScope =
+                          entry.scope === "local" || entry.scope === "global"
+                            ? (entry.scope as ConfigScope)
+                            : null;
+                        const isEditing =
+                          editingRaw &&
+                          editingRaw.key === entry.key &&
+                          editingRaw.scope === editableScope;
+
+                        return (
+                          <div
+                            key={`${entry.scope}-${entry.key}-${idx}`}
+                            className="cfg-raw-row"
+                          >
+                            <div className="cfg-raw-key-col">
+                              <code>{entry.key}</code>
+                              <span
+                                className={"cfg-scope-pill " + entry.scope}
+                                title={entry.origin}
+                              >
+                                {entry.scope}
+                              </span>
+                            </div>
+                            <div className="cfg-raw-val-col">
+                              {isEditing ? (
+                                <div className="cfg-raw-edit-inline">
+                                  <input
+                                    type={entry.isSecret ? "password" : "text"}
+                                    value={editingRaw.value}
+                                    onChange={(e) =>
+                                      setEditingRaw({
+                                        ...editingRaw,
+                                        value: e.target.value,
+                                      })
+                                    }
+                                    onKeyDown={async (e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        await handleSaveSetting(
+                                          editingRaw.scope,
+                                          editingRaw.key,
+                                          editingRaw.value,
+                                        );
+                                        setEditingRaw(null);
+                                      } else if (e.key === "Escape") {
+                                        setEditingRaw(null);
+                                      }
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="primary small"
+                                    onClick={async () => {
+                                      await handleSaveSetting(
+                                        editingRaw.scope,
+                                        editingRaw.key,
+                                        editingRaw.value,
+                                      );
+                                      setEditingRaw(null);
+                                    }}
+                                  >
+                                    <Check size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="secondary small"
+                                    onClick={() => setEditingRaw(null)}
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                </div>
+                              ) : (
+                                <code
+                                  className={
+                                    entry.isSecret ? "cfg-masked-key" : ""
+                                  }
+                                >
+                                  {entry.value || "(empty)"}
+                                </code>
+                              )}
+                            </div>
+                            <div className="cfg-raw-actions">
+                              {editableScope && !isEditing && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="secondary small"
+                                    onClick={() =>
+                                      setEditingRaw({
+                                        key: entry.key,
+                                        scope: editableScope,
+                                        value: entry.isSecret
+                                          ? ""
+                                          : entry.value,
+                                      })
+                                    }
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="secondary small"
+                                    title={`Unset ${entry.key} in ${editableScope}`}
+                                    onClick={() =>
+                                      handleUnsetSetting(
+                                        editableScope,
+                                        entry.key,
+                                      )
+                                    }
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}
