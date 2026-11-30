@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./tokens.css";
 :root {
+  color-scheme: dark;
   font-family:
     Inter,
     -apple-system,
@@ -12,6 +13,40 @@
   font-synthesis: none;
   font-size: 13px;
   font-weight: 400;
+
+  /* Translucent chrome & elevation derived from ThemeCAD tokens */
+  --color-topbar-bg: color-mix(in oklch, var(--color-surface-1) 92%, transparent);
+  --color-popover-bg: color-mix(in oklch, var(--color-surface-1) 97%, transparent);
+  --color-scrim: rgba(0, 0, 0, 0.62);
+  --color-shadow: rgba(0, 0, 0, 0.55);
+
+  /* Legacy GitScope aliases */
+  --green: var(--color-brand);
+  --violet: var(--color-accent);
+  --muted: var(--color-text-muted);
+  --border: var(--color-border-subtle);
+  --panel: var(--color-surface-1);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --color-topbar-bg: color-mix(in oklch, var(--color-surface-0) 92%, transparent);
+    --color-popover-bg: color-mix(in oklch, var(--color-surface-0) 97%, transparent);
+    --color-scrim: color-mix(in oklch, var(--color-text-strong) 34%, transparent);
+    --color-shadow: color-mix(in oklch, var(--color-text-strong) 16%, transparent);
+  }
+}
+[data-theme="light"],
+[data-theme="warm"],
+[data-theme="sakura"],
+[data-theme="oceanic"],
+[data-theme="solarized"],
+[data-theme="lavender"] {
+  color-scheme: light;
+  --color-topbar-bg: color-mix(in oklch, var(--color-surface-0) 92%, transparent);
+  --color-popover-bg: color-mix(in oklch, var(--color-surface-0) 97%, transparent);
+  --color-scrim: color-mix(in oklch, var(--color-text-strong) 34%, transparent);
+  --color-shadow: color-mix(in oklch, var(--color-text-strong) 16%, transparent);
 }
 * {
   box-sizing: border-box;

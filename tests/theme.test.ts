@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import themeModule from "../src/theme.themecad.js";
 import {
   THEME_OPTIONS,
   getMonacoTheme,
@@ -13,11 +14,11 @@ const srcDir = resolve(import.meta.dirname, "../src");
 const ALL_RESOLVED_THEMES: ResolvedTheme[] = [
   "dark",
   "synthwave",
-  "cyber-amber",
+  "cyberAmber",
   "nordic",
   "emerald",
   "crimson",
-  "high-contrast",
+  "highContrast",
   "light",
   "warm",
   "sakura",
@@ -26,7 +27,7 @@ const ALL_RESOLVED_THEMES: ResolvedTheme[] = [
   "lavender",
 ];
 
-describe("Point-CAD color themes", () => {
+describe("ThemeCAD color themes", () => {
   it("exposes all 13 themes plus system and maps Monaco themes", () => {
     expect(THEME_OPTIONS.map((o) => o.id)).toEqual([
       ...ALL_RESOLVED_THEMES,
@@ -39,11 +40,11 @@ describe("Point-CAD color themes", () => {
 
     expect(getMonacoTheme("dark")).toBe("vs-dark");
     expect(getMonacoTheme("synthwave")).toBe("vs-dark");
-    expect(getMonacoTheme("cyber-amber")).toBe("vs-dark");
+    expect(getMonacoTheme("cyberAmber")).toBe("vs-dark");
     expect(getMonacoTheme("nordic")).toBe("vs-dark");
     expect(getMonacoTheme("emerald")).toBe("vs-dark");
     expect(getMonacoTheme("crimson")).toBe("vs-dark");
-    expect(getMonacoTheme("high-contrast")).toBe("hc-black");
+    expect(getMonacoTheme("highContrast")).toBe("hc-black");
     expect(getMonacoTheme("light")).toBe("vs");
     expect(getMonacoTheme("warm")).toBe("vs");
     expect(getMonacoTheme("sakura")).toBe("vs");
@@ -52,20 +53,24 @@ describe("Point-CAD color themes", () => {
     expect(getMonacoTheme("lavender")).toBe("vs");
   });
 
-  it("includes a complete Point-CAD sketch (theme.tcad) with all 13 themes", () => {
-    const tcad = readFileSync(resolve(srcDir, "theme.tcad"), "utf-8");
-    expect(tcad).toContain("space oklab");
-    expect(tcad).toContain("gamut srgb");
-    expect(tcad).toContain('template html "preview.html"');
-    expect(tcad).toContain('template css "preview.css"');
-    expect(tcad).toContain('output css "tokens.css"');
+  it("exports a valid theme.themecad.js module with all 13 themes", () => {
+    expect(themeModule.project).toBe("GitScope");
+    expect(themeModule.output.css).toBe("tokens.css");
+    expect(themeModule.output.prefix).toBe("color-");
+    expect(themeModule.output.format).toBe("oklch");
+    expect(themeModule.pcad).toContain("space oklab");
+    expect(themeModule.pcad).toContain("gamut srgb");
     for (const id of ALL_RESOLVED_THEMES) {
-      expect(tcad).toContain(`theme ${id} {`);
+      expect(themeModule.pcad).toContain(`theme ${id} {`);
     }
+    expect(themeModule.preview.css).toContain("--color-canvas");
+    expect(themeModule.preview.html).toContain("GitScope");
+    expect(themeModule.doc.summary).toContain("13");
   });
 
-  it("emits tokens.css with OKLCH custom properties for every theme", () => {
+  it("contains ThemeCAD-solved tokens.css with OKLCH properties for every theme", () => {
     const css = readFileSync(resolve(srcDir, "tokens.css"), "utf-8");
+    expect(css).toMatch(/^\/\* Point-CAD theme — 22 colours, themes:/);
     for (const id of ALL_RESOLVED_THEMES) {
       expect(css).toContain(`[data-theme="${id}"]`);
     }
@@ -91,20 +96,5 @@ describe("Point-CAD color themes", () => {
     ]) {
       expect(css).toContain(token);
     }
-  });
-
-  it("embeds a valid JSON theme-doc harness in preview.html", () => {
-    const html = readFileSync(resolve(srcDir, "preview.html"), "utf-8");
-    const match = html.match(
-      /<script type="application\/json" id="theme-doc">([\s\S]*?)<\/script>/,
-    );
-    expect(match).not.toBeNull();
-    const doc = JSON.parse(match![1].replace(/<\\\//g, "</"));
-    expect(doc.generator).toBe("analyze.op");
-    expect(doc.doc.project).toBe("GitScope");
-    expect(doc.pcad).toContain("theme synthwave {");
-    expect(doc.pcad).toContain("theme sakura {");
-    expect(doc.doc.preview.css).toContain("--color-canvas");
-    expect(doc.doc.preview.html).toContain("GitScope");
   });
 });

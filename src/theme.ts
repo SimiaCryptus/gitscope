@@ -3,11 +3,11 @@ import { useEffect, useState } from "react";
 export type ResolvedTheme =
   | "dark"
   | "synthwave"
-  | "cyber-amber"
+  | "cyberAmber"
   | "nordic"
   | "emerald"
   | "crimson"
-  | "high-contrast"
+  | "highContrast"
   | "light"
   | "warm"
   | "sakura"
@@ -38,7 +38,7 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
     group: "dark",
   },
   {
-    id: "cyber-amber",
+    id: "cyberAmber",
     label: "Cyber Amber",
     description: "Molten gold & cobalt on espresso",
     group: "dark",
@@ -62,7 +62,7 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
     group: "dark",
   },
   {
-    id: "high-contrast",
+    id: "highContrast",
     label: "High Contrast",
     description: "Obsidian WCAG AAA+ dark",
     group: "dark",
@@ -124,13 +124,13 @@ const LIGHT_THEMES = new Set<ResolvedTheme>([
 ]);
 
 const META_THEME_COLOR: Record<ResolvedTheme, string> = {
-  dark: "#0f131a",
+  dark: "#101319",
   synthwave: "#130c20",
-  "cyber-amber": "#180d07",
+  cyberAmber: "#180d07",
   nordic: "#0b1b26",
   emerald: "#04160d",
   crimson: "#1d0a0b",
-  "high-contrast": "#040406",
+  highContrast: "#040406",
   light: "#f6f8fa",
   warm: "#f8f5ef",
   sakura: "#ffeff6",
@@ -179,7 +179,7 @@ export function getResolvedTheme(): ResolvedTheme {
 export function getMonacoTheme(
   resolved: ResolvedTheme = getResolvedTheme(),
 ): "vs-dark" | "vs" | "hc-black" {
-  if (resolved === "high-contrast") return "hc-black";
+  if (resolved === "highContrast") return "hc-black";
   if (LIGHT_THEMES.has(resolved)) return "vs";
   return "vs-dark";
 }
