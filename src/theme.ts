@@ -125,18 +125,18 @@ const LIGHT_THEMES = new Set<ResolvedTheme>([
 
 const META_THEME_COLOR: Record<ResolvedTheme, string> = {
   dark: "#101319",
-  synthwave: "#130c20",
-  cyberAmber: "#180d07",
-  nordic: "#0b1b26",
-  emerald: "#04160d",
-  crimson: "#1d0a0b",
+  synthwave: "#291257",
+  cyberAmber: "#431a02",
+  nordic: "#003459",
+  emerald: "#00351f",
+  crimson: "#490715",
   highContrast: "#040406",
-  light: "#f6f8fa",
-  warm: "#f8f5ef",
-  sakura: "#ffeff6",
-  oceanic: "#e6f7fe",
-  solarized: "#f8f2dd",
-  lavender: "#f4f1ff",
+  light: "#e7eff7",
+  warm: "#eed9bd",
+  sakura: "#fcc6dc",
+  oceanic: "#a6e1f1",
+  solarized: "#efdca1",
+  lavender: "#d6ccff",
 };
 
 type Listener = () => void;

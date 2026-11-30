@@ -28,7 +28,10 @@ var textC       =  7.0    locked      # AAA body text contrast floor
 var strongC     = 10.0    locked      # heading / strong text contrast floor
 var mutedC      =  4.5    locked      # AA secondary text contrast floor
 var borderC     =  3.0    locked      # WCAG UI component border contrast floor
-var accentC     =  0.105  shared      # complementary accent chroma shared across all themes
+var accentC     =  0.105  locked      # complementary accent chroma (overridable per theme)
+var accentDH    =  164    locked      # brand-to-accent hue offset in degrees
+var tintC       =  0.042  locked      # tinted badge/pill surface chroma
+var tintBorderC =  0.075  locked      # tinted badge/pill border chroma
 
 # ---- inputs -------------------------------------------------------------
 point canvas      at #101319                 anchor       label "canvas"        # observed body background
@@ -75,31 +78,29 @@ lock H readingGray text textStrong textMuted border borderSubtle
 lock C readingGray text textStrong textMuted border borderSubtle
 contrast text canvas       >= textC          note "AAA body text"
 contrast textStrong canvas >= strongC        note "headings and emphasis"
-contrast textMuted canvas  >= mutedC         note "AA secondary text"
-contrast border canvas     >= borderC        note "WCAG UI border floor (original #292e38 was 1.36:1)"
+contrast textMuted canvas  = mutedC          note "AA secondary text pinned to floor"
+contrast border canvas     = borderC         note "WCAG UI border floor (original #292e38 was 1.36:1)"
 dL surface2 borderSubtle   = subtleStepL     note "subtle panel divider hairline"
-distance canvas textMuted  -> min weight 0.05
-distance canvas border     -> min weight 0.05
 
 # ---- brand family -------------------------------------------------------
 lock H brand brandHover brandSurface brandBorder onBrand
 dL brand brandHover = hoverStep
 C brandHover <= 0.25
-C brandSurface = 0.042
+C brandSurface = tintC
 dL canvas brandSurface = tintStepL
-C brandBorder = 0.075
+C brandBorder = tintBorderC
 dL brandSurface brandBorder = tintBorderL
 C onBrand = 0.020
 contrast onBrand brand >= 4.5                note "primary button label on brand fill"
 
 # ---- accent (complementary) family --------------------------------------
-dH brand accent = 164                        note "measured 164 deg from brand (#b5f477 -> #b69bff)"
+dH brand accent = accentDH                   note "hue offset from brand (default 164 deg: #b5f477 -> #b69bff)"
 C accent = accentC
 contrast accent canvas >= 4.5                note "AA complementary accent legibility"
 lock H accent accentSurface accentBorder
-C accentSurface = 0.042
+C accentSurface = tintC
 dL canvas accentSurface = tintStepL
-C accentBorder = 0.075
+C accentBorder = tintBorderC
 dL accentSurface accentBorder = tintBorderL
 
 # ---- semantic & graph lane colours --------------------------------------
@@ -129,183 +130,203 @@ theme dark {
 }
 
 theme synthwave {
-  # Proposed: vibrant retro-futuristic plum, hot magenta & electric mint
-  canvas      at oklch(17.5% 0.042 298)
-  brand       at oklch(74.0% 0.240 344)
-  warmth      at oklch(28% 0.055 296)
-  readingGray at oklch(76% 0.032 302)
+  # Proposed: luminous royal ultraviolet-plum canvas with neon magenta & electric cyan
+  canvas      at oklch(26.5% 0.115 292)
+  brand       at oklch(72.0% 0.255 348)
+  warmth      at oklch(34% 0.125 288)
+  readingGray at oklch(80% 0.035 295)
   var stepL       =  0.048
-  var sunkenL     = -0.025
+  var sunkenL     = -0.042
   var surfaceDC   =  0.014
   var hoverStep   =  0.045
-  var tintStepL   =  0.105
-  var tintBorderL =  0.150
-  var subtleStepL =  0.032
+  var tintStepL   =  0.095
+  var tintBorderL =  0.140
+  var subtleStepL =  0.034
+  var accentC     =  0.115
+  var accentDH    =  168
+  var tintC       =  0.058
+  var tintBorderC =  0.090
   # seeds only
-  surface0      at oklch(15.0% 0.042 296)
-  surface1      at oklch(22.3% 0.056 296)
-  surface2      at oklch(27.1% 0.056 296)
-  surface3      at oklch(31.9% 0.056 296)
-  text          at oklch(93.0% 0.032 302)
-  textStrong    at oklch(97.0% 0.032 302)
-  textMuted     at oklch(66.0% 0.032 302)
-  border        at oklch(52.0% 0.032 302)
-  borderSubtle  at oklch(30.3% 0.032 302)
-  brandHover    at oklch(78.5% 0.200 344)
-  brandSurface  at oklch(28.0% 0.042 344)
-  brandBorder   at oklch(43.0% 0.075 344)
-  onBrand       at oklch(18.0% 0.020 344)
-  accent        at oklch(84.0% 0.105 148)
-  accentSurface at oklch(28.0% 0.042 148)
-  accentBorder  at oklch(43.0% 0.075 148)
-  info          at oklch(82.0% 0.110 246)
-  warning       at oklch(85.0% 0.105 77)
-  danger        at oklch(74.0% 0.135 25)
-  rose          at oklch(80.0% 0.115 355)
+  surface0      at oklch(22.3% 0.115 288)
+  surface1      at oklch(31.3% 0.129 288)
+  surface2      at oklch(36.1% 0.129 288)
+  surface3      at oklch(40.9% 0.129 288)
+  text          at oklch(94.0% 0.035 295)
+  textStrong    at oklch(98.0% 0.035 295)
+  textMuted     at oklch(70.0% 0.035 295)
+  border        at oklch(58.0% 0.035 295)
+  borderSubtle  at oklch(39.5% 0.035 295)
+  brandHover    at oklch(76.5% 0.210 348)
+  brandSurface  at oklch(36.0% 0.058 348)
+  brandBorder   at oklch(50.0% 0.090 348)
+  onBrand       at oklch(16.0% 0.020 348)
+  accent        at oklch(84.0% 0.115 156)
+  accentSurface at oklch(36.0% 0.058 156)
+  accentBorder  at oklch(50.0% 0.090 156)
+  info          at oklch(83.0% 0.110 246)
+  warning       at oklch(86.0% 0.105 77)
+  danger        at oklch(77.0% 0.135 25)
+  rose          at oklch(82.0% 0.115 355)
 }
 
 theme cyberAmber {
-  # Proposed: molten amber gold & electric cobalt on warm espresso
-  canvas      at oklch(17.2% 0.022 52)
-  brand       at oklch(83.5% 0.172 82)
-  warmth      at oklch(27% 0.032 55)
-  readingGray at oklch(74% 0.024 65)
-  var stepL       =  0.046
-  var sunkenL     = -0.024
-  var surfaceDC   =  0.010
-  var hoverStep   =  0.035
+  # Proposed: rich roasted umber-bronze canvas with molten amber gold & cobalt
+  canvas      at oklch(27.5% 0.072 48)
+  brand       at oklch(82.5% 0.175 84)
+  warmth      at oklch(35% 0.082 54)
+  readingGray at oklch(80% 0.032 68)
+  var stepL       =  0.048
+  var sunkenL     = -0.040
+  var surfaceDC   =  0.012
+  var hoverStep   =  0.038
   var tintStepL   =  0.095
-  var tintBorderL =  0.145
-  var subtleStepL =  0.032
+  var tintBorderL =  0.140
+  var subtleStepL =  0.034
+  var accentC     =  0.125
+  var accentDH    =  160
+  var tintC       =  0.070
+  var tintBorderC =  0.110
   # seeds only
-  surface0      at oklch(14.8% 0.022 55)
-  surface1      at oklch(21.8% 0.032 55)
-  surface2      at oklch(26.4% 0.032 55)
-  surface3      at oklch(31.0% 0.032 55)
-  text          at oklch(93.0% 0.024 65)
-  textStrong    at oklch(97.0% 0.024 65)
-  textMuted     at oklch(66.0% 0.024 65)
-  border        at oklch(51.0% 0.024 65)
-  borderSubtle  at oklch(29.6% 0.024 65)
-  brandHover    at oklch(87.0% 0.165 82)
-  brandSurface  at oklch(26.7% 0.042 82)
-  brandBorder   at oklch(41.2% 0.075 82)
-  onBrand       at oklch(18.0% 0.020 82)
-  accent        at oklch(76.0% 0.105 246)
-  accentSurface at oklch(26.7% 0.042 246)
-  accentBorder  at oklch(41.2% 0.075 246)
-  info          at oklch(79.0% 0.110 246)
-  warning       at oklch(85.0% 0.105 77)
-  danger        at oklch(73.0% 0.135 25)
-  rose          at oklch(79.0% 0.115 355)
+  surface0      at oklch(21.5% 0.068 52)
+  surface1      at oklch(30.3% 0.080 52)
+  surface2      at oklch(35.1% 0.080 52)
+  surface3      at oklch(39.9% 0.080 52)
+  text          at oklch(94.0% 0.032 68)
+  textStrong    at oklch(98.0% 0.032 68)
+  textMuted     at oklch(69.0% 0.032 68)
+  border        at oklch(57.0% 0.032 68)
+  borderSubtle  at oklch(38.5% 0.032 68)
+  brandHover    at oklch(86.3% 0.160 84)
+  brandSurface  at oklch(35.0% 0.070 84)
+  brandBorder   at oklch(49.0% 0.110 84)
+  onBrand       at oklch(16.0% 0.020 84)
+  accent        at oklch(78.0% 0.125 244)
+  accentSurface at oklch(35.0% 0.070 244)
+  accentBorder  at oklch(49.0% 0.110 244)
+  info          at oklch(82.0% 0.110 246)
+  warning       at oklch(86.0% 0.105 77)
+  danger        at oklch(76.0% 0.135 25)
+  rose          at oklch(81.0% 0.115 355)
 }
 
 theme nordic {
-  # Proposed: arctic fjord blue-steel with luminous glacier cyan & coral
-  canvas      at oklch(21.5% 0.030 238)
-  brand       at oklch(82.5% 0.130 206)
-  warmth      at oklch(31% 0.038 236)
-  readingGray at oklch(76% 0.024 232)
-  var stepL       =  0.045
-  var sunkenL     = -0.026
-  var surfaceDC   =  0.008
+  # Proposed: deep twilight fjord blue canvas with glacial cyan & aurora coral
+  canvas      at oklch(31.5% 0.085 244)
+  brand       at oklch(84.0% 0.135 198)
+  warmth      at oklch(39% 0.090 238)
+  readingGray at oklch(82% 0.028 232)
+  var stepL       =  0.048
+  var sunkenL     = -0.044
+  var surfaceDC   =  0.010
   var hoverStep   =  0.038
   var tintStepL   =  0.090
   var tintBorderL =  0.140
-  var subtleStepL =  0.032
+  var subtleStepL =  0.034
+  var accentC     =  0.125
+  var accentDH    =  178
+  var tintC       =  0.068
+  var tintBorderC =  0.105
   # seeds only
-  surface0      at oklch(18.9% 0.030 236)
-  surface1      at oklch(26.0% 0.038 236)
-  surface2      at oklch(30.5% 0.038 236)
-  surface3      at oklch(35.0% 0.038 236)
-  text          at oklch(93.0% 0.024 232)
-  textStrong    at oklch(97.0% 0.024 232)
-  textMuted     at oklch(68.0% 0.024 232)
-  border        at oklch(54.0% 0.024 232)
-  borderSubtle  at oklch(33.7% 0.024 232)
-  brandHover    at oklch(86.3% 0.120 206)
-  brandSurface  at oklch(30.5% 0.042 206)
-  brandBorder   at oklch(44.5% 0.075 206)
-  onBrand       at oklch(18.0% 0.020 206)
-  accent        at oklch(79.0% 0.105 10)
-  accentSurface at oklch(30.5% 0.042 10)
-  accentBorder  at oklch(44.5% 0.075 10)
-  info          at oklch(81.0% 0.110 246)
-  warning       at oklch(84.0% 0.105 77)
-  danger        at oklch(75.0% 0.135 25)
-  rose          at oklch(80.0% 0.115 355)
+  surface0      at oklch(27.1% 0.085 238)
+  surface1      at oklch(36.3% 0.095 238)
+  surface2      at oklch(41.1% 0.095 238)
+  surface3      at oklch(45.9% 0.095 238)
+  text          at oklch(95.0% 0.028 232)
+  textStrong    at oklch(98.5% 0.028 232)
+  textMuted     at oklch(74.0% 0.028 232)
+  border        at oklch(63.0% 0.028 232)
+  borderSubtle  at oklch(44.5% 0.028 232)
+  brandHover    at oklch(87.8% 0.120 198)
+  brandSurface  at oklch(40.5% 0.068 198)
+  brandBorder   at oklch(54.5% 0.105 198)
+  onBrand       at oklch(16.0% 0.020 198)
+  accent        at oklch(82.0% 0.125 16)
+  accentSurface at oklch(40.5% 0.068 16)
+  accentBorder  at oklch(54.5% 0.105 16)
+  info          at oklch(84.0% 0.110 246)
+  warning       at oklch(87.0% 0.105 77)
+  danger        at oklch(79.0% 0.135 25)
+  rose          at oklch(84.0% 0.115 355)
 }
 
 theme emerald {
-  # Proposed: botanical deep pine canopy with luminous jade & orchid
-  canvas      at oklch(18.0% 0.032 160)
-  brand       at oklch(84.0% 0.165 158)
-  warmth      at oklch(28% 0.042 162)
-  readingGray at oklch(74% 0.022 158)
-  var stepL       =  0.046
-  var sunkenL     = -0.024
+  # Proposed: lush botanical pine-malachite canvas with sunlit jade & wild orchid
+  canvas      at oklch(28.5% 0.078 164)
+  brand       at oklch(85.0% 0.170 142)
+  warmth      at oklch(36% 0.085 160)
+  readingGray at oklch(80% 0.028 158)
+  var stepL       =  0.048
+  var sunkenL     = -0.042
   var surfaceDC   =  0.010
-  var hoverStep   =  0.035
+  var hoverStep   =  0.036
   var tintStepL   =  0.095
-  var tintBorderL =  0.145
-  var subtleStepL =  0.032
+  var tintBorderL =  0.140
+  var subtleStepL =  0.034
+  var accentC     =  0.125
+  var accentDH    =  175
+  var tintC       =  0.068
+  var tintBorderC =  0.105
   # seeds only
-  surface0      at oklch(15.6% 0.032 162)
-  surface1      at oklch(22.6% 0.042 162)
-  surface2      at oklch(27.2% 0.042 162)
-  surface3      at oklch(31.8% 0.042 162)
-  text          at oklch(92.0% 0.022 158)
-  textStrong    at oklch(96.0% 0.022 158)
-  textMuted     at oklch(66.0% 0.022 158)
-  border        at oklch(51.0% 0.022 158)
-  borderSubtle  at oklch(30.4% 0.022 158)
-  brandHover    at oklch(87.5% 0.145 158)
-  brandSurface  at oklch(27.5% 0.042 158)
-  brandBorder   at oklch(42.0% 0.075 158)
-  onBrand       at oklch(18.0% 0.020 158)
-  accent        at oklch(78.0% 0.105 322)
-  accentSurface at oklch(27.5% 0.042 322)
-  accentBorder  at oklch(42.0% 0.075 322)
-  info          at oklch(80.0% 0.110 246)
-  warning       at oklch(84.0% 0.105 77)
-  danger        at oklch(74.0% 0.135 25)
-  rose          at oklch(79.0% 0.115 355)
+  surface0      at oklch(24.3% 0.078 160)
+  surface1      at oklch(33.3% 0.088 160)
+  surface2      at oklch(38.1% 0.088 160)
+  surface3      at oklch(42.9% 0.088 160)
+  text          at oklch(94.0% 0.028 158)
+  textStrong    at oklch(98.0% 0.028 158)
+  textMuted     at oklch(71.0% 0.028 158)
+  border        at oklch(60.0% 0.028 158)
+  borderSubtle  at oklch(41.5% 0.028 158)
+  brandHover    at oklch(88.6% 0.150 142)
+  brandSurface  at oklch(38.0% 0.068 142)
+  brandBorder   at oklch(52.0% 0.105 142)
+  onBrand       at oklch(16.0% 0.020 142)
+  accent        at oklch(81.0% 0.125 317)
+  accentSurface at oklch(38.0% 0.068 317)
+  accentBorder  at oklch(52.0% 0.105 317)
+  info          at oklch(83.0% 0.110 246)
+  warning       at oklch(86.0% 0.105 77)
+  danger        at oklch(77.0% 0.135 25)
+  rose          at oklch(82.0% 0.115 355)
 }
 
 theme crimson {
-  # Proposed: volcanic dark garnet with blazing vermilion & electric aqua
-  canvas      at oklch(17.5% 0.032 18)
-  brand       at oklch(72.5% 0.200 28)
-  warmth      at oklch(28% 0.042 16)
-  readingGray at oklch(74% 0.024 22)
-  var stepL       =  0.046
-  var sunkenL     = -0.024
-  var surfaceDC   =  0.010
-  var hoverStep   =  0.045
+  # Proposed: deep burgundy-garnet velvet canvas with molten tangerine & electric aqua
+  canvas      at oklch(26.5% 0.095 16)
+  brand       at oklch(76.0% 0.195 42)
+  warmth      at oklch(34% 0.102 20)
+  readingGray at oklch(80% 0.028 24)
+  var stepL       =  0.048
+  var sunkenL     = -0.042
+  var surfaceDC   =  0.012
+  var hoverStep   =  0.042
   var tintStepL   =  0.095
-  var tintBorderL =  0.145
-  var subtleStepL =  0.032
+  var tintBorderL =  0.140
+  var subtleStepL =  0.034
+  var accentC     =  0.120
+  var accentDH    =  158
+  var tintC       =  0.075
+  var tintBorderC =  0.115
   # seeds only
-  surface0      at oklch(15.1% 0.032 16)
-  surface1      at oklch(22.1% 0.042 16)
-  surface2      at oklch(26.7% 0.042 16)
-  surface3      at oklch(31.3% 0.042 16)
-  text          at oklch(93.0% 0.024 22)
-  textStrong    at oklch(97.0% 0.024 22)
-  textMuted     at oklch(66.0% 0.024 22)
-  border        at oklch(51.0% 0.024 22)
-  borderSubtle  at oklch(29.9% 0.024 22)
-  brandHover    at oklch(77.0% 0.165 28)
-  brandSurface  at oklch(27.0% 0.042 28)
-  brandBorder   at oklch(41.5% 0.075 28)
-  onBrand       at oklch(18.0% 0.020 28)
-  accent        at oklch(82.0% 0.105 192)
-  accentSurface at oklch(27.0% 0.042 192)
-  accentBorder  at oklch(41.5% 0.075 192)
-  info          at oklch(80.0% 0.110 246)
-  warning       at oklch(84.0% 0.105 77)
-  danger        at oklch(75.0% 0.135 25)
-  rose          at oklch(80.0% 0.115 355)
+  surface0      at oklch(22.3% 0.095 20)
+  surface1      at oklch(31.3% 0.107 20)
+  surface2      at oklch(36.1% 0.107 20)
+  surface3      at oklch(40.9% 0.107 20)
+  text          at oklch(94.0% 0.028 24)
+  textStrong    at oklch(98.0% 0.028 24)
+  textMuted     at oklch(70.0% 0.028 24)
+  border        at oklch(58.0% 0.028 24)
+  borderSubtle  at oklch(39.5% 0.028 24)
+  brandHover    at oklch(80.2% 0.175 42)
+  brandSurface  at oklch(36.0% 0.075 42)
+  brandBorder   at oklch(50.0% 0.115 42)
+  onBrand       at oklch(16.0% 0.020 42)
+  accent        at oklch(84.0% 0.120 200)
+  accentSurface at oklch(36.0% 0.075 200)
+  accentBorder  at oklch(50.0% 0.115 200)
+  info          at oklch(83.0% 0.110 246)
+  warning       at oklch(86.0% 0.105 77)
+  danger        at oklch(78.0% 0.135 25)
+  rose          at oklch(83.0% 0.115 355)
 }
 
 theme highContrast {
@@ -348,219 +369,243 @@ theme highContrast {
 }
 
 theme light {
-  # Proposed: daylight slate theme for prefers-color-scheme: light
-  canvas      at oklch(97.8% 0.004 255)
-  brand       at oklch(51.5% 0.145 135)
-  warmth      at oklch(90% 0.010 255)
-  readingGray at oklch(45% 0.018 258)
-  var stepL       = -0.034
-  var sunkenL     =  0.014
-  var surfaceDC   =  0.006
+  # Proposed: crisp cool daylight slate theme for prefers-color-scheme: light
+  canvas      at oklch(94.8% 0.014 246)
+  brand       at oklch(48.0% 0.155 142)
+  warmth      at oklch(88% 0.022 248)
+  readingGray at oklch(40% 0.025 252)
+  var stepL       = -0.036
+  var sunkenL     =  0.032
+  var surfaceDC   =  0.008
   var hoverStep   = -0.045
   var tintStepL   = -0.055
-  var tintBorderL = -0.140
-  var subtleStepL = -0.042
+  var tintBorderL = -0.135
+  var subtleStepL = -0.040
+  var accentC     =  0.125
+  var accentDH    =  155
+  var tintC       =  0.050
+  var tintBorderC =  0.085
   # seeds only
-  surface0      at oklch(99.2% 0.004 255)
-  surface1      at oklch(94.4% 0.010 255)
-  surface2      at oklch(91.0% 0.010 255)
-  surface3      at oklch(87.6% 0.010 255)
-  text          at oklch(24.0% 0.018 258)
-  textStrong    at oklch(16.0% 0.018 258)
-  textMuted     at oklch(48.0% 0.018 258)
-  border        at oklch(60.0% 0.018 258)
-  borderSubtle  at oklch(86.8% 0.018 258)
-  brandHover    at oklch(47.0% 0.135 135)
-  brandSurface  at oklch(92.3% 0.042 135)
-  brandBorder   at oklch(78.3% 0.075 135)
-  onBrand       at oklch(98.0% 0.012 135)
-  accent        at oklch(48.0% 0.105 299)
-  accentSurface at oklch(92.3% 0.042 299)
-  accentBorder  at oklch(78.3% 0.075 299)
-  info          at oklch(49.0% 0.110 246)
-  warning       at oklch(53.0% 0.105 77)
-  danger        at oklch(51.0% 0.135 25)
-  rose          at oklch(52.0% 0.115 355)
-}
-
-theme warm {
-  # Proposed: warm studio paper light theme
-  canvas      at oklch(97.2% 0.009 85)
-  brand       at oklch(49.5% 0.135 138)
-  warmth      at oklch(90% 0.018 82)
-  readingGray at oklch(42% 0.016 72)
-  var stepL       = -0.034
-  var sunkenL     =  0.016
-  var surfaceDC   =  0.007
-  var hoverStep   = -0.045
-  var tintStepL   = -0.055
-  var tintBorderL = -0.140
-  var subtleStepL = -0.042
-  # seeds only
-  surface0      at oklch(98.8% 0.009 82)
-  surface1      at oklch(93.8% 0.016 82)
-  surface2      at oklch(90.4% 0.016 82)
-  surface3      at oklch(87.0% 0.016 82)
-  text          at oklch(25.0% 0.016 72)
-  textStrong    at oklch(17.0% 0.016 72)
-  textMuted     at oklch(48.0% 0.016 72)
-  border        at oklch(60.0% 0.016 72)
-  borderSubtle  at oklch(86.2% 0.016 72)
-  brandHover    at oklch(45.0% 0.130 138)
-  brandSurface  at oklch(91.7% 0.042 138)
-  brandBorder   at oklch(77.7% 0.075 138)
-  onBrand       at oklch(98.0% 0.012 138)
-  accent        at oklch(48.0% 0.105 302)
-  accentSurface at oklch(91.7% 0.042 302)
-  accentBorder  at oklch(77.7% 0.075 302)
-  info          at oklch(48.0% 0.110 246)
-  warning       at oklch(52.0% 0.105 77)
-  danger        at oklch(51.0% 0.135 25)
-  rose          at oklch(52.0% 0.115 355)
-}
-
-theme sakura {
-  # Proposed: Japanese blossom blush canvas with rich cherry-rose & jade
-  canvas      at oklch(96.8% 0.022 352)
-  brand       at oklch(51.0% 0.195 354)
-  warmth      at oklch(90% 0.032 350)
-  readingGray at oklch(42% 0.024 345)
-  var stepL       = -0.036
-  var sunkenL     =  0.016
-  var surfaceDC   =  0.012
-  var hoverStep   = -0.048
-  var tintStepL   = -0.060
-  var tintBorderL = -0.140
-  var subtleStepL = -0.042
-  # seeds only
-  surface0      at oklch(98.4% 0.018 350)
-  surface1      at oklch(93.2% 0.034 350)
-  surface2      at oklch(89.6% 0.034 350)
-  surface3      at oklch(86.0% 0.034 350)
-  text          at oklch(24.0% 0.024 345)
-  textStrong    at oklch(16.0% 0.024 345)
-  textMuted     at oklch(47.0% 0.024 345)
-  border        at oklch(59.0% 0.024 345)
-  borderSubtle  at oklch(85.4% 0.024 345)
-  brandHover    at oklch(46.2% 0.180 354)
-  brandSurface  at oklch(90.8% 0.042 354)
-  brandBorder   at oklch(76.8% 0.075 354)
-  onBrand       at oklch(98.0% 0.012 354)
-  accent        at oklch(49.0% 0.105 158)
-  accentSurface at oklch(90.8% 0.042 158)
-  accentBorder  at oklch(76.8% 0.075 158)
-  info          at oklch(48.0% 0.110 246)
-  warning       at oklch(52.0% 0.105 77)
-  danger        at oklch(50.0% 0.135 25)
-  rose          at oklch(50.0% 0.115 355)
-}
-
-theme oceanic {
-  # Proposed: airy coastal sky canvas with vivid cerulean & tangerine
-  canvas      at oklch(96.6% 0.020 224)
-  brand       at oklch(49.5% 0.175 248)
-  warmth      at oklch(90% 0.030 226)
-  readingGray at oklch(42% 0.025 236)
-  var stepL       = -0.036
-  var sunkenL     =  0.016
-  var surfaceDC   =  0.012
-  var hoverStep   = -0.048
-  var tintStepL   = -0.060
-  var tintBorderL = -0.140
-  var subtleStepL = -0.042
-  # seeds only
-  surface0      at oklch(98.2% 0.016 226)
-  surface1      at oklch(93.0% 0.032 226)
-  surface2      at oklch(89.4% 0.032 226)
-  surface3      at oklch(85.8% 0.032 226)
-  text          at oklch(24.0% 0.025 236)
-  textStrong    at oklch(16.0% 0.025 236)
-  textMuted     at oklch(47.0% 0.025 236)
-  border        at oklch(59.0% 0.025 236)
-  borderSubtle  at oklch(85.2% 0.025 236)
-  brandHover    at oklch(44.7% 0.165 248)
-  brandSurface  at oklch(90.6% 0.042 248)
-  brandBorder   at oklch(76.6% 0.075 248)
-  onBrand       at oklch(98.0% 0.012 248)
-  accent        at oklch(51.0% 0.105 52)
-  accentSurface at oklch(90.6% 0.042 52)
-  accentBorder  at oklch(76.6% 0.075 52)
+  surface0      at oklch(98.0% 0.014 248)
+  surface1      at oklch(91.2% 0.022 248)
+  surface2      at oklch(87.6% 0.022 248)
+  surface3      at oklch(84.0% 0.022 248)
+  text          at oklch(22.0% 0.025 252)
+  textStrong    at oklch(14.0% 0.025 252)
+  textMuted     at oklch(46.0% 0.025 252)
+  border        at oklch(58.0% 0.025 252)
+  borderSubtle  at oklch(83.6% 0.025 252)
+  brandHover    at oklch(43.5% 0.145 142)
+  brandSurface  at oklch(89.3% 0.050 142)
+  brandBorder   at oklch(75.8% 0.085 142)
+  onBrand       at oklch(98.0% 0.012 142)
+  accent        at oklch(46.0% 0.125 297)
+  accentSurface at oklch(89.3% 0.050 297)
+  accentBorder  at oklch(75.8% 0.085 297)
   info          at oklch(47.0% 0.110 246)
-  warning       at oklch(52.0% 0.105 77)
-  danger        at oklch(50.0% 0.135 25)
-  rose          at oklch(51.0% 0.115 355)
-}
-
-theme solarized {
-  # Proposed: sunlit golden parchment with vivid teal & crimson-magenta
-  canvas      at oklch(96.0% 0.028 92)
-  brand       at oklch(49.0% 0.125 194)
-  warmth      at oklch(89% 0.038 90)
-  readingGray at oklch(42% 0.022 85)
-  var stepL       = -0.038
-  var sunkenL     =  0.020
-  var surfaceDC   =  0.012
-  var hoverStep   = -0.048
-  var tintStepL   = -0.060
-  var tintBorderL = -0.140
-  var subtleStepL = -0.042
-  # seeds only
-  surface0      at oklch(98.0% 0.022 90)
-  surface1      at oklch(92.2% 0.040 90)
-  surface2      at oklch(88.4% 0.040 90)
-  surface3      at oklch(84.6% 0.040 90)
-  text          at oklch(24.0% 0.022 85)
-  textStrong    at oklch(17.0% 0.022 85)
-  textMuted     at oklch(46.0% 0.022 85)
-  border        at oklch(58.0% 0.022 85)
-  borderSubtle  at oklch(84.2% 0.022 85)
-  brandHover    at oklch(44.2% 0.115 194)
-  brandSurface  at oklch(90.0% 0.042 194)
-  brandBorder   at oklch(76.0% 0.075 194)
-  onBrand       at oklch(98.0% 0.012 194)
-  accent        at oklch(49.0% 0.105 358)
-  accentSurface at oklch(90.0% 0.042 358)
-  accentBorder  at oklch(76.0% 0.075 358)
-  info          at oklch(47.0% 0.110 246)
-  warning       at oklch(51.0% 0.105 77)
+  warning       at oklch(50.0% 0.105 77)
   danger        at oklch(49.0% 0.135 25)
   rose          at oklch(50.0% 0.115 355)
 }
 
-theme lavender {
-  # Proposed: dreamy lilac canvas with royal violet & warm chartreuse
-  canvas      at oklch(96.6% 0.024 294)
-  brand       at oklch(47.5% 0.195 288)
-  warmth      at oklch(90% 0.034 292)
-  readingGray at oklch(42% 0.025 288)
-  var stepL       = -0.036
-  var sunkenL     =  0.016
+theme warm {
+  # Proposed: warm antique linen & kraft-paper canvas with pine-emerald & terracotta-plum
+  canvas      at oklch(89.5% 0.044 76)
+  brand       at oklch(45.5% 0.150 152)
+  warmth      at oklch(82% 0.056 72)
+  readingGray at oklch(38% 0.032 64)
+  var stepL       = -0.038
+  var sunkenL     =  0.044
   var surfaceDC   =  0.012
-  var hoverStep   = -0.048
-  var tintStepL   = -0.060
-  var tintBorderL = -0.140
-  var subtleStepL = -0.042
+  var hoverStep   = -0.045
+  var tintStepL   = -0.055
+  var tintBorderL = -0.135
+  var subtleStepL = -0.040
+  var accentC     =  0.125
+  var accentDH    =  170
+  var tintC       =  0.060
+  var tintBorderC =  0.100
   # seeds only
-  surface0      at oklch(98.2% 0.018 292)
-  surface1      at oklch(93.0% 0.036 292)
-  surface2      at oklch(89.4% 0.036 292)
-  surface3      at oklch(85.8% 0.036 292)
-  text          at oklch(24.0% 0.025 288)
-  textStrong    at oklch(16.0% 0.025 288)
-  textMuted     at oklch(47.0% 0.025 288)
-  border        at oklch(59.0% 0.025 288)
-  borderSubtle  at oklch(85.2% 0.025 288)
-  brandHover    at oklch(42.7% 0.180 288)
-  brandSurface  at oklch(90.6% 0.042 288)
-  brandBorder   at oklch(76.6% 0.075 288)
+  surface0      at oklch(93.9% 0.044 72)
+  surface1      at oklch(85.7% 0.056 72)
+  surface2      at oklch(81.9% 0.056 72)
+  surface3      at oklch(78.1% 0.056 72)
+  text          at oklch(22.0% 0.032 64)
+  textStrong    at oklch(14.0% 0.032 64)
+  textMuted     at oklch(43.0% 0.032 64)
+  border        at oklch(54.0% 0.032 64)
+  borderSubtle  at oklch(77.9% 0.032 64)
+  brandHover    at oklch(41.0% 0.140 152)
+  brandSurface  at oklch(84.0% 0.060 152)
+  brandBorder   at oklch(70.5% 0.100 152)
+  onBrand       at oklch(98.0% 0.012 152)
+  accent        at oklch(44.0% 0.125 322)
+  accentSurface at oklch(84.0% 0.060 322)
+  accentBorder  at oklch(70.5% 0.100 322)
+  info          at oklch(44.0% 0.110 246)
+  warning       at oklch(46.0% 0.105 77)
+  danger        at oklch(46.0% 0.135 25)
+  rose          at oklch(46.0% 0.115 355)
+}
+
+theme sakura {
+  # Proposed: lush cherry-blossom petal-pink canvas with crimson-cherry & matcha jade
+  canvas      at oklch(88.0% 0.068 352)
+  brand       at oklch(46.0% 0.195 356)
+  warmth      at oklch(81% 0.082 350)
+  readingGray at oklch(36% 0.038 346)
+  var stepL       = -0.040
+  var sunkenL     =  0.048
+  var surfaceDC   =  0.014
+  var hoverStep   = -0.048
+  var tintStepL   = -0.058
+  var tintBorderL = -0.135
+  var subtleStepL = -0.040
+  var accentC     =  0.115
+  var accentDH    =  166
+  var tintC       =  0.072
+  var tintBorderC =  0.115
+  # seeds only
+  surface0      at oklch(92.8% 0.068 350)
+  surface1      at oklch(84.0% 0.082 350)
+  surface2      at oklch(80.0% 0.082 350)
+  surface3      at oklch(76.0% 0.082 350)
+  text          at oklch(20.0% 0.038 346)
+  textStrong    at oklch(13.0% 0.038 346)
+  textMuted     at oklch(41.0% 0.038 346)
+  border        at oklch(52.0% 0.038 346)
+  borderSubtle  at oklch(76.0% 0.038 346)
+  brandHover    at oklch(41.2% 0.180 356)
+  brandSurface  at oklch(82.2% 0.072 356)
+  brandBorder   at oklch(68.7% 0.115 356)
+  onBrand       at oklch(98.0% 0.012 356)
+  accent        at oklch(43.0% 0.115 162)
+  accentSurface at oklch(82.2% 0.072 162)
+  accentBorder  at oklch(68.7% 0.115 162)
+  info          at oklch(43.0% 0.110 246)
+  warning       at oklch(45.0% 0.105 77)
+  danger        at oklch(44.0% 0.135 25)
+  rose          at oklch(44.0% 0.115 355)
+}
+
+theme oceanic {
+  # Proposed: luminous sea-glass & coastal lagoon canvas with deep cobalt & tangerine
+  canvas      at oklch(87.5% 0.064 216)
+  brand       at oklch(44.5% 0.175 252)
+  warmth      at oklch(80% 0.076 220)
+  readingGray at oklch(36% 0.036 232)
+  var stepL       = -0.040
+  var sunkenL     =  0.048
+  var surfaceDC   =  0.014
+  var hoverStep   = -0.048
+  var tintStepL   = -0.058
+  var tintBorderL = -0.135
+  var subtleStepL = -0.040
+  var accentC     =  0.125
+  var accentDH    =  158
+  var tintC       =  0.068
+  var tintBorderC =  0.110
+  # seeds only
+  surface0      at oklch(92.3% 0.064 220)
+  surface1      at oklch(83.5% 0.078 220)
+  surface2      at oklch(79.5% 0.078 220)
+  surface3      at oklch(75.5% 0.078 220)
+  text          at oklch(20.0% 0.036 232)
+  textStrong    at oklch(13.0% 0.036 232)
+  textMuted     at oklch(41.0% 0.036 232)
+  border        at oklch(52.0% 0.036 232)
+  borderSubtle  at oklch(75.5% 0.036 232)
+  brandHover    at oklch(39.7% 0.160 252)
+  brandSurface  at oklch(81.7% 0.068 252)
+  brandBorder   at oklch(68.2% 0.110 252)
+  onBrand       at oklch(98.0% 0.012 252)
+  accent        at oklch(44.0% 0.125 50)
+  accentSurface at oklch(81.7% 0.068 50)
+  accentBorder  at oklch(68.2% 0.110 50)
+  info          at oklch(42.0% 0.110 246)
+  warning       at oklch(45.0% 0.105 77)
+  danger        at oklch(44.0% 0.135 25)
+  rose          at oklch(44.0% 0.115 355)
+}
+
+theme solarized {
+  # Proposed: sunlit golden ochre parchment canvas with deep cyan-teal & magenta-rose
+  canvas      at oklch(89.5% 0.078 92)
+  brand       at oklch(44.0% 0.135 198)
+  warmth      at oklch(82% 0.090 88)
+  readingGray at oklch(38% 0.034 84)
+  var stepL       = -0.040
+  var sunkenL     =  0.044
+  var surfaceDC   =  0.014
+  var hoverStep   = -0.048
+  var tintStepL   = -0.058
+  var tintBorderL = -0.135
+  var subtleStepL = -0.040
+  var accentC     =  0.130
+  var accentDH    =  152
+  var tintC       =  0.068
+  var tintBorderC =  0.110
+  # seeds only
+  surface0      at oklch(93.9% 0.078 88)
+  surface1      at oklch(85.5% 0.092 88)
+  surface2      at oklch(81.5% 0.092 88)
+  surface3      at oklch(77.5% 0.092 88)
+  text          at oklch(21.0% 0.034 84)
+  textStrong    at oklch(14.0% 0.034 84)
+  textMuted     at oklch(42.0% 0.034 84)
+  border        at oklch(53.0% 0.034 84)
+  borderSubtle  at oklch(77.5% 0.034 84)
+  brandHover    at oklch(39.2% 0.120 198)
+  brandSurface  at oklch(83.7% 0.068 198)
+  brandBorder   at oklch(70.2% 0.110 198)
+  onBrand       at oklch(98.0% 0.012 198)
+  accent        at oklch(44.0% 0.130 350)
+  accentSurface at oklch(83.7% 0.068 350)
+  accentBorder  at oklch(70.2% 0.110 350)
+  info          at oklch(43.0% 0.110 246)
+  warning       at oklch(45.0% 0.105 77)
+  danger        at oklch(44.0% 0.135 25)
+  rose          at oklch(45.0% 0.115 355)
+}
+
+theme lavender {
+  # Proposed: dreamy wisteria-lilac canvas with royal amethyst & warm olive-gold
+  canvas      at oklch(87.0% 0.070 294)
+  brand       at oklch(44.0% 0.205 288)
+  warmth      at oklch(80% 0.084 292)
+  readingGray at oklch(36% 0.040 288)
+  var stepL       = -0.040
+  var sunkenL     =  0.048
+  var surfaceDC   =  0.014
+  var hoverStep   = -0.048
+  var tintStepL   = -0.058
+  var tintBorderL = -0.135
+  var subtleStepL = -0.040
+  var accentC     =  0.095
+  var accentDH    =  164
+  var tintC       =  0.072
+  var tintBorderC =  0.115
+  # seeds only
+  surface0      at oklch(91.8% 0.070 292)
+  surface1      at oklch(83.0% 0.084 292)
+  surface2      at oklch(79.0% 0.084 292)
+  surface3      at oklch(75.0% 0.084 292)
+  text          at oklch(20.0% 0.040 288)
+  textStrong    at oklch(13.0% 0.040 288)
+  textMuted     at oklch(41.0% 0.040 288)
+  border        at oklch(52.0% 0.040 288)
+  borderSubtle  at oklch(75.0% 0.040 288)
+  brandHover    at oklch(39.2% 0.190 288)
+  brandSurface  at oklch(81.2% 0.072 288)
+  brandBorder   at oklch(67.7% 0.115 288)
   onBrand       at oklch(98.0% 0.012 288)
-  accent        at oklch(51.0% 0.105 92)
-  accentSurface at oklch(90.6% 0.042 92)
-  accentBorder  at oklch(76.6% 0.075 92)
-  info          at oklch(48.0% 0.110 246)
-  warning       at oklch(52.0% 0.105 77)
-  danger        at oklch(50.0% 0.135 25)
-  rose          at oklch(51.0% 0.115 355)
+  accent        at oklch(43.0% 0.095 92)
+  accentSurface at oklch(81.2% 0.072 92)
+  accentBorder  at oklch(67.7% 0.115 92)
+  info          at oklch(42.0% 0.110 246)
+  warning       at oklch(45.0% 0.105 77)
+  danger        at oklch(44.0% 0.135 25)
+  rose          at oklch(44.0% 0.115 355)
 }
 
 solver gauss-newton iterations 200 tolerance 1e-6`,
@@ -675,11 +720,11 @@ a:hover { text-decoration: underline; }
     skip: `Elevation drop shadows, \`transparent\`, and \`currentColor\` are preserved as non-palette plumbing.`,
     order: `1. Solve \`src/theme.themecad.js\` via \`.themecad/themecad.mjs\` to emit \`src/tokens.css\` 2. Import \`tokens.css\` in \`style.css\` 3. Wire \`theme.ts\` switcher & Monaco/Graph sync 4. Verify tests and build.`,
     findings: `- **Border contrast floor:** Original \`--border: #292e38\` on \`#101319\` measured 1.36:1 (< 3:1 WCAG UI floor). Solved \`--color-border\` satisfies >=3.0:1 while \`--color-border-subtle\` preserves soft panel dividers.
-- **Near-neutral hue orientation:** \`canvas\` and \`text\` have \`C < 0.02\` in neutral themes; hue is anchored via \`warmth\` and \`readingGray\` orientation points.
+- **Chromatic backgrounds solved for contrast:** Companion dark themes span rich jewel/earthy mid-dark canvases (L 26.5%–31.5%, C 0.07–0.115) and companion light themes span atmospheric tinted paper/pastel canvases (L 87%–89.5%, C 0.044–0.078), with ThemeCAD solving all text, border, and semantic contrast floors automatically.
 - **Proposed themes:** 12 companion dark & light themes were added beyond the observed \`dark\` stylesheet, all solved from the same OKLab constraint graph by \`themecad.mjs\`.`,
     inventory: `671 colour literals in \`src/style.css\` clustered into 103 OKLab clusters (ΔE_ok <= 0.02): slate-blue canvas/surfaces (H~261°), neutral reading grays (H~258°), signature lime brand (#b5f477, H=131°), complementary violet accent (#b69bff, H=295°, dH=164°), and semantic/graph lanes (blue 246°, amber 77°, coral 25°, rose 355°).`,
     tokenMap: `22 exported tokens: \`canvas\`, \`brand\`, \`surface0..3\`, \`text\`, \`textStrong\`, \`textMuted\`, \`border\`, \`borderSubtle\`, \`brandHover\`, \`brandSurface\`, \`brandBorder\`, \`onBrand\`, \`accent\`, \`accentSurface\`, \`accentBorder\`, \`info\`, \`warning\`, \`danger\`, \`rose\`.`,
-    relations: `Even lightness ramp (\`dL = stepL\`), orientation-locked surface & text hue/chroma, near-complementary \`dH brand accent = 164\`, shared \`accentC\`, and WCAG contrast floors (\`text >= 7\`, \`textStrong >= 10\`, \`textMuted >= 4.5\`, \`border >= 3\`, \`onBrand >= 4.5\`, semantic \`>= 4.5\`).`,
+    relations: `Even lightness ramp (\`dL = stepL\`), orientation-locked surface & text hue/chroma, per-theme complementary/split-complementary \`dH brand accent = accentDH\`, per-theme \`accentC\`/\`tintC\`/\`tintBorderC\`, and WCAG contrast floors (\`text >= 7\`, \`textStrong >= 10\`, \`textMuted = 4.5\`, \`border = 3\`, \`onBrand >= 4.5\`, semantic \`>= 4.5\`).`,
     expected: `Emits \`src/tokens.css\` directly via \`node .themecad/themecad.mjs solve src/theme.themecad.js --strict --json\` with \`ok: true\` and \`unmetCount: 0\`.`,
   },
 };
