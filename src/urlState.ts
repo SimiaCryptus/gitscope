@@ -2,6 +2,7 @@ export const VIEW_SLUGS = {
   History: "history",
   "Working files": "files",
   Terminal: "terminal",
+  Chat: "chat",
 } as const;
 
 export type ViewName = keyof typeof VIEW_SLUGS;

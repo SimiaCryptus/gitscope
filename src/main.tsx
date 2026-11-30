@@ -31,6 +31,7 @@ import {
   Filter,
   History,
   MessageSquareText,
+  Sparkles,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
 import { isServerMode, rpc, rpcCancelable, useStore } from "./store";
@@ -78,6 +79,7 @@ import {
 import Graph from "./Graph";
 import { Code, Diff, type DiffHandle, type ReviewSelectionDraft } from "./Editor";
 import { Changes, Terminal } from "./Panels";
+import { Chat } from "./Chat";
 import { ChangedFilesTree } from "./FileTree";
 import "./style.css";
 
@@ -93,6 +95,7 @@ const navigation = [
   ["History", GitBranch],
   ["Working files", FileCode2],
   ["Terminal", TerminalSquare],
+  ...(isServerMode ? ([["Chat", Sparkles]] as const) : []),
 ] as const;
 
 function App() {
@@ -2345,6 +2348,19 @@ function App() {
           </div>
 
           <div className="top-actions">
+            {isServerMode && s && (
+              <button
+                type="button"
+                className={
+                  "chat-topbar-btn " + (view === "Chat" ? "active" : "")
+                }
+                title="Open realtime Git Chat sessions"
+                onClick={() => go(view === "Chat" ? "History" : "Chat")}
+              >
+                <Sparkles size={14} />
+                Chat
+              </button>
+            )}
             {s && (
               <div className="review-topbar-group">
                 <button
@@ -2650,6 +2666,22 @@ function App() {
                 )}
                 {view === "Terminal" && (
                   <Terminal key={s.id} run={run} busy={busy} />
+                )}
+                {view === "Chat" && (
+                  <Chat
+                    key={s.id}
+                    snapshot={s}
+                    isServerMode={isServerMode}
+                    onRefreshRepo={() => run("refresh")}
+                    onToast={setToast}
+                    onSelectCommit={(oid) => {
+                      setView("History");
+                      setBranchDiffActive(false);
+                      setUnchangedFile(null);
+                      select(oid);
+                      commitUrl({ view: "History", commit: oid }, "push");
+                    }}
+                  />
                 )}
               </>
             )
