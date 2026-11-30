@@ -13,6 +13,7 @@ import {
   History,
   LoaderCircle,
   MessageSquarePlus,
+  MessageSquareText,
   Play,
   RefreshCw,
   Send,
@@ -27,7 +28,7 @@ import {
   Radio,
   FileText,
 } from "lucide-react";
-import type { Snapshot } from "./types";
+import type { ReviewSessionSummary, Snapshot } from "./types";
 import {
   buildCliPreview,
   cancelChatTurn,
@@ -53,7 +54,11 @@ import {
 interface ChatProps {
   snapshot: Snapshot;
   isServerMode: boolean;
+  reviewSessions?: ReviewSessionSummary[];
+  pendingLaunch?: CreateChatSessionParams | null;
+  onConsumePendingLaunch?: () => void;
   onRefreshRepo: () => Promise<any>;
+  onRefreshReviews?: () => Promise<any>;
   onSelectCommit?: (oid: string) => void;
   onToast?: (msg: string) => void;
 }
@@ -101,6 +106,13 @@ const MODE_CARDS: {
     icon: GitCommitHorizontal,
   },
   {
+    id: "review",
+    title: "Code Review",
+    cli: "git chat review",
+    desc: "Perform a review, inspect or update comments, recollect onto commits, and chat about findings.",
+    icon: MessageSquareText,
+  },
+  {
     id: "command",
     title: "Custom Command",
     cli: "git chat <cmd>",
@@ -143,6 +155,11 @@ const STARTER_PROMPTS: Record<ChatMode, string[]> = {
     "Add a short bulleted body explaining the key changes.",
     "Rewrite using Conventional Commits format.",
   ],
+  review: [
+    "Summarize the existing comments in this review and group them by severity.",
+    "Check whether all review comments still apply against HEAD and suggest updates.",
+    "Perform a thorough code review of HEAD and attach inline comments to the session.",
+  ],
   command: [
     "Explain the key takeaways from this command output.",
     "Are there any issues or follow-up actions I should take?",
@@ -161,6 +178,8 @@ function modeIcon(mode: ChatMode, size = 14) {
       return <GitMerge size={size} />;
     case "commit":
       return <GitCommitHorizontal size={size} />;
+    case "review":
+      return <MessageSquareText size={size} />;
     case "command":
       return <Terminal size={size} />;
   }
@@ -549,7 +568,11 @@ function CommitDraftCard({
 export function Chat({
   snapshot,
   isServerMode,
+  reviewSessions = [],
+  pendingLaunch,
+  onConsumePendingLaunch,
   onRefreshRepo,
+  onRefreshReviews,
   onSelectCommit,
   onToast,
 }: ChatProps) {
@@ -594,6 +617,8 @@ export function Chat({
   const [commitAll, setCommitAll] = useState(false);
   const [commitAmend, setCommitAmend] = useState(false);
   const [commitAllowEmpty, setCommitAllowEmpty] = useState(false);
+  const [reviewSession, setReviewSession] = useState("");
+  const [reviewRev, setReviewRev] = useState("");
   const [selectedConflicts, setSelectedConflicts] = useState<string[]>([]);
   const [pathspecsText, setPathspecsText] = useState("");
   const [extraArgs, setExtraArgs] = useState("");
@@ -807,6 +832,7 @@ export function Chat({
         });
         if (repoMayHaveChanged) {
           onRefreshRepo().catch(() => {});
+          onRefreshReviews?.().catch(() => {});
         }
       },
     });
@@ -884,6 +910,9 @@ export function Chat({
       all: mode === "commit" ? commitAll : undefined,
       amend: mode === "commit" ? commitAmend : undefined,
       allowEmpty: mode === "commit" ? commitAllowEmpty : undefined,
+      reviewSession:
+        mode === "review" ? reviewSession.trim() || undefined : undefined,
+      reviewRev: mode === "review" ? reviewRev.trim() || undefined : undefined,
       pathspecs: parsedPathspecs.length > 0 ? parsedPathspecs : undefined,
       extraArgs:
         mode === "log" || mode === "diff"
@@ -912,6 +941,8 @@ export function Chat({
       commitAll,
       commitAmend,
       commitAllowEmpty,
+      reviewSession,
+      reviewRev,
       parsedPathspecs,
       extraArgs,
       gitCommand,
@@ -919,6 +950,46 @@ export function Chat({
   );
 
   const cliPreview = useMemo(() => buildCliPreview(draftParams), [draftParams]);
+
+  // Auto-launch or prefill when navigated from another tab (e.g. "Chat about this review")
+  useEffect(() => {
+    if (!isServerMode || !pendingLaunch) return;
+    const launch = pendingLaunch;
+    onConsumePendingLaunch?.();
+    setMode(launch.mode);
+    if (launch.reviewSession !== undefined) {
+      setReviewSession(launch.reviewSession || "");
+    }
+    if (launch.reviewRev !== undefined) {
+      setReviewRev(launch.reviewRev || "");
+    }
+    if (launch.title) {
+      setTitle(launch.title);
+    }
+    if (launch.initialPrompt) {
+      setInitialPrompt(launch.initialPrompt);
+    }
+    setCreateError("");
+    setSubmittingNew(true);
+    createChatSession(launch)
+      .then((detail) => {
+        syncSessionInList(detail);
+        setActiveSession(detail);
+        setActiveId(detail.id);
+        setCreatingNew(false);
+        setDrawer("none");
+        setTitle("");
+        setInitialPrompt("");
+        onToast?.(`Started ${detail.modeLabel} chat session.`);
+      })
+      .catch((err: any) => {
+        setCreatingNew(true);
+        setCreateError(err?.message || String(err));
+      })
+      .finally(() => {
+        setSubmittingNew(false);
+      });
+  }, [isServerMode, pendingLaunch]);
 
   async function handleCreateSession(e: React.FormEvent) {
     e.preventDefault();
@@ -1488,6 +1559,37 @@ export function Chat({
                         placeholder="Restrict commit diff to specific files"
                         value={pathspecsText}
                         onChange={(e) => setPathspecsText(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                )}
+
+                {mode === "review" && (
+                  <div className="chat-form-grid">
+                    <label>
+                      Review Session (optional)
+                      <input
+                        list="chat-review-sessions-datalist"
+                        placeholder="Leave blank for all reviews, or select/enter a session"
+                        value={reviewSession}
+                        onChange={(e) => setReviewSession(e.target.value)}
+                      />
+                      <datalist id="chat-review-sessions-datalist">
+                        {reviewSessions.map((rs) => (
+                          <option key={rs.name} value={rs.name}>
+                            {rs.name} ({rs.commentCount} comment
+                            {rs.commentCount === 1 ? "" : "s"})
+                          </option>
+                        ))}
+                      </datalist>
+                    </label>
+                    <label>
+                      Target Commit / Revision (optional)
+                      <input
+                        list="chat-refs-datalist"
+                        placeholder="e.g. HEAD, main, or commit OID"
+                        value={reviewRev}
+                        onChange={(e) => setReviewRev(e.target.value)}
                       />
                     </label>
                   </div>

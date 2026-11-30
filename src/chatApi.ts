@@ -4,6 +4,7 @@ export type ChatMode =
   | "diff"
   | "mergetool"
   | "commit"
+  | "review"
   | "command";
 
 export interface ProviderStatus {
@@ -51,6 +52,10 @@ export interface CreateChatSessionParams {
   all?: boolean;
   amend?: boolean;
   allowEmpty?: boolean;
+
+  // Review mode
+  reviewSession?: string;
+  reviewRev?: string;
 
   // Shared / Command / Mergetool
   pathspecs?: string[];
@@ -402,6 +407,16 @@ export function buildCliPreview(params: CreateChatSessionParams): string {
       if (params.allowEmpty) parts.push("--allow-empty");
       if (paths.length > 0) {
         parts.push("--", ...paths);
+      }
+      break;
+    }
+    case "review": {
+      parts.push("review");
+      if (params.reviewSession?.trim()) {
+        parts.push(params.reviewSession.trim());
+      }
+      if (params.reviewRev?.trim()) {
+        parts.push("--rev", params.reviewRev.trim());
       }
       break;
     }

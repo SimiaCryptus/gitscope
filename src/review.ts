@@ -1,4 +1,6 @@
 import type {
+  RecollectCommentOutcome,
+  RecollectCommentStatus,
   ReviewComment,
   ReviewCommentSide,
   ReviewSessionNotePayload,
@@ -188,4 +190,248 @@ export function filterCommentsForDiffView(
     }
   }
   return { original, modified };
+}
+
+function indexToLineCol(text: string, index: number): [number, number] {
+  const prefix = text.slice(0, index);
+  let line = 1;
+  let lastNl = -1;
+  for (let i = 0; i < prefix.length; i++) {
+    if (prefix.charCodeAt(i) === 10) {
+      line++;
+      lastNl = i;
+    }
+  }
+  return [line, index - lastNl];
+}
+
+function extractSpanText(content: string, comment: ReviewComment): string {
+  const lines = content.split("\n");
+  const startIdx = comment.startLine - 1;
+  if (startIdx < 0 || startIdx >= lines.length) return "";
+  const endIdx = Math.min(lines.length - 1, Math.max(startIdx, comment.endLine - 1));
+  const out: string[] = [];
+  for (let idx = startIdx; idx <= endIdx; idx++) {
+    const line = lines[idx];
+    const colStart = idx === startIdx ? Math.max(0, Math.min(line.length, comment.startColumn - 1)) : 0;
+    const colEnd =
+      idx === endIdx
+        ? Math.max(colStart, Math.min(line.length, comment.endColumn - 1))
+        : line.length;
+    out.push(line.slice(colStart, colEnd));
+  }
+  return out.join("\n");
+}
+
+function findClosestExactSpan(
+  haystack: string,
+  needle: string,
+  preferredStartLine: number,
+): [number, number, number, number] | null {
+  if (!needle) return null;
+  let bestDist = Infinity;
+  let best: [number, number, number, number] | null = null;
+  let from = 0;
+  while (from <= haystack.length) {
+    const idx = haystack.indexOf(needle, from);
+    if (idx === -1) break;
+    const [sl, sc] = indexToLineCol(haystack, idx);
+    const [el, ec] = indexToLineCol(haystack, idx + needle.length);
+    const dist = Math.abs(sl - preferredStartLine);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = [sl, sc, el, ec];
+    }
+    from = idx + 1;
+  }
+  return best;
+}
+
+function findClosestTrimmedLinesSpan(
+  haystack: string,
+  needle: string,
+  preferredStartLine: number,
+): [number, number, number, number] | null {
+  const needleLines = needle.split("\n").map((l) => l.trim());
+  if (!needleLines.length || needleLines.every((l) => !l)) return null;
+  const hayLines = haystack.split("\n");
+  if (needleLines.length > hayLines.length) return null;
+  let bestDist = Infinity;
+  let best: [number, number, number, number] | null = null;
+  for (let startIdx = 0; startIdx <= hayLines.length - needleLines.length; startIdx++) {
+    let ok = true;
+    for (let o = 0; o < needleLines.length; o++) {
+      const hl = hayLines[startIdx + o].trim();
+      if (needleLines.length === 1) {
+        if (!hl.includes(needleLines[0])) {
+          ok = false;
+          break;
+        }
+      } else if (hl !== needleLines[o]) {
+        ok = false;
+        break;
+      }
+    }
+    if (!ok) continue;
+    const sl = startIdx + 1;
+    const el = startIdx + needleLines.length;
+    const first = hayLines[startIdx];
+    const last = hayLines[startIdx + needleLines.length - 1];
+    let sc = 1;
+    let ec = Math.max(1, last.trimEnd().length + 1);
+    if (needleLines.length === 1) {
+      const pos = first.indexOf(needleLines[0]);
+      if (pos !== -1) {
+        sc = pos + 1;
+        ec = sc + needleLines[0].length;
+      }
+    } else {
+      sc = first.length - first.trimStart().length + 1;
+    }
+    const dist = Math.abs(sl - preferredStartLine);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = [sl, sc, el, ec];
+    }
+  }
+  return best;
+}
+
+export function screenCommentForTarget(
+  comment: ReviewComment,
+  targetCommitOid: string,
+  targetSession: string,
+  targetFileContent: string | null,
+): { kept: ReviewComment | null; outcome: RecollectCommentOutcome } {
+  const oldSpan = formatReviewSpan(comment);
+  const bodyPreview = comment.body.slice(0, 120);
+
+  if (targetFileContent === null) {
+    return {
+      kept: null,
+      outcome: {
+        commentId: comment.id,
+        path: comment.path,
+        oldCommitOid: comment.commitOid,
+        oldSpan,
+        status: "dropped",
+        reason: "File does not exist in target commit.",
+        bodyPreview,
+      },
+    };
+  }
+
+  const content = targetFileContent.replace(/\r\n/g, "\n");
+  const lines = content.split("\n");
+  const sel = comment.selectedText?.replace(/\r\n/g, "\n");
+
+  if (sel && sel.trim()) {
+    const atOrig = extractSpanText(content, comment);
+    if (atOrig === sel || atOrig.trim() === sel.trim()) {
+      return {
+        kept: { ...comment, session: targetSession, commitOid: targetCommitOid },
+        outcome: {
+          commentId: comment.id,
+          path: comment.path,
+          oldCommitOid: comment.commitOid,
+          oldSpan,
+          newSpan: oldSpan,
+          status: "unchanged",
+          bodyPreview,
+        },
+      };
+    }
+
+    const found =
+      findClosestExactSpan(content, sel, comment.startLine) ||
+      findClosestTrimmedLinesSpan(content, sel, comment.startLine);
+    if (found) {
+      const [sl, sc, el, ec] = found;
+      const newSpan = formatReviewSpan({
+        startLine: sl,
+        startColumn: sc,
+        endLine: el,
+        endColumn: ec,
+      });
+      const moved =
+        sl !== comment.startLine ||
+        sc !== comment.startColumn ||
+        el !== comment.endLine ||
+        ec !== comment.endColumn;
+      const status: RecollectCommentStatus = moved ? "relocated" : "unchanged";
+      return {
+        kept: {
+          ...comment,
+          session: targetSession,
+          commitOid: targetCommitOid,
+          startLine: sl,
+          startColumn: sc,
+          endLine: el,
+          endColumn: ec,
+        },
+        outcome: {
+          commentId: comment.id,
+          path: comment.path,
+          oldCommitOid: comment.commitOid,
+          oldSpan,
+          newSpan,
+          status,
+          reason: moved
+            ? "Code span moved in target commit; relocated automatically."
+            : undefined,
+          bodyPreview,
+        },
+      };
+    }
+
+    return {
+      kept: null,
+      outcome: {
+        commentId: comment.id,
+        path: comment.path,
+        oldCommitOid: comment.commitOid,
+        oldSpan,
+        status: "dropped",
+        reason: "Selected code excerpt no longer exists in target commit.",
+        bodyPreview,
+      },
+    };
+  }
+
+  if (comment.startLine >= 1 && comment.endLine <= lines.length) {
+    const startMax = Math.max(1, lines[comment.startLine - 1].length + 1);
+    const endMax = Math.max(1, lines[comment.endLine - 1].length + 1);
+    const next: ReviewComment = {
+      ...comment,
+      session: targetSession,
+      commitOid: targetCommitOid,
+      startColumn: Math.max(1, Math.min(comment.startColumn, startMax)),
+      endColumn: Math.max(1, Math.min(comment.endColumn, endMax)),
+    };
+    return {
+      kept: next,
+      outcome: {
+        commentId: comment.id,
+        path: comment.path,
+        oldCommitOid: comment.commitOid,
+        oldSpan,
+        newSpan: formatReviewSpan(next),
+        status: "unchanged",
+        bodyPreview,
+      },
+    };
+  }
+
+  return {
+    kept: null,
+    outcome: {
+      commentId: comment.id,
+      path: comment.path,
+      oldCommitOid: comment.commitOid,
+      oldSpan,
+      status: "dropped",
+      reason: `Line span exceeds target file length (${lines.length} lines).`,
+      bodyPreview,
+    },
+  };
 }

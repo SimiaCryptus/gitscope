@@ -119,6 +119,35 @@ export type ReviewData = {
   sessions: ReviewSessionSummary[];
   comments: ReviewComment[];
 };
+export type RecollectCommentStatus = "unchanged" | "relocated" | "dropped";
+export type RecollectCommentOutcome = {
+  commentId: string;
+  path: string;
+  oldCommitOid: string;
+  oldSpan: string;
+  newSpan?: string;
+  status: RecollectCommentStatus;
+  reason?: string;
+  bodyPreview: string;
+};
+export type RecollectReviewReport = {
+  sourceSession: string;
+  targetSession: string;
+  targetCommitOid: string;
+  forked: boolean;
+  dryRun: boolean;
+  totalComments: number;
+  keptCount: number;
+  unchangedCount: number;
+  relocatedCount: number;
+  droppedCount: number;
+  removedNoteCommits: string[];
+  outcomes: RecollectCommentOutcome[];
+};
+export type RecollectReviewResponse = {
+  report: RecollectReviewReport;
+  reviewData: ReviewData;
+};
 export type BlameLine = {
   line: number;
   oid: string;

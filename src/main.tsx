@@ -82,7 +82,9 @@ import { Code, Diff, type DiffHandle, type ReviewSelectionDraft } from "./Editor
 import { Changes, Terminal } from "./Panels";
 import { Chat } from "./Chat";
 import { Config } from "./Config";
+import { ReviewTab } from "./ReviewTab";
 import { ChangedFilesTree } from "./FileTree";
+import type { CreateChatSessionParams } from "./chatApi";
 import "./style.css";
 
 const log = createLogger("ui");
@@ -95,6 +97,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 const navigation = [
   ["History", GitBranch],
+  ["Reviews", MessageSquareText],
   ["Working files", FileCode2],
   ["Terminal", TerminalSquare],
   ...(isServerMode
@@ -158,6 +161,8 @@ function App() {
     [name, setName] = useState(""),
     [reviewNameInput, setReviewNameInput] = useState(""),
     [reviewBusy, setReviewBusy] = useState(false),
+    [pendingChatLaunch, setPendingChatLaunch] =
+      useState<CreateChatSessionParams | null>(null),
     [showHistoryBlame, setShowHistoryBlame] = useState(false),
     [historyBlameLines, setHistoryBlameLines] = useState<BlameLine[]>([]),
     [historyBlameLoading, setHistoryBlameLoading] = useState(false),
@@ -2658,6 +2663,43 @@ function App() {
                 {view === "History" && (
                   <DockWorkspace panels={historyPanels} />
                 )}
+                {view === "Reviews" && (
+                  <ReviewTab
+                    key={s.id}
+                    snapshot={s}
+                    isServerMode={isServerMode}
+                    reviewSessions={reviewSessions}
+                    reviewComments={reviewComments}
+                    activeReviewSession={activeReviewSession}
+                    onRefreshReviews={async () => {
+                      const data = await rpc<ReviewData>("listReviews");
+                      setReviewData(data);
+                      return data;
+                    }}
+                    onUpdateReviewData={(data) => {
+                      setReviewData(data);
+                      void refreshSelectedDetailNotes();
+                    }}
+                    onActivateSession={activateReviewSession}
+                    onUpdateComment={handleUpdateReviewComment}
+                    onDeleteComment={handleDeleteReviewComment}
+                    onJumpToHistory={jumpToReviewComment}
+                    onChatAboutReview={
+                      isServerMode
+                        ? (sessionName, commitOid) => {
+                            setPendingChatLaunch({
+                              mode: "review",
+                              reviewSession: sessionName || undefined,
+                              reviewRev: commitOid || undefined,
+                            });
+                            setView("Chat");
+                            commitUrl({ view: "Chat" }, "push");
+                          }
+                        : undefined
+                    }
+                    onToast={setToast}
+                  />
+                )}
                 {view === "Working files" && (
                   <Changes
                     key={s.id}
@@ -2692,7 +2734,16 @@ function App() {
                     key={s.id}
                     snapshot={s}
                     isServerMode={isServerMode}
+                    reviewSessions={reviewSessions}
+                    pendingLaunch={pendingChatLaunch}
+                    onConsumePendingLaunch={() => setPendingChatLaunch(null)}
                     onRefreshRepo={() => run("refresh")}
+                    onRefreshReviews={async () => {
+                      try {
+                        const data = await rpc<ReviewData>("listReviews");
+                        setReviewData(data);
+                      } catch {}
+                    }}
                     onToast={setToast}
                     onSelectCommit={(oid) => {
                       setView("History");

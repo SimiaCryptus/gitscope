@@ -8,6 +8,7 @@ import {
   parseReviewNotePayload,
   REVIEW_NOTE_SUFFIX,
   reviewSessionRef,
+  screenCommentForTarget,
   serializeReviewNotePayload,
 } from "./review";
 import { createFsaAdapter } from "./fs/fsa-adapter";
@@ -1688,6 +1689,135 @@ export class Engine {
     this.resetCaches();
     return this.listReviews();
   }
+  async recollectReview(input: {
+    session: string;
+    targetCommitOid?: string;
+    targetRev?: string;
+    forkSession?: string;
+    dryRun?: boolean;
+  }) {
+    const sourceSession = normalizeReviewSessionName(input.session);
+    const sourceRef = reviewSessionRef(sourceSession);
+    const forkRaw = (input.forkSession || "").trim();
+    const forked = Boolean(forkRaw);
+    const targetSession = forked
+      ? normalizeReviewSessionName(forkRaw)
+      : sourceSession;
+    if (forked && targetSession === sourceSession) {
+      throw Error(
+        `Fork session name "${targetSession}" must differ from source session "${sourceSession}".`,
+      );
+    }
+    const targetRef = reviewSessionRef(targetSession);
+    const targetCommitOid = await this.oid(
+      input.targetCommitOid || input.targetRev || "HEAD",
+    );
+
+    let targetParentOid = "";
+    try {
+      const { commit } = await git.readCommit({
+        ...this.ctx,
+        oid: targetCommitOid,
+      });
+      targetParentOid = commit.parent[0] || "";
+    } catch {}
+
+    const allData = await this.listReviews();
+    const sourceComments = allData.comments
+      .filter((c) => c.session === sourceSession)
+      .sort((a, b) => a.createdAt - b.createdAt);
+
+    const blobCache = new Map<string, string | null>();
+    const keptComments: ReviewComment[] = [];
+    const outcomes = [];
+    let unchangedCount = 0;
+    let relocatedCount = 0;
+    let droppedCount = 0;
+
+    for (const c of sourceComments) {
+      const cacheKey = `${c.side}:${c.path}`;
+      let content: string | null = null;
+      if (blobCache.has(cacheKey)) {
+        content = blobCache.get(cacheKey) ?? null;
+      } else {
+        const lookupOid =
+          c.side === "original" ? targetParentOid : targetCommitOid;
+        if (lookupOid) {
+          const res = await this.fileAtCommit(c.path, lookupOid);
+          content = res.exists ? res.content : null;
+        }
+        blobCache.set(cacheKey, content);
+      }
+      const { kept, outcome } = screenCommentForTarget(
+        c,
+        targetCommitOid,
+        targetSession,
+        content,
+      );
+      if (outcome.status === "unchanged") unchangedCount++;
+      else if (outcome.status === "relocated") relocatedCount++;
+      else droppedCount++;
+      if (kept) keptComments.push(kept);
+      outcomes.push(outcome);
+    }
+
+    let existingTargetNotes: { target: string }[] = [];
+    try {
+      existingTargetNotes = await git.listNotes({ ...this.ctx, ref: targetRef });
+    } catch {}
+    const removedNoteCommits = Array.from(
+      new Set(
+        existingTargetNotes
+          .map((n) => n.target)
+          .filter((oid) => oid !== targetCommitOid),
+      ),
+    ).sort();
+
+    if (!input.dryRun) {
+      await git.addNote({
+        ...this.ctx,
+        ref: targetRef,
+        oid: targetCommitOid,
+        note: serializeReviewNotePayload(
+          targetSession,
+          targetCommitOid,
+          keptComments,
+        ),
+        force: true,
+        author,
+      });
+      for (const otherOid of removedNoteCommits) {
+        try {
+          await git.removeNote({
+            ...this.ctx,
+            ref: targetRef,
+            oid: otherOid,
+            author,
+          });
+        } catch {}
+      }
+      this.resetCaches();
+    }
+
+    const reviewData = await this.listReviews();
+    return {
+      report: {
+        sourceSession,
+        targetSession,
+        targetCommitOid,
+        forked,
+        dryRun: Boolean(input.dryRun),
+        totalComments: sourceComments.length,
+        keptCount: unchangedCount + relocatedCount,
+        unchangedCount,
+        relocatedCount,
+        droppedCount,
+        removedNoteCommits,
+        outcomes,
+      },
+      reviewData,
+    };
+  }
   async detail(ref: string, compare?: string): Promise<Detail> {
     const totalStart = performance.now();
     const oid = await this.oid(ref);
@@ -2348,6 +2478,7 @@ export class Engine {
       "addReviewComment",
       "updateReviewComment",
       "deleteReviewComment",
+      "recollectReview",
       "blame",
     ];
     if (!allowed.includes(method)) throw Error("Unknown operation");
