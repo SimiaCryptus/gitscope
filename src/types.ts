@@ -156,3 +156,20 @@ export type BlameLine = {
   message: string;
   uncommitted?: boolean;
 };
+export type GitHookInfo = {
+  name: string;
+  exists: boolean;
+  enabled: boolean;
+  hasSample: boolean;
+  content: string;
+  sampleContent?: string;
+  path: string;
+  size: number;
+  isCustom?: boolean;
+};
+export type GitHooksSnapshot = {
+  hooksPath: string;
+  configuredHooksPath?: string;
+  isCustomPath: boolean;
+  hooks: GitHookInfo[];
+};

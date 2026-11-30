@@ -34,10 +34,12 @@ import {
   Palette,
   Settings2,
   Sparkles,
+  Webhook,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
 import { isServerMode, rpc, rpcCancelable, useStore } from "./store";
 import {
+  ancestorCommits,
   filterCommitGraph,
   formatCompressionPct,
   formatMcsTooltip,
@@ -89,6 +91,7 @@ import {
   resolveSettingValues,
 } from "./configApi";
 import { ReviewTab } from "./ReviewTab";
+import { Hooks } from "./Hooks";
 import { ChangedFilesTree } from "./FileTree";
 import type { CreateChatSessionParams } from "./chatApi";
 import {
@@ -114,6 +117,7 @@ const navigation = [
   ["History", GitBranch],
   ["Reviews", MessageSquareText],
   ["Working files", FileCode2],
+  ["Hooks", Webhook],
   ["Terminal", TerminalSquare],
   ...(isServerMode
     ? ([
@@ -146,7 +150,10 @@ function App() {
     [pathFilter, setPathFilter] = useState(""),
     [pathMatchedOids, setPathMatchedOids] = useState<Set<string> | null>(null),
     [pathFilterLoading, setPathFilterLoading] = useState(false),
-    [historyMode, setHistoryMode] = useState<"all" | "compare">("all"),
+    [historyMode, setHistoryMode] = useState<"all" | "branch" | "compare">(
+      "all",
+    ),
+    [historyRef, setHistoryRef] = useState("HEAD"),
     [baseBranch, setBaseBranch] = useState(""),
     [compareBranch, setCompareBranch] = useState(""),
     [branchComparison, setBranchComparison] = useState<BranchComparison | null>(
@@ -217,12 +224,21 @@ function App() {
   workspacesRef.current = workspaces;
   diffPathRef.current = diffPath;
 
+  const branchTargetOid = useMemo(() => {
+    if (!s) return "";
+    if (!historyRef || historyRef === "HEAD") return s.head;
+    return s.branches.find((b) => b.name === historyRef)?.oid || s.head;
+  }, [s, historyRef]);
+
   const sourceCommits = useMemo(() => {
     if (historyMode === "compare" && branchComparison) {
       return branchComparison.commits;
     }
+    if (historyMode === "branch" && s) {
+      return ancestorCommits(s.commits, branchTargetOid);
+    }
     return s?.commits || [];
-  }, [historyMode, branchComparison, s?.commits]);
+  }, [historyMode, branchComparison, s, branchTargetOid]);
 
   const displayedCommits = useMemo(() => {
     if (pathFilter.trim() && pathMatchedOids !== null) {
@@ -306,6 +322,12 @@ function App() {
         : nextView === "History"
           ? selected || undefined
           : undefined;
+    const nextRef =
+      "ref" in overrides
+        ? overrides.ref
+        : nextView === "History" && historyMode === "branch"
+          ? historyRef || "HEAD"
+          : undefined;
     const nextBase =
       "base" in overrides
         ? overrides.base
@@ -342,6 +364,7 @@ function App() {
       ws: nextWs,
       view: nextView,
       commit: nextCommit,
+      ref: nextRef,
       base: nextBase,
       head: nextHead,
       path: nextPath,
@@ -376,6 +399,14 @@ function App() {
           branchNames.has(urlState.base) &&
           branchNames.has(urlState.head),
       );
+    const hasBranchRef =
+      !hasCompare &&
+      nextView === "History" &&
+      Boolean(
+        urlState.ref &&
+          (urlState.ref === "HEAD" || branchNames.has(urlState.ref)),
+      );
+    const resolvedRef = hasBranchRef ? urlState.ref! : "HEAD";
     const resolvedBase = hasCompare ? urlState.base! : "";
     const resolvedHead = hasCompare ? urlState.head! : "";
     const resolvedPath = nextView === "History" ? urlState.path || "" : "";
@@ -384,7 +415,8 @@ function App() {
     setModal(urlState.modal || "");
     setQuery(nextView === "History" ? urlState.q || "" : "");
     setPathFilter(resolvedPath);
-    setHistoryMode(hasCompare ? "compare" : "all");
+    setHistoryMode(hasCompare ? "compare" : hasBranchRef ? "branch" : "all");
+    setHistoryRef(resolvedRef);
     setBaseBranch(resolvedBase);
     setCompareBranch(resolvedHead);
     setBranchDiffActive(false);
@@ -395,6 +427,7 @@ function App() {
       ws: snap.id,
       view: nextView,
       commit: nextView === "History" ? resolvedCommit || undefined : undefined,
+      ref: hasBranchRef ? resolvedRef : undefined,
       base: hasCompare ? resolvedBase : undefined,
       head: hasCompare ? resolvedHead : undefined,
       path: resolvedPath || undefined,
@@ -1375,12 +1408,42 @@ function App() {
       "push",
     );
   }
-  function switchHistoryMode(nextMode: "all" | "compare") {
+  function switchHistoryMode(nextMode: "all" | "branch" | "compare") {
     if (!s) return;
     if (nextMode === "all") {
       setHistoryMode("all");
       setBranchDiffActive(false);
-      commitUrl({ base: undefined, head: undefined }, "push");
+      commitUrl({ ref: undefined, base: undefined, head: undefined }, "push");
+      return;
+    }
+    if (nextMode === "branch") {
+      const validRef =
+        historyRef === "HEAD" || s.branches.some((b) => b.name === historyRef)
+          ? historyRef
+          : "HEAD";
+      setHistoryMode("branch");
+      setHistoryRef(validRef);
+      setBranchDiffActive(false);
+      const targetOid =
+        validRef === "HEAD"
+          ? s.head
+          : s.branches.find((b) => b.name === validRef)?.oid || s.head;
+      const anc = ancestorCommits(s.commits, targetOid);
+      if (anc.length && !anc.some((c) => c.oid === selected)) {
+        select(anc[0].oid);
+      }
+      commitUrl(
+        {
+          ref: validRef,
+          base: undefined,
+          head: undefined,
+          commit:
+            anc.length && !anc.some((c) => c.oid === selected)
+              ? anc[0].oid
+              : selected || undefined,
+        },
+        "push",
+      );
       return;
     }
     const defaultBase =
@@ -1399,6 +1462,7 @@ function App() {
     setBranchDiffActive(false);
     commitUrl(
       {
+        ref: undefined,
         base: defaultBase || undefined,
         head: defaultCompare || undefined,
       },
@@ -1592,7 +1656,11 @@ function App() {
         {
           id: "graph",
           title:
-            historyMode === "compare" ? "Branch comparison" : "Commit graph",
+            historyMode === "compare"
+              ? "Branch comparison"
+              : historyMode === "branch"
+                ? `Ancestors (${historyRef === "HEAD" ? "HEAD" : historyRef})`
+                : "Commit graph",
           icon:
             historyMode === "compare" ? (
               <GitCompareArrows size={15} />
@@ -1612,6 +1680,14 @@ function App() {
                   onClick={() => switchHistoryMode("all")}
                 >
                   All
+                </button>
+                <button
+                  type="button"
+                  className={historyMode === "branch" ? "active" : ""}
+                  title="Show only ancestors of a chosen branch or HEAD"
+                  onClick={() => switchHistoryMode("branch")}
+                >
+                  Branch
                 </button>
                 <button
                   type="button"
@@ -1677,6 +1753,54 @@ function App() {
           ),
           content: (
             <div className="dock-graph-content">
+              {historyMode === "branch" && (
+                <div className="branch-compare-bar">
+                  <label className="branch-select-label">
+                    <span>Ancestors of</span>
+                    <select
+                      aria-label="Branch or HEAD"
+                      value={historyRef}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setHistoryRef(v);
+                        const targetOid =
+                          v === "HEAD"
+                            ? s.head
+                            : s.branches.find((b) => b.name === v)?.oid ||
+                              s.head;
+                        const anc = ancestorCommits(s.commits, targetOid);
+                        const nextCommit =
+                          anc.length && !anc.some((c) => c.oid === selected)
+                            ? anc[0].oid
+                            : selected;
+                        if (nextCommit && nextCommit !== selected) {
+                          select(nextCommit);
+                        }
+                        commitUrl(
+                          { ref: v, commit: nextCommit || undefined },
+                          "push",
+                        );
+                      }}
+                    >
+                      <option value="HEAD">
+                        HEAD{s.branch ? ` (${s.branch})` : ""}
+                      </option>
+                      {s.branches.map((b) => (
+                        <option key={b.name} value={b.name}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {branchTargetOid && (
+                    <span className="compare-summary">
+                      Tip <code>{branchTargetOid.slice(0, 7)}</code> ·{" "}
+                      <strong>{sourceCommits.length}</strong> ancestor
+                      {sourceCommits.length === 1 ? "" : "s"}
+                    </span>
+                  )}
+                </div>
+              )}
               {historyMode === "compare" && (
                 <div className="branch-compare-bar">
                   <label className="branch-select-label">
@@ -1784,14 +1908,48 @@ function App() {
                 </div>
               )}
               <div className="graph-legend">
-                <span>
-                  <i className="dot green" />
-                  Ancestry
-                </span>
-                <span>
-                  <i className="dot violet" />
-                  Parallel history
-                </span>
+                {historyMode === "all" && (
+                  <>
+                    <span>
+                      <i className="dot green" />
+                      Ancestry
+                    </span>
+                    <span>
+                      <i className="dot violet" />
+                      Parallel history
+                    </span>
+                  </>
+                )}
+                {historyMode === "branch" && (
+                  <span>
+                    <i className="dot green" />
+                    Ancestry (
+                    {historyRef === "HEAD"
+                      ? s.branch
+                        ? `HEAD · ${s.branch}`
+                        : "HEAD"
+                      : historyRef}
+                    )
+                  </span>
+                )}
+                {historyMode === "compare" && (
+                  <>
+                    <span>
+                      <i className="dot green" />
+                      {compareBranch || "Compare"}
+                    </span>
+                    <span>
+                      <i className="dot red" />
+                      {baseBranch || "Base"}
+                    </span>
+                    {branchComparison?.mergeBase && (
+                      <span>
+                        <i className="dot blue" />
+                        merge-base
+                      </span>
+                    )}
+                  </>
+                )}
                 <span className="muted">Select a commit to inspect →</span>
               </div>
               <div className="table-header">
@@ -1814,6 +1972,7 @@ function App() {
                     snapshot={s}
                     commits={displayedCommits}
                     badges={compareBadges}
+                    colorMode={historyMode}
                     selected={selected}
                     onSelect={selectCommit}
                     query={query}
@@ -1864,7 +2023,7 @@ function App() {
               <div className="graph-bottom">
                 <span>
                   <Check size={13} /> {displayedCommits.length} commits
-                  {historyMode === "all" &&
+                  {(historyMode === "all" || historyMode === "branch") &&
                   !pathFilter.trim() &&
                   s.hasMoreCommits
                     ? "+"
@@ -1872,18 +2031,21 @@ function App() {
                   •{" "}
                   {historyMode === "compare"
                     ? `${baseBranch} … ${compareBranch}`
-                    : "topological order"}
+                    : historyMode === "branch"
+                      ? `ancestors of ${historyRef === "HEAD" ? (s.branch ? `HEAD (${s.branch})` : "HEAD") : historyRef}`
+                      : "topological order"}
                 </span>
-                {historyMode === "all" && s.hasMoreCommits && (
-                  <div className="graph-bottom-actions">
-                    <button
-                      disabled={busy}
-                      onClick={() => run("refresh", s.commits.length + 500)}
-                    >
-                      Load older commits
-                    </button>
-                  </div>
-                )}
+                {(historyMode === "all" || historyMode === "branch") &&
+                  s.hasMoreCommits && (
+                    <div className="graph-bottom-actions">
+                      <button
+                        disabled={busy}
+                        onClick={() => run("refresh", s.commits.length + 500)}
+                      >
+                        Load older commits
+                      </button>
+                    </div>
+                  )}
               </div>
             </div>
           ),
@@ -2803,6 +2965,9 @@ function App() {
                       );
                     }}
                   />
+                )}
+                {view === "Hooks" && (
+                  <Hooks key={s.id} snapshot={s} onToast={setToast} />
                 )}
                 {view === "Terminal" && (
                   <Terminal key={s.id} run={run} busy={busy} />

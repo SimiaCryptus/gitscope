@@ -6,13 +6,45 @@ import {
   useState,
 } from "react";
 import * as monaco from "monaco-editor/editor/editor.api";
+import "monaco-editor/languages/features/json/register";
 import "monaco-editor/languages/definitions/typescript/register";
 import "monaco-editor/languages/definitions/javascript/register";
+import "monaco-editor/languages/definitions/yaml/register";
 import "monaco-editor/languages/definitions/css/register";
+import "monaco-editor/languages/definitions/scss/register";
+import "monaco-editor/languages/definitions/less/register";
+import "monaco-editor/languages/definitions/html/register";
+import "monaco-editor/languages/definitions/xml/register";
 import "monaco-editor/languages/definitions/markdown/register";
+import "monaco-editor/languages/definitions/mdx/register";
 import "monaco-editor/languages/definitions/shell/register";
+import "monaco-editor/languages/definitions/python/register";
+import "monaco-editor/languages/definitions/rust/register";
+import "monaco-editor/languages/definitions/go/register";
+import "monaco-editor/languages/definitions/java/register";
+import "monaco-editor/languages/definitions/kotlin/register";
+import "monaco-editor/languages/definitions/cpp/register";
+import "monaco-editor/languages/definitions/csharp/register";
+import "monaco-editor/languages/definitions/ruby/register";
+import "monaco-editor/languages/definitions/php/register";
+import "monaco-editor/languages/definitions/sql/register";
+import "monaco-editor/languages/definitions/dockerfile/register";
+import "monaco-editor/languages/definitions/hcl/register";
+import "monaco-editor/languages/definitions/ini/register";
+import "monaco-editor/languages/definitions/powershell/register";
+import "monaco-editor/languages/definitions/bat/register";
+import "monaco-editor/languages/definitions/graphql/register";
+import "monaco-editor/languages/definitions/protobuf/register";
+import "monaco-editor/languages/definitions/lua/register";
+import "monaco-editor/languages/definitions/perl/register";
+import "monaco-editor/languages/definitions/swift/register";
+import "monaco-editor/languages/definitions/scala/register";
+import "monaco-editor/languages/definitions/r/register";
+import "monaco-editor/languages/definitions/dart/register";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
+import JsonWorker from "monaco-editor/languages/features/json/json.worker?worker";
 import { MessageSquarePlus, X } from "lucide-react";
+import { detectLanguage } from "./language";
 import { formatReviewSpan } from "./review";
 import type { BlameLine } from "./types";
 import {
@@ -23,22 +55,25 @@ import {
 } from "./reviewEditor";
 import { getMonacoTheme, subscribeTheme } from "./theme";
 
-(self as any).MonacoEnvironment = { getWorker: () => new EditorWorker() };
+(self as any).MonacoEnvironment = {
+  getWorker(_moduleId: string, label: string) {
+    if (label === "json") return new JsonWorker();
+    return new EditorWorker();
+  },
+};
 subscribeTheme(() => {
   monaco.editor.setTheme(getMonacoTheme());
 });
-const language = (path: string) =>
-  path.endsWith(".ts") || path.endsWith(".tsx") || path.endsWith(".js") || path.endsWith(".jsx")
-    ? "typescript"
-    : path.endsWith(".css")
-      ? "css"
-      : path.endsWith(".md")
-        ? "markdown"
-        : path.endsWith(".sh") || path.endsWith(".bash")
-          ? "shell"
-          : "plaintext";
 
 export type { ReviewEditorProps, ReviewSelectionDraft };
+
+export type CodeFocusRange = {
+  startLine: number;
+  startColumn?: number;
+  endLine?: number;
+  endColumn?: number;
+  key?: string;
+};
 
 export type BlameEditorProps = {
   enabled: boolean;
@@ -331,6 +366,7 @@ export function Code({
   height = "360px",
   review,
   blame,
+  focusRange,
 }: {
   value: string;
   onChange?: (s: string) => void;
@@ -339,6 +375,7 @@ export function Code({
   height?: string;
   review?: ReviewEditorProps;
   blame?: BlameEditorProps;
+  focusRange?: CodeFocusRange | null;
 }) {
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null),
@@ -369,7 +406,7 @@ export function Code({
 
   useEffect(() => {
     if (!host.current) return;
-    const model = monaco.editor.createModel(value, language(path));
+    const model = monaco.editor.createModel(value, detectLanguage(path, value));
     const e = monaco.editor.create(host.current, {
       model,
       theme: getMonacoTheme(),
@@ -441,9 +478,52 @@ export function Code({
   }, [blame?.enabled]);
 
   useEffect(() => {
-    if (editor.current && editor.current.getValue() !== value)
-      editor.current.setValue(value);
-  }, [value]);
+    const ed = editor.current;
+    if (!ed) return;
+    if (ed.getValue() !== value) {
+      ed.setValue(value);
+    }
+    const model = ed.getModel();
+    if (model) {
+      const nextLang = detectLanguage(path, value);
+      if (model.getLanguageId() !== nextLang) {
+        monaco.editor.setModelLanguage(model, nextLang);
+      }
+    }
+  }, [value, path]);
+
+  useEffect(() => {
+    const ed = editor.current;
+    if (!ed || !focusRange) return;
+    const model = ed.getModel();
+    if (!model) return;
+    const maxLine = model.getLineCount();
+    const startLine = Math.max(1, Math.min(maxLine, focusRange.startLine));
+    const endLine = Math.max(
+      startLine,
+      Math.min(maxLine, focusRange.endLine ?? startLine),
+    );
+    const startCol = Math.max(1, focusRange.startColumn ?? 1);
+    const endCol = Math.max(
+      startCol,
+      focusRange.endColumn ?? model.getLineMaxColumn(endLine),
+    );
+    const range = new monaco.Range(startLine, startCol, endLine, endCol);
+    const raf = requestAnimationFrame(() => {
+      ed.revealRangeInCenter(range, monaco.editor.ScrollType.Smooth);
+      ed.setPosition({ lineNumber: startLine, column: startCol });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [
+    focusRange?.key,
+    focusRange?.startLine,
+    focusRange?.startColumn,
+    focusRange?.endLine,
+    focusRange?.endColumn,
+    value,
+    path,
+    readOnly,
+  ]);
 
   useEffect(() => {
     if (!layerRef.current) return;
@@ -581,8 +661,9 @@ export const Diff = forwardRef<
     indexRef.current = -1;
     changesRef.current = [];
     onUpdateRef.current?.({ count: 0, current: 0 });
-    const original = monaco.editor.createModel(before, language(path)),
-      modified = monaco.editor.createModel(after, language(path));
+    const lang = detectLanguage(path, after || before);
+    const original = monaco.editor.createModel(before, lang),
+      modified = monaco.editor.createModel(after, lang);
     const e = monaco.editor.createDiffEditor(host.current, {
       theme: getMonacoTheme(),
       readOnly: true,

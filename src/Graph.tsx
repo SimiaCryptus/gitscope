@@ -23,6 +23,7 @@ export default function Graph({
   snapshot,
   commits,
   badges,
+  colorMode = "all",
   selected,
   onSelect,
   query,
@@ -30,11 +31,25 @@ export default function Graph({
   snapshot: Snapshot;
   commits?: Commit[];
   badges?: Map<string, { label: string; kind: "ahead" | "behind" | "base" }>;
+  colorMode?: "all" | "branch" | "compare";
   selected: string;
   onSelect: (oid: string) => void;
   query: string;
 }) {
   const sourceCommits = commits ?? snapshot.commits;
+  const resolveNodeColor = (oid: string, lane: number): string => {
+    if (colorMode === "branch") {
+      return "var(--color-brand)";
+    }
+    if (colorMode === "compare") {
+      const kind = badges?.get(oid)?.kind;
+      if (kind === "ahead") return "var(--color-brand)";
+      if (kind === "behind") return "var(--color-danger)";
+      if (kind === "base") return "var(--color-info)";
+      return "var(--color-text-muted)";
+    }
+    return colors[lane % colors.length];
+  };
   const { nodes, edges, graphWidth, minTableWidth, totalHeight } =
     useMemo(() => {
       const laidOut = layout(sourceCommits);
@@ -48,6 +63,7 @@ export default function Graph({
 
       const builtEdges: { key: string; d: string; color: string }[] = [];
       for (const n of laidOut) {
+        const edgeColor = resolveNodeColor(n.oid, n.lane);
         for (const p of n.parents) {
           const parent = map.get(p);
           if (!parent) continue;
@@ -65,7 +81,7 @@ export default function Graph({
             builtEdges.push({
               key: `${n.oid}-${p}`,
               d,
-              color: colors[n.lane % colors.length],
+              color: edgeColor,
             });
           }
         }
@@ -82,7 +98,7 @@ export default function Graph({
         minTableWidth: minWidth,
         totalHeight: laidOut.length * ROW_HEIGHT,
       };
-    }, [sourceCommits]);
+    }, [sourceCommits, colorMode, badges]);
 
   const branchesByOid = useMemo(() => {
     const map = new Map<string, Snapshot["branches"]>();
@@ -215,7 +231,7 @@ export default function Graph({
         {nodes.map((n) => {
           const cx = START_X + n.lane * LANE_STEP;
           const cy = n.index * ROW_HEIGHT + ROW_HEIGHT / 2;
-          const color = colors[n.lane % colors.length];
+          const color = resolveNodeColor(n.oid, n.lane);
           const isSelected = selected === n.oid;
           const matchesQuery =
             !normalizedQuery ||

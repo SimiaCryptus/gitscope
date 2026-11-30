@@ -2,6 +2,7 @@ export const VIEW_SLUGS = {
   History: "history",
   Reviews: "reviews",
   "Working files": "files",
+  Hooks: "hooks",
   Terminal: "terminal",
   Chat: "chat",
   Config: "config",
@@ -21,6 +22,7 @@ export interface UrlState {
   ws?: string;
   view?: ViewName;
   commit?: string;
+  ref?: string;
   base?: string;
   head?: string;
   path?: string;
@@ -54,6 +56,9 @@ export function parseUrlState(search: string): UrlState {
 
   const commit = params.get("commit")?.trim();
   if (commit) state.commit = commit;
+
+  const ref = params.get("ref")?.trim();
+  if (ref) state.ref = ref;
 
   const base = params.get("base")?.trim();
   if (base) state.base = base;
@@ -95,6 +100,9 @@ export function serializeUrlState(
   const slug = state.view ? viewToSlug(state.view) : undefined;
   if (slug && slug !== "history") params.set("view", slug);
   if (state.commit) params.set("commit", state.commit);
+  if (state.ref && (!state.view || state.view === "History")) {
+    params.set("ref", state.ref);
+  }
   if (state.base && (!state.view || state.view === "History")) {
     params.set("base", state.base);
   }
@@ -121,6 +129,7 @@ export function urlStatesEqual(a: UrlState, b: UrlState): boolean {
     (a.ws || "") === (b.ws || "") &&
     (a.view || "History") === (b.view || "History") &&
     (a.commit || "") === (b.commit || "") &&
+    (a.ref || "") === (b.ref || "") &&
     (a.base || "") === (b.base || "") &&
     (a.head || "") === (b.head || "") &&
     (a.path || "") === (b.path || "") &&

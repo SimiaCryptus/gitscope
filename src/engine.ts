@@ -18,6 +18,11 @@ import {
   type WorkspaceRecord,
   type WorkspaceRegistry,
 } from "./fs/registry";
+import {
+  STANDARD_GIT_HOOKS,
+  STANDARD_HOOK_MAP,
+  validateHookName,
+} from "./hooksCatalog";
 import type {
   Snapshot,
   Commit,
@@ -33,6 +38,8 @@ import type {
   ReviewComment,
   ReviewCommentSide,
   ReviewData,
+  GitHookInfo,
+  GitHooksSnapshot,
   ReviewSessionSummary,
   BlameLine,
 } from "./types";
@@ -2444,6 +2451,223 @@ export class Engine {
     }
     return "Done. Repository updated.";
   }
+  private async resolveHooksDir(): Promise<{
+    absDir: string;
+    displayPath: string;
+    configuredHooksPath?: string;
+    isCustomPath: boolean;
+  }> {
+    let configured = "";
+    try {
+      const val = await git.getConfig({
+        fs: this.fs,
+        dir: this.dir,
+        path: "core.hooksPath",
+      });
+      if (typeof val === "string") configured = val.trim();
+    } catch {
+      // ignore unset config
+    }
+    if (configured) {
+      const normalized = configured.replace(/^\.\/+/, "").replace(/\/+$/, "");
+      if (
+        normalized &&
+        !normalized.startsWith("/") &&
+        !normalized.includes("\\") &&
+        !normalized.split("/").some((p) => !p || p === "." || p === "..")
+      ) {
+        return {
+          absDir: this.joinPath(this.dir, normalized),
+          displayPath: normalized,
+          configuredHooksPath: configured,
+          isCustomPath: true,
+        };
+      }
+      return {
+        absDir: this.joinPath(this.dir, ".git/hooks"),
+        displayPath: configured,
+        configuredHooksPath: configured,
+        isCustomPath: true,
+      };
+    }
+    return {
+      absDir: this.joinPath(this.dir, ".git/hooks"),
+      displayPath: ".git/hooks",
+      isCustomPath: false,
+    };
+  }
+
+  private async readHookText(filePath: string): Promise<string | null> {
+    try {
+      const raw = await this.p.readFile(filePath);
+      return new TextDecoder().decode(raw);
+    } catch {
+      return null;
+    }
+  }
+
+  async listHooks(): Promise<GitHooksSnapshot> {
+    const { absDir, displayPath, configuredHooksPath, isCustomPath } =
+      await this.resolveHooksDir();
+    let entries: string[] = [];
+    try {
+      entries = (await this.p.readdir(absDir)) as string[];
+    } catch {
+      entries = [];
+    }
+    const entrySet = new Set(entries);
+    const knownNames = new Set<string>(STANDARD_GIT_HOOKS.map((h) => h.name));
+    const discoveredCustom: string[] = [];
+    for (const entry of entries) {
+      if (entry.startsWith(".")) continue;
+      let base = entry;
+      if (base.endsWith(".sample")) base = base.slice(0, -".sample".length);
+      else if (base.endsWith(".disabled"))
+        base = base.slice(0, -".disabled".length);
+      if (!base || knownNames.has(base)) continue;
+      try {
+        validateHookName(base);
+        if (!discoveredCustom.includes(base)) discoveredCustom.push(base);
+      } catch {
+        // Ignore non-hook filenames
+      }
+    }
+    discoveredCustom.sort();
+
+    const orderedNames = [
+      ...STANDARD_GIT_HOOKS.map((h) => h.name),
+      ...discoveredCustom,
+    ];
+    const hooks: GitHookInfo[] = [];
+    for (const name of orderedNames) {
+      const activeFile = this.joinPath(absDir, name);
+      const disabledFile = this.joinPath(absDir, `${name}.disabled`);
+      const sampleFile = this.joinPath(absDir, `${name}.sample`);
+
+      const hasActive = entrySet.has(name);
+      const hasDisabled = !hasActive && entrySet.has(`${name}.disabled`);
+      const hasSample = entrySet.has(`${name}.sample`);
+
+      let content = "";
+      if (hasActive) {
+        content = (await this.readHookText(activeFile)) ?? "";
+      } else if (hasDisabled) {
+        content = (await this.readHookText(disabledFile)) ?? "";
+      }
+      const sampleContent = hasSample
+        ? ((await this.readHookText(sampleFile)) ?? undefined)
+        : undefined;
+
+      const exists = hasActive || hasDisabled;
+      const enabled = hasActive;
+      const relPath = `${displayPath}/${hasDisabled ? `${name}.disabled` : name}`;
+      hooks.push({
+        name,
+        exists,
+        enabled,
+        hasSample,
+        content,
+        ...(sampleContent !== undefined ? { sampleContent } : {}),
+        path: relPath,
+        size: exists ? new TextEncoder().encode(content).byteLength : 0,
+        isCustom: !STANDARD_HOOK_MAP.has(name),
+      });
+    }
+    return {
+      hooksPath: displayPath,
+      ...(configuredHooksPath ? { configuredHooksPath } : {}),
+      isCustomPath,
+      hooks,
+    };
+  }
+
+  async saveHook(
+    rawName: string,
+    content: string,
+    enabled = true,
+  ): Promise<GitHooksSnapshot> {
+    const name = validateHookName(rawName);
+    const { absDir } = await this.resolveHooksDir();
+    await this.mkdir(absDir);
+    const activeFile = this.joinPath(absDir, name);
+    const disabledFile = this.joinPath(absDir, `${name}.disabled`);
+    const normalized = content.endsWith("\n") ? content : content + "\n";
+    if (enabled) {
+      await this.write(activeFile, normalized);
+      if (await this.exists(disabledFile)) {
+        await this.p.unlink(disabledFile);
+      }
+    } else {
+      await this.write(disabledFile, normalized);
+      if (await this.exists(activeFile)) {
+        await this.p.unlink(activeFile);
+      }
+    }
+    return this.listHooks();
+  }
+
+  async toggleHook(
+    rawName: string,
+    enabled: boolean,
+  ): Promise<GitHooksSnapshot> {
+    const name = validateHookName(rawName);
+    const { absDir } = await this.resolveHooksDir();
+    const activeFile = this.joinPath(absDir, name);
+    const disabledFile = this.joinPath(absDir, `${name}.disabled`);
+    const activeContent = await this.readHookText(activeFile);
+    const disabledContent = await this.readHookText(disabledFile);
+    if (activeContent === null && disabledContent === null) {
+      throw Error(`Hook "${name}" does not exist yet.`);
+    }
+    const content = activeContent ?? disabledContent ?? "";
+    return this.saveHook(name, content, enabled);
+  }
+
+  async deleteHook(rawName: string): Promise<GitHooksSnapshot> {
+    const name = validateHookName(rawName);
+    const { absDir } = await this.resolveHooksDir();
+    const activeFile = this.joinPath(absDir, name);
+    const disabledFile = this.joinPath(absDir, `${name}.disabled`);
+    if (await this.exists(activeFile)) {
+      await this.p.unlink(activeFile);
+    }
+    if (await this.exists(disabledFile)) {
+      await this.p.unlink(disabledFile);
+    }
+    return this.listHooks();
+  }
+
+  async setHooksPath(rawPath: string | null): Promise<GitHooksSnapshot> {
+    const trimmed = (rawPath || "").trim();
+    if (!trimmed) {
+      await git.setConfig({
+        fs: this.fs,
+        dir: this.dir,
+        path: "core.hooksPath",
+        value: undefined,
+      });
+    } else {
+      const normalized = trimmed.replace(/^\.\/+/, "").replace(/\/+$/, "");
+      if (
+        !normalized ||
+        normalized.startsWith("/") ||
+        normalized.includes("\\") ||
+        normalized.split("/").some((p) => !p || p === "." || p === "..")
+      ) {
+        throw Error(
+          "Use a relative repository directory path for core.hooksPath (e.g. .githooks).",
+        );
+      }
+      await git.setConfig({
+        fs: this.fs,
+        dir: this.dir,
+        path: "core.hooksPath",
+        value: normalized,
+      });
+    }
+    return this.listHooks();
+  }
+
   async run(method: string, args: any[]) {
     const allowed = [
       "list",
@@ -2480,6 +2704,11 @@ export class Engine {
       "deleteReviewComment",
       "recollectReview",
       "blame",
+      "listHooks",
+      "saveHook",
+      "toggleHook",
+      "deleteHook",
+      "setHooksPath",
     ];
     if (!allowed.includes(method)) throw Error("Unknown operation");
     return (this as any)[method](...args);

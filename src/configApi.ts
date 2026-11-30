@@ -409,6 +409,16 @@ export const GIT_CONFIG_SCHEMA: GitSettingDoc[] = [
     recommendedScope: "global",
   },
   {
+    key: "core.hooksPath",
+    category: "core",
+    label: "Git Hooks Directory",
+    description:
+      "Custom directory where Git looks for hook scripts instead of `.git/hooks` (e.g. `.githooks`). Manage hook scripts visually in the Hooks tab.",
+    type: "string",
+    placeholder: ".githooks",
+    recommendedScope: "local",
+  },
+  {
     key: "core.ignorecase",
     category: "core",
     label: "Case-Insensitive Filesystem",

@@ -74,6 +74,31 @@ export function layout(commits: Commit[]) {
   });
   return nodes;
 }
+export function ancestorCommits(commits: Commit[], tipOid: string): Commit[] {
+  if (!tipOid) return [];
+  const byOid = new Map(commits.map((c) => [c.oid, c]));
+  if (!byOid.has(tipOid)) return [];
+  const reachable = new Set<string>();
+  const stack = [tipOid];
+  while (stack.length > 0) {
+    const oid = stack.pop()!;
+    if (reachable.has(oid)) continue;
+    const c = byOid.get(oid);
+    if (!c) continue;
+    reachable.add(oid);
+    for (const p of c.parents) {
+      if (!reachable.has(p) && byOid.has(p)) {
+        stack.push(p);
+      }
+    }
+  }
+  return commits
+    .filter((c) => reachable.has(c.oid))
+    .map((c) => ({
+      ...c,
+      parents: c.parents.filter((p) => reachable.has(p)),
+    }));
+}
 export function filterCommitGraph(
   commits: Commit[],
   matchingOids: Set<string>,

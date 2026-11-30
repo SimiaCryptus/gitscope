@@ -48,6 +48,7 @@ const READ_ONLY_METHODS = new Set([
   "compareBranches",
   "listReviews",
   "blame",
+  "listHooks",
 ]);
 
 interface QueuedTask {
