@@ -383,7 +383,11 @@ function App() {
   }
 
   function applyUrlStateToSnapshot(snap: Snapshot, urlState: UrlState) {
-    const nextView: ViewName = urlState.view || "History";
+    const rawView: ViewName = urlState.view || "History";
+    const nextView: ViewName = rawView === "Hooks" ? "Config" : rawView;
+    if (rawView === "Hooks") {
+      setConfigInitialCategory("hooks");
+    }
     const resolvedCommit =
       resolveCommitOid(snap.commits, urlState.commit) || snap.head;
     const branchNames = new Set(snap.branches.map((b) => b.name));
@@ -1903,51 +1907,6 @@ function App() {
                   </button>
                 </div>
               )}
-              <div className="graph-legend">
-                {historyMode === "all" && (
-                  <>
-                    <span>
-                      <i className="dot green" />
-                      Ancestry
-                    </span>
-                    <span>
-                      <i className="dot violet" />
-                      Parallel history
-                    </span>
-                  </>
-                )}
-                {historyMode === "branch" && (
-                  <span>
-                    <i className="dot green" />
-                    Ancestry (
-                    {historyRef === "HEAD"
-                      ? s.branch
-                        ? `HEAD · ${s.branch}`
-                        : "HEAD"
-                      : historyRef}
-                    )
-                  </span>
-                )}
-                {historyMode === "compare" && (
-                  <>
-                    <span>
-                      <i className="dot green" />
-                      {compareBranch || "Compare"}
-                    </span>
-                    <span>
-                      <i className="dot red" />
-                      {baseBranch || "Base"}
-                    </span>
-                    {branchComparison?.mergeBase && (
-                      <span>
-                        <i className="dot blue" />
-                        merge-base
-                      </span>
-                    )}
-                  </>
-                )}
-                <span className="muted">Select a commit to inspect →</span>
-              </div>
               <div className="table-header">
                 <span>GRAPH / COMMIT MESSAGE</span>
                 <span>AUTHOR</span>
@@ -2559,84 +2518,92 @@ function App() {
           </div>
 
           <div className="top-actions">
-            {isServerMode && s && (
+            {!isServerMode && (
               <>
+                <input
+                  ref={upload}
+                  hidden
+                  type="file"
+                  accept=".zip"
+                  onChange={(e) => {
+                    if (e.target.files?.[0]) importZip(e.target.files[0]);
+                    e.target.value = "";
+                  }}
+                />
                 <button
-                  type="button"
-                  className={
-                    "chat-topbar-btn " + (view === "Chat" ? "active" : "")
+                  className="secondary small"
+                  disabled={busy || offline}
+                  title={
+                    offline
+                      ? "Connect to the internet to clone SimiaCryptus repositories"
+                      : "Browse and clone SimiaCryptus GitHub repositories via CORS proxy"
                   }
-                  title="Open realtime Git Chat sessions"
-                  onClick={() => go(view === "Chat" ? "History" : "Chat")}
+                  onClick={openCloneModal}
                 >
-                  <Sparkles size={14} />
-                  Chat
-                </button>
-                <button
-                  type="button"
-                  className={
-                    "chat-topbar-btn " + (view === "Config" ? "active" : "")
-                  }
-                  title="Open Git & AI Configuration"
-                  onClick={() => go(view === "Config" ? "History" : "Config")}
-                >
-                  <Settings2 size={14} />
-                  Config
+                  <CloudDownload size={14} />
+                  Clone SimiaCryptus
                 </button>
               </>
             )}
-            {s && (
-              <div className="review-topbar-group">
+            {s?.remote?.url && (
+              <button
+                className="secondary small"
+                disabled={busy || (!isServerMode && offline)}
+                title={`Fetch updates from ${s.remote.url}`}
+                onClick={async () => {
+                  const res = await run("fetchRemote", { proxyBase });
+                  if (res) setToast("Fetched latest updates from origin.");
+                }}
+              >
+                <RefreshCw size={14} />
+                Fetch
+              </button>
+            )}
+            {!isServerMode && (
+              <button
+                className="secondary small"
+                disabled={busy || !supportsLocalFs}
+                title={
+                  supportsLocalFs
+                    ? "Open a local Git repository directly from disk"
+                    : "Direct local folder access requires Chrome, Edge, or Brave"
+                }
+                onClick={openLocalFolder}
+              >
+                <FolderOpen size={14} />
+                Open Folder
+              </button>
+            )}
+            {(s?.backend === "local-fs" || s?.backend === "server") && (
+              <button
+                className="secondary small"
+                disabled={busy}
+                title="Reload repository state from disk"
+                onClick={() => run("refresh")}
+              >
+                <RefreshCw size={14} />
+                Refresh
+              </button>
+            )}
+            {!isServerMode && (
+              <>
                 <button
-                  type="button"
-                  className={
-                    "review-trigger-btn " + (activeReviewSession ? "active" : "")
-                  }
+                  className="secondary small"
                   disabled={busy}
-                  title={
-                    activeReviewSession
-                      ? `Active review session: ${activeReviewSession} (${reviewSessionRef(activeReviewSession)})`
-                      : "Start or resume a named review session"
-                  }
-                  onClick={() => {
-                    setReviewNameInput("");
-                    setModal("review");
-                  }}
+                  onClick={() => upload.current?.click()}
                 >
-                  <MessageSquareText size={14} />
-                  {activeReviewSession
-                    ? `Review: ${activeReviewSession}`
-                    : "Review"}
-                  {(activeReviewSession
-                    ? reviewComments.filter(
-                        (c) => c.session === activeReviewSession,
-                      ).length
-                    : reviewComments.length) > 0 && (
-                    <span className="review-count-pill">
-                      {activeReviewSession
-                        ? reviewComments.filter(
-                            (c) => c.session === activeReviewSession,
-                          ).length
-                        : reviewComments.length}
-                    </span>
-                  )}
+                  <Upload size={14} />
+                  Import ZIP
                 </button>
-                {activeReviewSession && (
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label="End review session"
-                    title="End active review session"
-                    onClick={() => {
-                      const ended = activeReviewSession;
-                      activateReviewSession(null);
-                      setToast(`Ended review session “${ended}”.`);
-                    }}
-                  >
-                    <X size={15} />
-                  </button>
-                )}
-              </div>
+                <button
+                  className="primary small"
+                  disabled={busy || !s}
+                  onClick={backup}
+                >
+                  <Download size={14} />
+                  Export backup
+                </button>
+              </>
             )}
             {installPrompt && !installed && (
               <button
@@ -2705,98 +2672,6 @@ function App() {
           </div>
         </header>
         <main>
-          <div className="page-title">
-            <h1>{view}</h1>
-            <div className="toolbar">
-              {!isServerMode && (
-                <>
-                  <input
-                    ref={upload}
-                    hidden
-                    type="file"
-                    accept=".zip"
-                    onChange={(e) => {
-                      if (e.target.files?.[0]) importZip(e.target.files[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                  <button
-                    className="secondary"
-                    disabled={busy || offline}
-                    title={
-                      offline
-                        ? "Connect to the internet to clone SimiaCryptus repositories"
-                        : "Browse and clone SimiaCryptus GitHub repositories via CORS proxy"
-                    }
-                    onClick={openCloneModal}
-                  >
-                    <CloudDownload size={15} />
-                    Clone SimiaCryptus
-                  </button>
-                </>
-              )}
-              {s?.remote?.url && (
-                <button
-                  className="secondary"
-                  disabled={busy || (!isServerMode && offline)}
-                  title={`Fetch updates from ${s.remote.url}`}
-                  onClick={async () => {
-                    const res = await run("fetchRemote", { proxyBase });
-                    if (res) setToast("Fetched latest updates from origin.");
-                  }}
-                >
-                  <RefreshCw size={15} />
-                  Fetch
-                </button>
-              )}
-              {!isServerMode && (
-                <button
-                  className="secondary"
-                  disabled={busy || !supportsLocalFs}
-                  title={
-                    supportsLocalFs
-                      ? "Open a local Git repository directly from disk"
-                      : "Direct local folder access requires Chrome, Edge, or Brave"
-                  }
-                  onClick={openLocalFolder}
-                >
-                  <FolderOpen size={15} />
-                  Open Folder
-                </button>
-              )}
-              {(s?.backend === "local-fs" || s?.backend === "server") && (
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  title="Reload repository state from disk"
-                  onClick={() => run("refresh")}
-                >
-                  <RefreshCw size={15} />
-                  Refresh
-                </button>
-              )}
-              {!isServerMode && (
-                <>
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => upload.current?.click()}
-                  >
-                    <Upload size={15} />
-                    Import ZIP
-                  </button>
-                  <button
-                    className="primary"
-                    disabled={busy || !s}
-                    onClick={backup}
-                  >
-                    <Download size={15} />
-                    Export backup
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
           {activeReviewSession && (
             <div className="review-active-banner" role="status">
               <div className="review-active-banner-info">
@@ -2962,11 +2837,14 @@ function App() {
                     }}
                   />
                 )}
-                {view === "Hooks" && (
-                  <Hooks key={s.id} snapshot={s} onToast={setToast} />
-                )}
                 {view === "Terminal" && (
-                  <Terminal key={s.id} run={run} busy={busy} />
+                  <Terminal
+                    key={s.id}
+                    snapshot={s}
+                    isServerMode={isServerMode}
+                    run={run}
+                    busy={busy}
+                  />
                 )}
                 {view === "Chat" && (
                   <Chat
@@ -2996,8 +2874,13 @@ function App() {
                 {view === "Config" && (
                   <Config
                     key={s.id}
+                    snapshot={s}
                     isServerMode={isServerMode}
                     repoName={s.name}
+                    initialCategory={configInitialCategory}
+                    onConsumeInitialCategory={() =>
+                      setConfigInitialCategory(undefined)
+                    }
                     onToast={setToast}
                   />
                 )}
