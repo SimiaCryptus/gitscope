@@ -57,7 +57,11 @@ describe("ThemeCAD color themes", () => {
 
     for (const id of ALL_RESOLVED_THEMES) {
       expect(THEME_SWATCHES[id].canvas).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(THEME_SWATCHES[id].canvasSecondary).toMatch(/^#[0-9a-f]{6}$/i);
       expect(THEME_SWATCHES[id].brand).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(THEME_SWATCHES[id].brandSecondary).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(THEME_SWATCHES[id].accent).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(THEME_SWATCHES[id].accentSecondary).toMatch(/^#[0-9a-f]{6}$/i);
     }
   });
 
@@ -89,14 +93,16 @@ describe("ThemeCAD color themes", () => {
 
   it("contains ThemeCAD-solved tokens.css with OKLCH properties for every theme", () => {
     const css = readFileSync(resolve(srcDir, "tokens.css"), "utf-8");
-    expect(css).toMatch(/^\/\* Point-CAD theme — 22 colours, themes:/);
+    expect(css).toMatch(/^\/\* Point-CAD theme — 25 colours, themes:/);
     for (const id of ALL_RESOLVED_THEMES) {
       expect(css).toContain(`[data-theme="${id}"]`);
     }
     expect(css).toContain("@media (prefers-color-scheme: light)");
     for (const token of [
       "--color-canvas",
+      "--color-canvas-secondary",
       "--color-brand",
+      "--color-brand-secondary",
       "--color-surface-0",
       "--color-surface-1",
       "--color-surface-2",
@@ -108,6 +114,7 @@ describe("ThemeCAD color themes", () => {
       "--color-border-subtle",
       "--color-on-brand",
       "--color-accent",
+      "--color-accent-secondary",
       "--color-info",
       "--color-warning",
       "--color-danger",

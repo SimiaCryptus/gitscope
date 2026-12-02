@@ -727,22 +727,46 @@ function ThemeSwatchTile({
         <div className="cfg-theme-preview system" aria-hidden="true">
           <div
             className="cfg-theme-preview-half"
-            style={{ background: darkSwatch.canvas, color: darkSwatch.text }}
+            style={{
+              background: `linear-gradient(135deg, ${darkSwatch.canvas}, ${darkSwatch.canvasSecondary})`,
+              color: darkSwatch.text,
+            }}
           >
             <span className="cfg-theme-preview-aa">Aa</span>
             <span className="cfg-theme-preview-dots">
-              <span style={{ background: darkSwatch.brand }} />
-              <span style={{ background: darkSwatch.accent }} />
+              <span
+                className="cfg-theme-preview-grad-pill"
+                style={{
+                  background: `linear-gradient(135deg, ${darkSwatch.brand}, ${darkSwatch.brandSecondary})`,
+                }}
+              />
+              <span
+                style={{
+                  background: `linear-gradient(135deg, ${darkSwatch.accent}, ${darkSwatch.accentSecondary})`,
+                }}
+              />
             </span>
           </div>
           <div
             className="cfg-theme-preview-half"
-            style={{ background: lightSwatch.canvas, color: lightSwatch.text }}
+            style={{
+              background: `linear-gradient(135deg, ${lightSwatch.canvas}, ${lightSwatch.canvasSecondary})`,
+              color: lightSwatch.text,
+            }}
           >
             <span className="cfg-theme-preview-aa">Aa</span>
             <span className="cfg-theme-preview-dots">
-              <span style={{ background: lightSwatch.brand }} />
-              <span style={{ background: lightSwatch.accent }} />
+              <span
+                className="cfg-theme-preview-grad-pill"
+                style={{
+                  background: `linear-gradient(135deg, ${lightSwatch.brand}, ${lightSwatch.brandSecondary})`,
+                }}
+              />
+              <span
+                style={{
+                  background: `linear-gradient(135deg, ${lightSwatch.accent}, ${lightSwatch.accentSecondary})`,
+                }}
+              />
             </span>
           </div>
         </div>
@@ -750,17 +774,31 @@ function ThemeSwatchTile({
         swatch && (
           <div
             className="cfg-theme-preview"
-            style={{ background: swatch.canvas, color: swatch.text }}
+            style={{
+              background: `linear-gradient(135deg, ${swatch.canvas}, ${swatch.canvasSecondary})`,
+              color: swatch.text,
+            }}
             aria-hidden="true"
           >
             <div
               className="cfg-theme-preview-surface"
-              style={{ background: swatch.surface }}
+              style={{
+                background: `linear-gradient(135deg, ${swatch.surface}, ${swatch.canvasSecondary})`,
+              }}
             >
               <span className="cfg-theme-preview-aa">Aa</span>
               <span className="cfg-theme-preview-dots">
-                <span style={{ background: swatch.brand }} />
-                <span style={{ background: swatch.accent }} />
+                <span
+                  className="cfg-theme-preview-grad-pill"
+                  style={{
+                    background: `linear-gradient(135deg, ${swatch.brand}, ${swatch.brandSecondary})`,
+                  }}
+                />
+                <span
+                  style={{
+                    background: `linear-gradient(135deg, ${swatch.accent}, ${swatch.accentSecondary})`,
+                  }}
+                />
               </span>
             </div>
           </div>

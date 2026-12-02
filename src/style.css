@@ -2,23 +2,113 @@
 @import "./tokens.css";
 :root {
   color-scheme: dark;
-  font-family:
+  --font-sans:
+    "Plus Jakarta Sans",
     Inter,
     -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
+  --font-display:
+    "Space Grotesk",
+    "Plus Jakarta Sans",
+    Inter,
+    -apple-system,
+    sans-serif;
+  --font-mono:
+    "JetBrains Mono",
+    "Cascadia Code",
+    "SFMono-Regular",
+    Consolas,
+    monospace;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-med: 220ms;
+  --dur-slow: 340ms;
+
+  font-family: var(--font-sans);
   color: var(--color-text);
   background: var(--color-canvas);
   font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   font-size: 13px;
   font-weight: 400;
 
   /* Translucent chrome & elevation derived from ThemeCAD tokens */
-  --color-topbar-bg: color-mix(in oklch, var(--color-surface-1) 92%, transparent);
-  --color-popover-bg: color-mix(in oklch, var(--color-surface-1) 97%, transparent);
+  --color-topbar-bg: color-mix(in oklch, var(--color-surface-1) 90%, transparent);
+  --color-popover-bg: color-mix(in oklch, var(--color-surface-1) 96%, transparent);
   --color-scrim: rgba(0, 0, 0, 0.62);
   --color-shadow: rgba(0, 0, 0, 0.55);
+
+  /* Theme-defined OKLCH gradients powered by ThemeCAD secondary tokens */
+  --grad-brand: linear-gradient(
+    135deg in oklch,
+    var(--color-brand),
+    var(--color-brand-secondary)
+  );
+  --grad-brand-hover: linear-gradient(
+    135deg in oklch,
+    var(--color-brand-hover),
+    color-mix(in oklch, var(--color-brand-secondary) 86%, var(--color-text-strong))
+  );
+  --grad-brand-soft: linear-gradient(
+    135deg in oklch,
+    var(--color-brand-surface),
+    color-mix(in oklch, var(--color-brand-secondary) 16%, var(--color-surface-1))
+  );
+  --grad-accent: linear-gradient(
+    135deg in oklch,
+    var(--color-accent),
+    var(--color-accent-secondary)
+  );
+  --grad-accent-soft: linear-gradient(
+    135deg in oklch,
+    var(--color-accent-surface),
+    color-mix(in oklch, var(--color-accent-secondary) 16%, var(--color-surface-1))
+  );
+  --grad-canvas:
+    radial-gradient(
+      900px 520px at 8% -6%,
+      color-mix(in oklch, var(--color-brand) 10%, transparent),
+      transparent 68%
+    ),
+    radial-gradient(
+      820px 540px at 92% 4%,
+      color-mix(in oklch, var(--color-accent) 11%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(
+      165deg in oklch,
+      var(--color-canvas) 0%,
+      var(--color-canvas-secondary) 100%
+    );
+  --grad-surface: linear-gradient(
+    160deg in oklch,
+    var(--color-surface-1),
+    color-mix(in oklch, var(--color-canvas-secondary) 48%, var(--color-surface-1))
+  );
+  --grad-surface-elevated: linear-gradient(
+    145deg in oklch,
+    var(--color-surface-2),
+    color-mix(in oklch, var(--color-canvas-secondary) 36%, var(--color-surface-1))
+  );
+  --grad-topbar: linear-gradient(
+    95deg in oklch,
+    color-mix(in oklch, var(--color-surface-1) 92%, transparent),
+    color-mix(in oklch, var(--color-canvas-secondary) 88%, transparent)
+  );
+  --grad-hairline: linear-gradient(
+    90deg in oklch,
+    color-mix(in oklch, var(--color-brand) 55%, transparent),
+    color-mix(in oklch, var(--color-brand-secondary) 48%, transparent) 38%,
+    color-mix(in oklch, var(--color-accent) 42%, transparent) 72%,
+    transparent
+  );
+  --glow-brand: 0 6px 20px -4px color-mix(in oklch, var(--color-brand) 36%, transparent);
+  --glow-accent: 0 6px 20px -4px color-mix(in oklch, var(--color-accent) 30%, transparent);
 
   /* Legacy GitScope aliases */
   --green: var(--color-brand);
@@ -34,6 +124,22 @@
     --color-popover-bg: color-mix(in oklch, var(--color-surface-0) 97%, transparent);
     --color-scrim: color-mix(in oklch, var(--color-text-strong) 34%, transparent);
     --color-shadow: color-mix(in oklch, var(--color-text-strong) 16%, transparent);
+    --grad-topbar: linear-gradient(
+      95deg in oklch,
+      color-mix(in oklch, var(--color-surface-0) 92%, transparent),
+      color-mix(in oklch, var(--color-canvas-secondary) 82%, transparent)
+    );
+    --grad-surface: linear-gradient(
+      160deg in oklch,
+      var(--color-surface-0),
+      color-mix(in oklch, var(--color-surface-1) 82%, var(--color-canvas-secondary))
+    );
+    --grad-surface-elevated: linear-gradient(
+      145deg in oklch,
+      var(--color-surface-0),
+      color-mix(in oklch, var(--color-surface-2) 65%, var(--color-canvas-secondary))
+    );
+    --glow-brand: 0 6px 18px -4px color-mix(in oklch, var(--color-brand) 28%, transparent);
   }
 }
 [data-theme="light"],
@@ -47,12 +153,34 @@
   --color-popover-bg: color-mix(in oklch, var(--color-surface-0) 97%, transparent);
   --color-scrim: color-mix(in oklch, var(--color-text-strong) 34%, transparent);
   --color-shadow: color-mix(in oklch, var(--color-text-strong) 16%, transparent);
+  --grad-topbar: linear-gradient(
+    95deg in oklch,
+    color-mix(in oklch, var(--color-surface-0) 92%, transparent),
+    color-mix(in oklch, var(--color-canvas-secondary) 82%, transparent)
+  );
+  --grad-surface: linear-gradient(
+    160deg in oklch,
+    var(--color-surface-0),
+    color-mix(in oklch, var(--color-surface-1) 82%, var(--color-canvas-secondary))
+  );
+  --grad-surface-elevated: linear-gradient(
+    145deg in oklch,
+    var(--color-surface-0),
+    color-mix(in oklch, var(--color-surface-2) 65%, var(--color-canvas-secondary))
+  );
+  --glow-brand: 0 6px 18px -4px color-mix(in oklch, var(--color-brand) 28%, transparent);
 }
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
+  background: var(--grad-canvas);
+  background-attachment: fixed;
+  color: var(--color-text);
+  transition:
+    background-color var(--dur-slow) var(--ease-out),
+    color var(--dur-med) var(--ease-out);
 }
 button,
 input,
@@ -81,6 +209,13 @@ button {
   align-items: center;
   justify-content: center;
   gap: 7px;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
 }
 button:disabled {
   opacity: 0.38;
@@ -92,6 +227,7 @@ button:hover:not(:disabled) {
 a {
   color: inherit;
   text-decoration: none;
+  transition: color var(--dur-fast) var(--ease-out);
 }
 h1,
 h2,
@@ -101,7 +237,10 @@ p {
   margin: 0;
 }
 h1,
-h2,
+h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
 h3 {
   font-weight: 600;
 }
@@ -110,7 +249,7 @@ pre,
 .eyebrow,
 .nav-label,
 .code-label {
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-mono);
 }
 pre {
   margin: 0;
@@ -122,9 +261,17 @@ select {
   background: var(--color-surface-0);
   color: var(--color-text);
   border: 1px solid var(--color-border-subtle);
-  border-radius: 5px;
+  border-radius: 6px;
   padding: 10px 12px;
   min-width: 0;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+input:focus,
+select:focus {
+  border-color: var(--color-brand-border);
 }
 input::placeholder {
   color: var(--color-text-muted);
@@ -163,8 +310,21 @@ svg {
   justify-content: space-between;
   align-items: center;
   gap: 14px;
-  background: var(--color-topbar-bg);
-  backdrop-filter: blur(12px);
+  background: var(--grad-topbar);
+  backdrop-filter: blur(16px) saturate(135%);
+  transition:
+    background var(--dur-slow) var(--ease-out),
+    border-color var(--dur-med) var(--ease-out);
+}
+.topbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--grad-hairline);
+  pointer-events: none;
 }
 .topbar-left {
   display: flex;
@@ -196,33 +356,49 @@ svg {
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
-  background: var(--color-brand-surface);
-  border: 1px solid var(--color-brand-border);
-  color: var(--green);
+  border-radius: 7px;
+  background: var(--grad-brand);
+  border: 1px solid color-mix(in oklch, var(--color-brand) 65%, var(--color-brand-secondary));
+  color: var(--color-on-brand);
+  box-shadow: var(--glow-brand);
+  transition:
+    transform var(--dur-med) var(--ease-spring),
+    box-shadow var(--dur-med) var(--ease-out);
+}
+.brand-trigger:hover .brand-mark,
+.brand-trigger.open .brand-mark {
+  transform: scale(1.06) rotate(-3deg);
 }
 .brand-wordmark {
+  font-family: var(--font-display);
   font-size: 19px;
-  font-weight: 750;
-  letter-spacing: -0.8px;
+  font-weight: 700;
+  letter-spacing: -0.7px;
   color: var(--color-text-strong);
 }
 .brand-wordmark > span {
-  font-weight: 450;
-  color: var(--color-text);
+  font-weight: 500;
+  background: var(--grad-brand);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 .brand-view-pill {
   font-size: 10px;
+  font-weight: 600;
   color: var(--color-brand);
-  background: var(--color-surface-2);
+  background: var(--grad-brand-soft);
   border: 1px solid var(--color-brand-border);
   border-radius: 999px;
   padding: 2px 8px;
   margin-left: 2px;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
 }
 .brand-chevron {
   color: var(--color-text-muted);
-  transition: transform 0.15s ease;
+  transition: transform var(--dur-med) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 .brand-chevron.open {
   transform: rotate(180deg);
@@ -234,15 +410,17 @@ svg {
   left: 0;
   width: 232px;
   z-index: 65;
-  background: var(--color-popover-bg);
-  backdrop-filter: blur(16px);
+  background: var(--grad-surface-elevated);
+  backdrop-filter: blur(18px) saturate(130%);
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: 11px;
   padding: 12px 10px 10px;
   box-shadow: 0 22px 54px var(--color-shadow);
   display: flex;
   flex-direction: column;
   gap: 6px;
+  transform-origin: top left;
+  animation: popoverIn var(--dur-med) var(--ease-out);
 }
 .nav-label {
   color: var(--color-text-muted);
@@ -266,12 +444,13 @@ svg {
 }
 .floating-nav nav button.active {
   color: var(--color-brand);
-  background: var(--color-surface-2);
+  background: var(--grad-brand-soft);
   box-shadow: inset 2px 0 var(--color-brand);
 }
 .floating-nav nav button:not(.active):hover {
   background: var(--color-surface-2);
   color: var(--color-text-strong);
+  transform: translateX(2px);
 }
 .floating-nav nav button em {
   font-size: 9px;
@@ -358,12 +537,12 @@ svg {
 .mode-badge.lab {
   color: var(--color-accent);
   border-color: var(--color-accent-border);
-  background: var(--color-accent-surface);
+  background: var(--grad-accent-soft);
 }
 .mode-badge.local-fs {
   color: var(--color-brand);
   border-color: var(--color-brand-border);
-  background: var(--color-brand-surface);
+  background: var(--grad-brand-soft);
 }
 
 .top-actions {
@@ -391,16 +570,18 @@ svg {
 }
 .install-button {
   border: 1px solid var(--color-brand-border);
-  background: var(--color-brand-surface);
+  background: var(--grad-brand-soft);
   color: var(--color-brand);
   padding: 5px 10px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
 }
 .install-button:hover:not(:disabled) {
-  background: var(--color-brand-surface);
-  color: var(--color-brand);
+  background: var(--grad-brand);
+  color: var(--color-on-brand);
+  transform: translateY(-1px);
+  box-shadow: var(--glow-brand);
 }
 
 /* ── Main content & page header ── */
@@ -431,27 +612,38 @@ main {
 .primary,
 .secondary {
   padding: 9px 13px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
 .primary {
-  background: var(--green);
+  background: var(--grad-brand);
   color: var(--color-on-brand);
-  border: 1px solid var(--green);
+  border: 1px solid color-mix(in oklch, var(--color-brand) 65%, var(--color-brand-secondary));
+  box-shadow: 0 2px 10px -2px color-mix(in oklch, var(--color-brand) 28%, transparent);
 }
 .primary:hover:not(:disabled) {
-  background: var(--color-brand-hover);
+  background: var(--grad-brand-hover);
   color: var(--color-on-brand);
+  transform: translateY(-1px);
+  box-shadow: var(--glow-brand);
+}
+.primary:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
 }
 .secondary {
-  background: var(--color-surface-2);
+  background: var(--grad-surface-elevated);
   border: 1px solid var(--color-border);
   color: var(--color-text);
 }
 .secondary:hover:not(:disabled) {
   background: var(--color-surface-3);
+  border-color: color-mix(in oklch, var(--color-brand) 42%, var(--color-border));
+  transform: translateY(-1px);
+}
+.secondary:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
 }
 .small {
   padding: 6px 9px;
@@ -465,16 +657,20 @@ main {
   align-items: center;
   gap: 14px;
   padding: 14px 18px;
-  border-radius: 7px;
-  border: 1px solid var(--color-border);
-  background: linear-gradient(100deg, var(--color-surface-2), var(--color-surface-1) 65%, var(--color-surface-1));
+  border-radius: 9px;
+  border: 1px solid var(--color-brand-border);
+  background: var(--grad-brand-soft);
   margin-bottom: 18px;
+  transition:
+    border-color var(--dur-med) var(--ease-out),
+    box-shadow var(--dur-med) var(--ease-out);
 }
 .lab-icon {
-  background: var(--color-brand-surface);
+  background: var(--grad-brand);
   border-radius: 8px;
   padding: 9px;
-  color: var(--color-brand);
+  color: var(--color-on-brand);
+  box-shadow: var(--glow-brand);
 }
 .lab-banner b {
   font-size: 12px;
@@ -509,8 +705,17 @@ main {
   gap: 14px;
   padding: 13px 14px;
   border: 1px solid var(--border);
-  border-radius: 7px;
-  background: linear-gradient(120deg, var(--color-surface-1), var(--color-surface-1));
+  border-radius: 9px;
+  background: var(--grad-surface);
+  transition:
+    transform var(--dur-med) var(--ease-out),
+    border-color var(--dur-med) var(--ease-out),
+    box-shadow var(--dur-med) var(--ease-out);
+}
+.metrics > div:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-border);
+  box-shadow: 0 10px 26px -12px var(--color-shadow);
 }
 .metric-icon {
   width: 34px;
@@ -518,26 +723,38 @@ main {
   display: grid;
   place-items: center;
   border: 1px solid var(--color-brand-border);
-  background: var(--color-surface-2);
+  background: var(--grad-brand-soft);
   border-radius: 8px;
   color: var(--color-brand);
+  transition: transform var(--dur-med) var(--ease-spring);
+}
+.metrics > div:hover .metric-icon {
+  transform: scale(1.06);
 }
 .metric-icon svg {
   width: 18px;
 }
 .metric-icon.purple {
-  background: var(--color-accent-surface);
+  background: var(--grad-accent-soft);
   border-color: var(--color-accent-border);
   color: var(--color-accent);
 }
 .metric-icon.blue {
-  background: var(--color-surface-2);
-  border-color: var(--color-border);
+  background: linear-gradient(
+    135deg in oklch,
+    color-mix(in oklch, var(--color-info) 20%, var(--color-surface-2)),
+    var(--color-surface-2)
+  );
+  border-color: color-mix(in oklch, var(--color-info) 45%, var(--color-border-subtle));
   color: var(--color-info);
 }
 .metric-icon.orange {
-  background: var(--color-surface-2);
-  border-color: var(--color-border);
+  background: linear-gradient(
+    135deg in oklch,
+    color-mix(in oklch, var(--color-warning) 20%, var(--color-surface-2)),
+    var(--color-surface-2)
+  );
+  border-color: color-mix(in oklch, var(--color-warning) 45%, var(--color-border-subtle));
   color: var(--color-warning);
 }
 .metrics small {
@@ -549,10 +766,12 @@ main {
   display: flex;
   align-items: center;
   gap: 10px;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
   font-size: 24px;
-  letter-spacing: -1px;
+  letter-spacing: -0.8px;
   margin-top: 5px;
-  font-weight: 550;
+  font-weight: 600;
 }
 .metrics strong span {
   font-size: 9px;
@@ -687,20 +906,31 @@ main {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
+  border-radius: 9px;
+  background: var(--grad-surface);
   overflow: hidden;
-  transition: border-color 0.15s ease;
+  transition:
+    border-color var(--dur-med) var(--ease-out),
+    box-shadow var(--dur-med) var(--ease-out),
+    background var(--dur-slow) var(--ease-out);
+}
+.dock-panel:hover {
+  border-color: color-mix(in oklch, var(--color-border) 72%, var(--color-border-subtle));
 }
 .dock-panel.is-dragging {
   opacity: 0.55;
   border-color: var(--green);
+  box-shadow: var(--glow-brand);
 }
 .dock-panel-header {
   min-height: 44px;
   padding: 6px 12px;
   border-bottom: 1px solid var(--border);
-  background: var(--color-surface-1);
+  background: linear-gradient(
+    90deg in oklch,
+    var(--color-surface-1),
+    color-mix(in oklch, var(--color-canvas-secondary) 55%, var(--color-surface-1))
+  );
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -708,6 +938,7 @@ main {
   flex-shrink: 0;
   cursor: grab;
   user-select: none;
+  transition: background var(--dur-med) var(--ease-out);
 }
 .dock-panel-header:active {
   cursor: grabbing;
@@ -788,6 +1019,7 @@ main {
   flex-shrink: 0;
 }
 .inspector-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -799,12 +1031,31 @@ main {
   border-radius: 0;
   white-space: nowrap;
 }
+.inspector-tab::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--grad-brand);
+  transform: scaleX(0);
+  opacity: 0;
+  transition:
+    transform var(--dur-med) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
 .inspector-tab:hover {
   color: var(--color-text-strong);
 }
 .inspector-tab.active {
   color: var(--color-brand);
-  border-bottom-color: var(--green);
+  border-bottom-color: transparent;
+}
+.inspector-tab.active::after {
+  transform: scaleX(1);
+  opacity: 1;
 }
 .inspector-tab-count {
   font-size: 9px;
@@ -838,12 +1089,17 @@ main {
 .dock-drop-overlay {
   position: absolute;
   pointer-events: none;
-  background: color-mix(in oklch, var(--color-brand) 14%, transparent);
+  background: linear-gradient(
+    135deg in oklch,
+    color-mix(in oklch, var(--color-brand) 16%, transparent),
+    color-mix(in oklch, var(--color-brand-secondary) 14%, transparent)
+  );
   border: 2px solid var(--green);
-  border-radius: 6px;
+  border-radius: 8px;
   z-index: 20;
   display: grid;
   place-items: center;
+  animation: dropZoneIn var(--dur-fast) var(--ease-out);
 }
 .dock-drop-overlay span {
   background: var(--color-brand-surface);
@@ -920,9 +1176,12 @@ main {
 /* ── Shared panel & graph styles ── */
 .panel {
   border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--panel);
+  border-radius: 9px;
+  background: var(--grad-surface);
   overflow: hidden;
+  transition:
+    border-color var(--dur-med) var(--ease-out),
+    background var(--dur-slow) var(--ease-out);
 }
 .panel-heading {
   min-height: 50px;
@@ -1402,7 +1661,7 @@ main {
   color: var(--color-text-strong);
 }
 .segmented-toggle button.active {
-  background: var(--color-brand-surface);
+  background: var(--grad-brand-soft);
   color: var(--color-brand);
   box-shadow: inset 0 0 0 1px var(--color-brand-border);
 }
@@ -2072,28 +2331,31 @@ footer > span {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: var(--color-brand-surface);
+  background: var(--grad-brand-soft);
   border: 1px solid var(--color-brand-border);
-  border-radius: 7px;
+  border-radius: 9px;
   color: var(--color-brand);
   z-index: 100;
   font-size: 12px;
   max-width: 90vw;
+  box-shadow: 0 18px 46px var(--color-shadow);
+  animation: toastSlideUp var(--dur-med) var(--ease-spring);
 }
 .update-toast {
   bottom: 95px;
 }
 .toast-action {
-  background: var(--color-brand);
+  background: var(--grad-brand);
   color: var(--color-on-brand);
   padding: 5px 10px;
-  border-radius: 4px;
+  border-radius: 5px;
   font-weight: 600;
   font-size: 11px;
 }
 .toast-action:hover:not(:disabled) {
-  background: var(--color-brand-hover);
+  background: var(--grad-brand-hover);
   color: var(--color-on-brand);
+  transform: translateY(-1px);
 }
 .empty {
   padding: 50px 25px;
@@ -2121,24 +2383,38 @@ footer > span {
   position: fixed;
   inset: 0;
   background: var(--color-scrim);
-  backdrop-filter: blur(7px);
+  backdrop-filter: blur(8px);
   z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
+  animation: modalBackdropIn var(--dur-fast) var(--ease-out);
 }
 .modal {
   width: 560px;
   max-width: 100%;
   max-height: 90vh;
   overflow: auto;
-  background: var(--color-surface-1);
+  background: var(--grad-surface);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 34px;
   position: relative;
   box-shadow: 0 30px 100px var(--color-shadow);
+  animation: modalPopIn var(--dur-med) var(--ease-spring);
+}
+.modal::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: var(--grad-brand);
+  opacity: 0.85;
+  pointer-events: none;
 }
 .close {
   position: absolute;
@@ -5288,8 +5564,8 @@ button.blame-sha:hover {
 }
 .cfg-theme-tile.selected {
   border-color: var(--color-brand);
-  background: var(--color-brand-surface);
-  box-shadow: 0 0 0 1px var(--color-brand);
+  background: var(--grad-brand-soft);
+  box-shadow: 0 0 0 1px var(--color-brand), var(--glow-brand);
 }
 .cfg-theme-tile.effective:not(.selected) {
   border-color: var(--color-accent-border);
@@ -5330,6 +5606,7 @@ button.blame-sha:hover {
   justify-content: space-between;
 }
 .cfg-theme-preview-aa {
+  font-family: var(--font-display);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -5344,6 +5621,9 @@ button.blame-sha:hover {
   height: 11px;
   border-radius: 999px;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22);
+}
+.cfg-theme-preview-dots > span.cfg-theme-preview-grad-pill {
+  width: 24px;
 }
 .cfg-theme-tile-meta {
   display: flex;
@@ -5380,7 +5660,7 @@ button.blame-sha:hover {
   width: 18px;
   height: 18px;
   border-radius: 999px;
-  background: var(--color-brand);
+  background: var(--grad-brand);
   color: var(--color-on-brand);
   flex-shrink: 0;
 }
@@ -6089,5 +6369,66 @@ button.blame-sha:hover {
 @media (max-width: 600px) {
   .scope-action-row {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ── UI Transition Keyframes & Reduced Motion ── */
+@keyframes popoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes modalBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes toastSlideUp {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+@keyframes dropZoneIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

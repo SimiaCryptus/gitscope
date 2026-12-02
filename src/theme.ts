@@ -26,9 +26,12 @@ export interface ThemeOption {
 
 export interface ThemeSwatch {
   canvas: string;
+  canvasSecondary: string;
   surface: string;
   brand: string;
+  brandSecondary: string;
   accent: string;
+  accentSecondary: string;
   text: string;
 }
 
@@ -122,93 +125,132 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
 export const THEME_SWATCHES: Record<ResolvedTheme, ThemeSwatch> = {
   dark: {
     canvas: "#101319",
+    canvasSecondary: "#191927",
     surface: "#171d27",
     brand: "#b5f477",
+    brandSecondary: "#4df4d0",
     accent: "#b4a1ea",
+    accentSecondary: "#7eb3f0",
     text: "#d9e1ed",
   },
   synthwave: {
     canvas: "#291257",
+    canvasSecondary: "#4d0a53",
     surface: "#321e6d",
     brand: "#ff47c0",
+    brandSecondary: "#a17aff",
     accent: "#89e1ab",
+    accentSecondary: "#5de1ea",
     text: "#eae5ff",
   },
   cyberAmber: {
     canvas: "#431a02",
+    canvasSecondary: "#551b12",
     surface: "#522600",
     brand: "#fbba00",
+    brandSecondary: "#ff8545",
     accent: "#69bdff",
+    accentSecondary: "#2dcedc",
     text: "#fae8d5",
   },
   nordic: {
     canvas: "#003459",
+    canvasSecondary: "#00475a",
     surface: "#004369",
     brand: "#31e5ea",
+    brandSecondary: "#65c2ff",
     accent: "#ff979e",
+    accentSecondary: "#ffa673",
     text: "#ddf2fe",
   },
   emerald: {
     canvas: "#00351f",
+    canvasSecondary: "#00413c",
     surface: "#004326",
     brand: "#88e97e",
+    brandSecondary: "#31e1d6",
     accent: "#e2a7f6",
+    accentSecondary: "#ff9ec8",
     text: "#ddf1e4",
   },
   crimson: {
     canvas: "#490715",
+    canvasSecondary: "#550c35",
     surface: "#5c1019",
     brand: "#ff7e3d",
+    brandSecondary: "#ff6b85",
     accent: "#54e2e9",
+    accentSecondary: "#6cc4ff",
     text: "#fee4e2",
   },
   highContrast: {
     canvas: "#040406",
+    canvasSecondary: "#0a0b10",
     surface: "#0c0e13",
     brand: "#bafd75",
+    brandSecondary: "#57fbd7",
     accent: "#c2b0fb",
+    accentSecondary: "#8ebfff",
     text: "#eff2f6",
   },
   light: {
     canvas: "#e7eff7",
+    canvasSecondary: "#dee4f7",
     surface: "#d7e4f0",
     brand: "#14720b",
+    brandSecondary: "#006a65",
     accent: "#604694",
+    accentSecondary: "#18599b",
     text: "#121b26",
   },
   warm: {
     canvas: "#eed9bd",
+    canvasSecondary: "#f2c9af",
     surface: "#e7cba8",
     brand: "#006c27",
+    brandSecondary: "#006365",
     accent: "#71377b",
+    accentSecondary: "#862e52",
     text: "#25170a",
   },
   sakura: {
     canvas: "#fcc6dc",
+    canvasSecondary: "#ffb8bc",
     surface: "#f5b5d2",
     brand: "#a2005b",
+    brandSecondary: "#742794",
     accent: "#006c44",
+    accentSecondary: "#405e00",
     text: "#220e1a",
   },
   oceanic: {
     canvas: "#a6e1f1",
+    canvasSecondary: "#8eddd9",
     surface: "#8ed5ec",
     brand: "#0051b0",
+    brandSecondary: "#006775",
     accent: "#934404",
+    accentSecondary: "#8a2e3a",
     text: "#031923",
   },
   solarized: {
     canvas: "#efdca1",
+    canvasSecondary: "#fdc792",
     surface: "#e9cc88",
     brand: "#00666d",
+    brandSecondary: "#005492",
     accent: "#842d5c",
+    accentSecondary: "#663a89",
     text: "#201705",
   },
   lavender: {
     canvas: "#d6ccff",
+    canvasSecondary: "#b1c9ff",
     surface: "#c8befa",
     brand: "#552cba",
+    brandSecondary: "#87137e",
     accent: "#6f5904",
+    accentSecondary: "#764011",
     text: "#151327",
   },
 };

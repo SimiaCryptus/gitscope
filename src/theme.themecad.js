@@ -32,6 +32,13 @@ var accentC     =  0.105  locked      # complementary accent chroma (overridable
 var accentDH    =  164    locked      # brand-to-accent hue offset in degrees
 var tintC       =  0.042  locked      # tinted badge/pill surface chroma
 var tintBorderC =  0.075  locked      # tinted badge/pill border chroma
+var brandSecondaryDH  =  44     locked  # hue offset from brand for primary gradients
+var brandSecondaryDL  = -0.025  locked  # subtle lightness offset from brand
+var brandSecondaryC   =  0.145  locked  # brandSecondary chroma (gamut-safe per theme)
+var accentSecondaryDH = -42     locked  # hue offset from accent for accent gradients
+var canvasSecondaryDH =  24     locked  # hue offset from warmth for ambient surface/canvas gradients
+var canvasSecondaryDL =  0.035  locked  # lightness offset from canvas for secondary canvas/surface
+var canvasSecondaryDC =  0.014  locked  # chroma lift on secondary canvas/surface
 
 # ---- inputs -------------------------------------------------------------
 point canvas      at #101319                 anchor       label "canvas"        # observed body background
@@ -53,9 +60,12 @@ point brandHover    at oklch(92.8% 0.160 131)  derived label "brand-hover"
 point brandSurface  at oklch(28.1% 0.042 131)  derived label "brand-surface"
 point brandBorder   at oklch(42.1% 0.075 131)  derived label "brand-border"
 point onBrand       at oklch(20.0% 0.020 131)  derived label "on-brand"
+point brandSecondary  at oklch(87.3% 0.145 175) derived label "brand-secondary"
 point accent        at oklch(75.3% 0.105 295)  derived label "accent"
+point accentSecondary at oklch(75.3% 0.105 253) derived label "accent-secondary"
 point accentSurface at oklch(28.1% 0.042 295)  derived label "accent-surface"
 point accentBorder  at oklch(42.1% 0.075 295)  derived label "accent-border"
+point canvasSecondary at oklch(22.1% 0.027 285) derived label "canvas-secondary"
 point info          at oklch(79.0% 0.110 246)  derived label "info"
 point warning       at oklch(82.0% 0.105 77)   derived label "warning"
 point danger        at oklch(73.5% 0.135 25)   derived label "danger"
@@ -92,16 +102,28 @@ C brandBorder = tintBorderC
 dL brandSurface brandBorder = tintBorderL
 C onBrand = 0.020
 contrast onBrand brand >= 4.5                note "primary button label on brand fill"
+dH brand brandSecondary = brandSecondaryDH   note "theme-defined secondary brand hue for gradients"
+dL brand brandSecondary = brandSecondaryDL
+C brandSecondary = brandSecondaryC
+contrast onBrand brandSecondary >= 4.5       note "primary button label contrast across brand gradient"
 
 # ---- accent (complementary) family --------------------------------------
 dH brand accent = accentDH                   note "hue offset from brand (default 164 deg: #b5f477 -> #b69bff)"
 C accent = accentC
 contrast accent canvas >= 4.5                note "AA complementary accent legibility"
+dH accent accentSecondary = accentSecondaryDH note "theme-defined secondary accent hue for gradients"
+C accentSecondary = accentC
+contrast accentSecondary canvas >= 4.5       note "AA secondary accent legibility"
 lock H accent accentSurface accentBorder
 C accentSurface = tintC
 dL canvas accentSurface = tintStepL
 C accentBorder = tintBorderC
 dL accentSurface accentBorder = tintBorderL
+
+# ---- ambient secondary canvas/surface gradient stop ---------------------
+dH warmth canvasSecondary = canvasSecondaryDH note "theme-defined secondary canvas hue for ambient gradients"
+dL canvas canvasSecondary = canvasSecondaryDL
+dC canvas canvasSecondary = canvasSecondaryDC
 
 # ---- semantic & graph lane colours --------------------------------------
 H info = 246
@@ -146,6 +168,13 @@ theme synthwave {
   var accentDH    =  168
   var tintC       =  0.058
   var tintBorderC =  0.090
+  var brandSecondaryDH  = -54
+  var brandSecondaryDL  = -0.020
+  var brandSecondaryC   =  0.220
+  var accentSecondaryDH =  46
+  var canvasSecondaryDH =  36
+  var canvasSecondaryDL =  0.042
+  var canvasSecondaryDC =  0.016
   # seeds only
   surface0      at oklch(22.3% 0.115 288)
   surface1      at oklch(31.3% 0.129 288)
@@ -160,9 +189,12 @@ theme synthwave {
   brandSurface  at oklch(36.0% 0.058 348)
   brandBorder   at oklch(50.0% 0.090 348)
   onBrand       at oklch(16.0% 0.020 348)
+  brandSecondary  at oklch(70.0% 0.220 294)
   accent        at oklch(84.0% 0.115 156)
+  accentSecondary at oklch(84.0% 0.115 202)
   accentSurface at oklch(36.0% 0.058 156)
   accentBorder  at oklch(50.0% 0.090 156)
+  canvasSecondary at oklch(30.7% 0.131 324)
   info          at oklch(83.0% 0.110 246)
   warning       at oklch(86.0% 0.105 77)
   danger        at oklch(77.0% 0.135 25)
@@ -186,6 +218,13 @@ theme cyberAmber {
   var accentDH    =  160
   var tintC       =  0.070
   var tintBorderC =  0.110
+  var brandSecondaryDH  = -38
+  var brandSecondaryDL  = -0.055
+  var brandSecondaryC   =  0.185
+  var accentSecondaryDH = -40
+  var canvasSecondaryDH = -22
+  var canvasSecondaryDL =  0.038
+  var canvasSecondaryDC =  0.016
   # seeds only
   surface0      at oklch(21.5% 0.068 52)
   surface1      at oklch(30.3% 0.080 52)
@@ -200,9 +239,12 @@ theme cyberAmber {
   brandSurface  at oklch(35.0% 0.070 84)
   brandBorder   at oklch(49.0% 0.110 84)
   onBrand       at oklch(16.0% 0.020 84)
+  brandSecondary  at oklch(77.0% 0.185 46)
   accent        at oklch(78.0% 0.125 244)
+  accentSecondary at oklch(78.0% 0.125 204)
   accentSurface at oklch(35.0% 0.070 244)
   accentBorder  at oklch(49.0% 0.110 244)
+  canvasSecondary at oklch(31.3% 0.088 32)
   info          at oklch(82.0% 0.110 246)
   warning       at oklch(86.0% 0.105 77)
   danger        at oklch(76.0% 0.135 25)
@@ -226,6 +268,13 @@ theme nordic {
   var accentDH    =  178
   var tintC       =  0.068
   var tintBorderC =  0.105
+  var brandSecondaryDH  =  42
+  var brandSecondaryDL  = -0.045
+  var brandSecondaryC   =  0.135
+  var accentSecondaryDH =  34
+  var canvasSecondaryDH = -24
+  var canvasSecondaryDL =  0.040
+  var canvasSecondaryDC =  0.014
   # seeds only
   surface0      at oklch(27.1% 0.085 238)
   surface1      at oklch(36.3% 0.095 238)
@@ -240,9 +289,12 @@ theme nordic {
   brandSurface  at oklch(40.5% 0.068 198)
   brandBorder   at oklch(54.5% 0.105 198)
   onBrand       at oklch(16.0% 0.020 198)
+  brandSecondary  at oklch(79.5% 0.135 240)
   accent        at oklch(82.0% 0.125 16)
+  accentSecondary at oklch(82.0% 0.125 50)
   accentSurface at oklch(40.5% 0.068 16)
   accentBorder  at oklch(54.5% 0.105 16)
+  canvasSecondary at oklch(35.5% 0.099 214)
   info          at oklch(84.0% 0.110 246)
   warning       at oklch(87.0% 0.105 77)
   danger        at oklch(79.0% 0.135 25)
@@ -266,6 +318,13 @@ theme emerald {
   var accentDH    =  175
   var tintC       =  0.068
   var tintBorderC =  0.105
+  var brandSecondaryDH  =  46
+  var brandSecondaryDL  = -0.025
+  var brandSecondaryC   =  0.135
+  var accentSecondaryDH =  36
+  var canvasSecondaryDH =  28
+  var canvasSecondaryDL =  0.040
+  var canvasSecondaryDC =  0.014
   # seeds only
   surface0      at oklch(24.3% 0.078 160)
   surface1      at oklch(33.3% 0.088 160)
@@ -280,9 +339,12 @@ theme emerald {
   brandSurface  at oklch(38.0% 0.068 142)
   brandBorder   at oklch(52.0% 0.105 142)
   onBrand       at oklch(16.0% 0.020 142)
+  brandSecondary  at oklch(82.5% 0.135 188)
   accent        at oklch(81.0% 0.125 317)
+  accentSecondary at oklch(81.0% 0.125 353)
   accentSurface at oklch(38.0% 0.068 317)
   accentBorder  at oklch(52.0% 0.105 317)
+  canvasSecondary at oklch(32.5% 0.092 188)
   info          at oklch(83.0% 0.110 246)
   warning       at oklch(86.0% 0.105 77)
   danger        at oklch(77.0% 0.135 25)
@@ -306,6 +368,13 @@ theme crimson {
   var accentDH    =  158
   var tintC       =  0.075
   var tintBorderC =  0.115
+  var brandSecondaryDH  = -30
+  var brandSecondaryDL  = -0.040
+  var brandSecondaryC   =  0.185
+  var accentSecondaryDH =  40
+  var canvasSecondaryDH = -28
+  var canvasSecondaryDL =  0.040
+  var canvasSecondaryDC =  0.016
   # seeds only
   surface0      at oklch(22.3% 0.095 20)
   surface1      at oklch(31.3% 0.107 20)
@@ -320,9 +389,12 @@ theme crimson {
   brandSurface  at oklch(36.0% 0.075 42)
   brandBorder   at oklch(50.0% 0.115 42)
   onBrand       at oklch(16.0% 0.020 42)
+  brandSecondary  at oklch(72.0% 0.185 12)
   accent        at oklch(84.0% 0.120 200)
+  accentSecondary at oklch(84.0% 0.120 240)
   accentSurface at oklch(36.0% 0.075 200)
   accentBorder  at oklch(50.0% 0.115 200)
+  canvasSecondary at oklch(30.5% 0.111 352)
   info          at oklch(83.0% 0.110 246)
   warning       at oklch(86.0% 0.105 77)
   danger        at oklch(78.0% 0.135 25)
@@ -345,6 +417,13 @@ theme highContrast {
   var textC       = 12.0
   var mutedC      =  7.0
   var borderC     =  4.5
+  var brandSecondaryDH  =  44
+  var brandSecondaryDL  = -0.025
+  var brandSecondaryC   =  0.145
+  var accentSecondaryDH = -40
+  var canvasSecondaryDH =  18
+  var canvasSecondaryDL =  0.040
+  var canvasSecondaryDC =  0.006
   # seeds only
   surface0      at oklch(8.0% 0.005 261)
   surface1      at oklch(16.5% 0.010 261)
@@ -359,9 +438,12 @@ theme highContrast {
   brandSurface  at oklch(22.0% 0.042 131)
   brandBorder   at oklch(40.0% 0.075 131)
   onBrand       at oklch(18.0% 0.020 131)
+  brandSecondary  at oklch(89.5% 0.145 175)
   accent        at oklch(80.0% 0.105 295)
+  accentSecondary at oklch(80.0% 0.105 255)
   accentSurface at oklch(22.0% 0.042 295)
   accentBorder  at oklch(40.0% 0.075 295)
+  canvasSecondary at oklch(15.0% 0.011 279)
   info          at oklch(82.0% 0.110 246)
   warning       at oklch(86.0% 0.105 77)
   danger        at oklch(78.0% 0.135 25)
@@ -385,6 +467,13 @@ theme light {
   var accentDH    =  155
   var tintC       =  0.050
   var tintBorderC =  0.085
+  var brandSecondaryDH  =  48
+  var brandSecondaryDL  = -0.020
+  var brandSecondaryC   =  0.125
+  var accentSecondaryDH = -44
+  var canvasSecondaryDH =  24
+  var canvasSecondaryDL = -0.028
+  var canvasSecondaryDC =  0.012
   # seeds only
   surface0      at oklch(98.0% 0.014 248)
   surface1      at oklch(91.2% 0.022 248)
@@ -399,9 +488,12 @@ theme light {
   brandSurface  at oklch(89.3% 0.050 142)
   brandBorder   at oklch(75.8% 0.085 142)
   onBrand       at oklch(98.0% 0.012 142)
+  brandSecondary  at oklch(46.0% 0.125 190)
   accent        at oklch(46.0% 0.125 297)
+  accentSecondary at oklch(46.0% 0.125 253)
   accentSurface at oklch(89.3% 0.050 297)
   accentBorder  at oklch(75.8% 0.085 297)
+  canvasSecondary at oklch(92.0% 0.026 272)
   info          at oklch(47.0% 0.110 246)
   warning       at oklch(50.0% 0.105 77)
   danger        at oklch(49.0% 0.135 25)
@@ -425,6 +517,13 @@ theme warm {
   var accentDH    =  170
   var tintC       =  0.060
   var tintBorderC =  0.100
+  var brandSecondaryDH  =  44
+  var brandSecondaryDL  = -0.015
+  var brandSecondaryC   =  0.120
+  var accentSecondaryDH =  36
+  var canvasSecondaryDH = -18
+  var canvasSecondaryDL = -0.030
+  var canvasSecondaryDC =  0.014
   # seeds only
   surface0      at oklch(93.9% 0.044 72)
   surface1      at oklch(85.7% 0.056 72)
@@ -439,9 +538,12 @@ theme warm {
   brandSurface  at oklch(84.0% 0.060 152)
   brandBorder   at oklch(70.5% 0.100 152)
   onBrand       at oklch(98.0% 0.012 152)
+  brandSecondary  at oklch(44.0% 0.120 196)
   accent        at oklch(44.0% 0.125 322)
+  accentSecondary at oklch(44.0% 0.125 358)
   accentSurface at oklch(84.0% 0.060 322)
   accentBorder  at oklch(70.5% 0.100 322)
+  canvasSecondary at oklch(86.5% 0.058 54)
   info          at oklch(44.0% 0.110 246)
   warning       at oklch(46.0% 0.105 77)
   danger        at oklch(46.0% 0.135 25)
@@ -465,6 +567,13 @@ theme sakura {
   var accentDH    =  166
   var tintC       =  0.072
   var tintBorderC =  0.115
+  var brandSecondaryDH  = -42
+  var brandSecondaryDL  = -0.020
+  var brandSecondaryC   =  0.175
+  var accentSecondaryDH = -34
+  var canvasSecondaryDH =  26
+  var canvasSecondaryDL = -0.030
+  var canvasSecondaryDC =  0.014
   # seeds only
   surface0      at oklch(92.8% 0.068 350)
   surface1      at oklch(84.0% 0.082 350)
@@ -479,9 +588,12 @@ theme sakura {
   brandSurface  at oklch(82.2% 0.072 356)
   brandBorder   at oklch(68.7% 0.115 356)
   onBrand       at oklch(98.0% 0.012 356)
+  brandSecondary  at oklch(44.0% 0.175 314)
   accent        at oklch(43.0% 0.115 162)
+  accentSecondary at oklch(44.0% 0.115 128)
   accentSurface at oklch(82.2% 0.072 162)
   accentBorder  at oklch(68.7% 0.115 162)
+  canvasSecondary at oklch(85.0% 0.082 16)
   info          at oklch(43.0% 0.110 246)
   warning       at oklch(45.0% 0.105 77)
   danger        at oklch(44.0% 0.135 25)
@@ -505,6 +617,13 @@ theme oceanic {
   var accentDH    =  158
   var tintC       =  0.068
   var tintBorderC =  0.110
+  var brandSecondaryDH  = -46
+  var brandSecondaryDL  =  0.010
+  var brandSecondaryC   =  0.130
+  var accentSecondaryDH = -34
+  var canvasSecondaryDH = -28
+  var canvasSecondaryDL = -0.030
+  var canvasSecondaryDC =  0.014
   # seeds only
   surface0      at oklch(92.3% 0.064 220)
   surface1      at oklch(83.5% 0.078 220)
@@ -519,9 +638,12 @@ theme oceanic {
   brandSurface  at oklch(81.7% 0.068 252)
   brandBorder   at oklch(68.2% 0.110 252)
   onBrand       at oklch(98.0% 0.012 252)
+  brandSecondary  at oklch(45.5% 0.130 206)
   accent        at oklch(44.0% 0.125 50)
+  accentSecondary at oklch(44.0% 0.125 16)
   accentSurface at oklch(81.7% 0.068 50)
   accentBorder  at oklch(68.2% 0.110 50)
+  canvasSecondary at oklch(84.5% 0.078 192)
   info          at oklch(42.0% 0.110 246)
   warning       at oklch(45.0% 0.105 77)
   danger        at oklch(44.0% 0.135 25)
@@ -545,6 +667,13 @@ theme solarized {
   var accentDH    =  152
   var tintC       =  0.068
   var tintBorderC =  0.110
+  var brandSecondaryDH  =  46
+  var brandSecondaryDL  = -0.010
+  var brandSecondaryC   =  0.135
+  var accentSecondaryDH = -42
+  var canvasSecondaryDH = -22
+  var canvasSecondaryDL = -0.030
+  var canvasSecondaryDC =  0.014
   # seeds only
   surface0      at oklch(93.9% 0.078 88)
   surface1      at oklch(85.5% 0.092 88)
@@ -559,9 +688,12 @@ theme solarized {
   brandSurface  at oklch(83.7% 0.068 198)
   brandBorder   at oklch(70.2% 0.110 198)
   onBrand       at oklch(98.0% 0.012 198)
+  brandSecondary  at oklch(43.0% 0.135 244)
   accent        at oklch(44.0% 0.130 350)
+  accentSecondary at oklch(44.0% 0.130 308)
   accentSurface at oklch(83.7% 0.068 350)
   accentBorder  at oklch(70.2% 0.110 350)
+  canvasSecondary at oklch(86.5% 0.092 66)
   info          at oklch(43.0% 0.110 246)
   warning       at oklch(45.0% 0.105 77)
   danger        at oklch(44.0% 0.135 25)
@@ -585,6 +717,13 @@ theme lavender {
   var accentDH    =  164
   var tintC       =  0.072
   var tintBorderC =  0.115
+  var brandSecondaryDH  =  44
+  var brandSecondaryDL  =  0.000
+  var brandSecondaryC   =  0.185
+  var accentSecondaryDH = -36
+  var canvasSecondaryDH = -26
+  var canvasSecondaryDL = -0.030
+  var canvasSecondaryDC =  0.014
   # seeds only
   surface0      at oklch(91.8% 0.070 292)
   surface1      at oklch(83.0% 0.084 292)
@@ -599,9 +738,12 @@ theme lavender {
   brandSurface  at oklch(81.2% 0.072 288)
   brandBorder   at oklch(67.7% 0.115 288)
   onBrand       at oklch(98.0% 0.012 288)
+  brandSecondary  at oklch(44.0% 0.185 332)
   accent        at oklch(43.0% 0.095 92)
+  accentSecondary at oklch(43.0% 0.095 56)
   accentSurface at oklch(81.2% 0.072 92)
   accentBorder  at oklch(67.7% 0.115 92)
+  canvasSecondary at oklch(84.0% 0.084 266)
   info          at oklch(42.0% 0.110 246)
   warning       at oklch(45.0% 0.105 77)
   danger        at oklch(44.0% 0.135 25)
