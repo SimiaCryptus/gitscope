@@ -153,7 +153,7 @@ function SettingCard({
 
   async function handleSave(valOverride?: string) {
     const val = valOverride ?? draft;
-    if (!val.trim() && doc.type !== "string") return;
+    if (!val.trim() && doc.type !== "string" && doc.type !== "multiline") return;
     setSaving(true);
     try {
       await onSave(scope, doc.key, val);
@@ -187,10 +187,18 @@ function SettingCard({
           {resolved.effectiveValue !== undefined ? (
             <span
               className={"cfg-scope-pill " + (resolved.effectiveScope || "")}
-              title={resolved.effectiveOrigin || undefined}
+              title={
+                doc.type === "multiline"
+                  ? `${resolved.effectiveOrigin ? resolved.effectiveOrigin + "\n" : ""}${resolved.effectiveValue}`
+                  : resolved.effectiveOrigin || undefined
+              }
             >
               Effective ({resolved.effectiveScope}):{" "}
-              <code>{resolved.effectiveValue}</code>
+              <code>
+                {resolved.effectiveValue.length > 64 || resolved.effectiveValue.includes("\n")
+                  ? resolved.effectiveValue.replace(/\s+/g, " ").slice(0, 64) + "…"
+                  : resolved.effectiveValue}
+              </code>
             </span>
           ) : doc.defaultValue !== undefined ? (
             <span className="cfg-scope-pill default">
@@ -283,6 +291,51 @@ function SettingCard({
                 Unset
               </button>
             )}
+          </div>
+        ) : doc.type === "multiline" ? (
+          <div className="cfg-textarea-col">
+            <textarea
+              className="cfg-textarea"
+              rows={4}
+              aria-label={doc.label}
+              placeholder={
+                inheritedVal !== undefined
+                  ? `Inherited:\n${inheritedVal}`
+                  : doc.placeholder || doc.defaultValue || "Enter prompt or rubric…"
+              }
+              value={draft}
+              disabled={saving}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && isDirty && draft.trim()) {
+                  e.preventDefault();
+                  handleSave();
+                }
+              }}
+            />
+            <div className="cfg-textarea-actions">
+              <button
+                type="button"
+                className="primary small"
+                disabled={saving || !isDirty || !draft.trim()}
+                onClick={() => handleSave()}
+              >
+                {saving ? <LoaderCircle size={12} className="spin" /> : <Save size={12} />}
+                Save ({scope})
+              </button>
+              {isSetInScope && (
+                <button
+                  type="button"
+                  className="secondary small"
+                  disabled={saving}
+                  onClick={handleUnset}
+                >
+                  <Trash2 size={12} />
+                  Unset
+                </button>
+              )}
+              <span className="cfg-textarea-hint">Ctrl/Cmd+Enter to save</span>
+            </div>
           </div>
         ) : (
           <div className="cfg-input-row">

@@ -88,7 +88,7 @@ export interface GitSettingDoc {
   category: Exclude<SettingCategoryId, "all">;
   label: string;
   description: string;
-  type: "string" | "boolean" | "enum" | "number";
+  type: "string" | "multiline" | "boolean" | "enum" | "number";
   defaultValue?: string;
   placeholder?: string;
   recommendedScope?: ConfigScope;
@@ -102,9 +102,9 @@ export const CONFIG_CATEGORIES: {
 }[] = [
   {
     id: "ai",
-    label: "AI Models & Keys",
+    label: "AI Models & Prompts",
     description:
-      "Configure default LLM model selection and provider API keys via persistent Git config or ephemeral session environment variables.",
+      "Configure default LLM model selection, provider API keys, and custom prompts/rubrics for `git chat commit` and `git chat review`.",
   },
   {
     id: "appearance",
@@ -304,6 +304,28 @@ export const GIT_CONFIG_SCHEMA: GitSettingDoc[] = [
     defaultValue: "20480",
     placeholder: "20480",
     recommendedScope: "global",
+  },
+  {
+    key: "untangle.commitPrompt",
+    category: "ai",
+    label: "Commit Description Prompt",
+    description:
+      "Custom instructions directing how `git chat commit` writes commit subjects and bodies (overridable via `--commit-prompt`). Supports multi-line text.",
+    type: "multiline",
+    placeholder:
+      "Use Conventional Commits with scope.\nInclude a brief Risk / Testing note for non-trivial changes.",
+    recommendedScope: "local",
+  },
+  {
+    key: "untangle.reviewRubric",
+    category: "ai",
+    label: "Code Review Focus Rubric",
+    description:
+      "Focus rubric directing what `git chat review` prioritizes when reviewing commits (overridable via `--rubric` / `--review-rubric`; also reads `review.rubric`). Supports multi-line text.",
+    type: "multiline",
+    placeholder:
+      "1. Correctness & edge cases\n2. Security & input validation\n3. Error handling & concurrency",
+    recommendedScope: "local",
   },
 
   // Identity & Signing
