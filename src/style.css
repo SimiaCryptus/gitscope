@@ -1,26 +1,11 @@
-@import "tailwindcss";
-@import "./tokens.css";
+@import 'tailwindcss';
+@import './tokens.css';
 :root {
   color-scheme: dark;
   --font-sans:
-    "Plus Jakarta Sans",
-    Inter,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
-  --font-display:
-    "Space Grotesk",
-    "Plus Jakarta Sans",
-    Inter,
-    -apple-system,
-    sans-serif;
-  --font-mono:
-    "JetBrains Mono",
-    "Cascadia Code",
-    "SFMono-Regular",
-    Consolas,
-    monospace;
+    'Plus Jakarta Sans', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Space Grotesk', 'Plus Jakarta Sans', Inter, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
@@ -44,11 +29,7 @@
   --color-shadow: rgba(0, 0, 0, 0.55);
 
   /* Theme-defined OKLCH gradients powered by ThemeCAD secondary tokens */
-  --grad-brand: linear-gradient(
-    135deg in oklch,
-    var(--color-brand),
-    var(--color-brand-secondary)
-  );
+  --grad-brand: linear-gradient(135deg in oklch, var(--color-brand), var(--color-brand-secondary));
   --grad-brand-hover: linear-gradient(
     135deg in oklch,
     var(--color-brand-hover),
@@ -80,11 +61,7 @@
       color-mix(in oklch, var(--color-accent) 11%, transparent),
       transparent 70%
     ),
-    linear-gradient(
-      165deg in oklch,
-      var(--color-canvas) 0%,
-      var(--color-canvas-secondary) 100%
-    );
+    linear-gradient(165deg in oklch, var(--color-canvas) 0%, var(--color-canvas-secondary) 100%);
   --grad-surface: linear-gradient(
     160deg in oklch,
     var(--color-surface-1),
@@ -142,12 +119,12 @@
     --glow-brand: 0 6px 18px -4px color-mix(in oklch, var(--color-brand) 28%, transparent);
   }
 }
-[data-theme="light"],
-[data-theme="warm"],
-[data-theme="sakura"],
-[data-theme="oceanic"],
-[data-theme="solarized"],
-[data-theme="lavender"] {
+[data-theme='light'],
+[data-theme='warm'],
+[data-theme='sakura'],
+[data-theme='oceanic'],
+[data-theme='solarized'],
+[data-theme='lavender'] {
   color-scheme: light;
   --color-topbar-bg: color-mix(in oklch, var(--color-surface-0) 92%, transparent);
   --color-popover-bg: color-mix(in oklch, var(--color-surface-0) 97%, transparent);
@@ -317,7 +294,7 @@ svg {
     border-color var(--dur-med) var(--ease-out);
 }
 .topbar::after {
-  content: "";
+  content: '';
   position: absolute;
   left: 0;
   right: 0;
@@ -344,7 +321,9 @@ svg {
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 .brand-trigger:hover,
 .brand-trigger.open {
@@ -398,7 +377,9 @@ svg {
 }
 .brand-chevron {
   color: var(--color-text-muted);
-  transition: transform var(--dur-med) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  transition:
+    transform var(--dur-med) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 .brand-chevron.open {
   transform: rotate(180deg);
@@ -876,10 +857,12 @@ main {
   z-index: 4;
 }
 .dock-splitter::after {
-  content: "";
+  content: '';
   border-radius: 999px;
   background: var(--color-surface-2);
-  transition: background 0.15s ease, transform 0.15s ease;
+  transition:
+    background 0.15s ease,
+    transform 0.15s ease;
 }
 .dock-splitter-row {
   cursor: col-resize;
@@ -1032,7 +1015,7 @@ main {
   white-space: nowrap;
 }
 .inspector-tab::after {
-  content: "";
+  content: '';
   position: absolute;
   left: 6px;
   right: 6px;
@@ -1146,7 +1129,7 @@ main {
   z-index: 10;
 }
 .dock-float-resize::after {
-  content: "";
+  content: '';
   position: absolute;
   right: 4px;
   bottom: 4px;
@@ -1311,7 +1294,9 @@ main {
   cursor: pointer;
 }
 .graph-node .graph-node-dot {
-  transition: r 0.12s ease, filter 0.12s ease;
+  transition:
+    r 0.12s ease,
+    filter 0.12s ease;
 }
 .graph-node:hover .graph-node-dot {
   filter: drop-shadow(0 0 5px currentColor) brightness(1.15);
@@ -1346,7 +1331,9 @@ main {
 }
 .commit-row.selected .commit-content {
   background: color-mix(in oklch, var(--color-surface-1) 80%, transparent);
-  box-shadow: inset 2px 0 var(--color-brand), inset -2px 0 var(--color-brand);
+  box-shadow:
+    inset 2px 0 var(--color-brand),
+    inset -2px 0 var(--color-brand);
 }
 .commit-row:hover .commit-content {
   background: color-mix(in oklch, var(--color-surface-1) 82%, transparent);
@@ -1764,7 +1751,7 @@ main {
   padding: 1px 4px;
 }
 .diff-nav-count {
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 10px;
   color: var(--color-text-muted);
   min-width: 24px;
@@ -2405,7 +2392,7 @@ footer > span {
   animation: modalPopIn var(--dur-med) var(--ease-spring);
 }
 .modal::before {
-  content: "";
+  content: '';
   position: absolute;
   top: 0;
   left: 24px;
@@ -2818,7 +2805,7 @@ footer > span {
   margin-left: auto;
 }
 .review-composer-span {
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 11px;
   color: var(--color-text-muted);
 }
@@ -2889,7 +2876,12 @@ footer > span {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
   font-size: 12px;
   color: var(--color-text);
 }
@@ -2919,7 +2911,7 @@ footer > span {
   background: color-mix(in oklch, var(--color-accent) 16%, transparent);
   border: 1px solid color-mix(in oklch, var(--color-accent) 42%, transparent);
   color: var(--color-accent);
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 10.5px;
   font-weight: 600;
 }
@@ -2929,7 +2921,7 @@ footer > span {
   background: var(--color-surface-1);
   border: 1px solid var(--color-border-subtle);
   color: var(--green);
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 10.5px;
 }
 .review-inline-span:hover {
@@ -3016,7 +3008,11 @@ footer > span {
   padding: 8px 14px;
   margin-bottom: 12px;
   border-radius: 8px;
-  background: linear-gradient(90deg, color-mix(in oklch, var(--color-accent) 14%, transparent), color-mix(in oklch, var(--color-brand) 6%, transparent));
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--color-accent) 14%, transparent),
+    color-mix(in oklch, var(--color-brand) 6%, transparent)
+  );
   border: 1px solid color-mix(in oklch, var(--color-accent) 38%, transparent);
   font-size: 12px;
 }
@@ -3159,7 +3155,7 @@ footer > span {
   background: color-mix(in oklch, var(--color-warning) 6%, transparent);
 }
 .blame-sha {
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 10.5px;
   color: var(--color-accent);
   flex-shrink: 0;
@@ -3185,7 +3181,6 @@ button.blame-sha:hover {
   font-size: 10.5px;
 }
 
-
 /* ------------------------------------------------------------------------- */
 /* Git Chat Workspace                                                        */
 /* ------------------------------------------------------------------------- */
@@ -3198,7 +3193,10 @@ button.blame-sha:hover {
   color: var(--color-text);
   font-size: 12px;
   font-weight: 500;
-  transition: border-color 0.15s, background 0.15s, color 0.15s;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    color 0.15s;
 }
 .chat-topbar-btn:hover {
   border-color: var(--violet);
@@ -3298,7 +3296,9 @@ button.blame-sha:hover {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  transition: background 0.12s, border-color 0.12s;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
 }
 .chat-session-item:hover {
   background: var(--color-surface-1);
@@ -3344,8 +3344,15 @@ button.blame-sha:hover {
   background: var(--color-danger);
 }
 @keyframes chat-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.85); }
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
 }
 .chat-session-delete {
   opacity: 0.45;
@@ -3381,7 +3388,7 @@ button.blame-sha:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 10.5px;
 }
 .chat-session-count {
@@ -3450,7 +3457,10 @@ button.blame-sha:hover {
   border-radius: 8px;
   border: 1px solid var(--color-border-subtle);
   background: var(--color-surface-1);
-  transition: border-color 0.14s, background 0.14s, transform 0.1s;
+  transition:
+    border-color 0.14s,
+    background 0.14s,
+    transform 0.1s;
 }
 .chat-mode-card:hover {
   border-color: var(--color-border);
@@ -3541,7 +3551,7 @@ button.blame-sha:hover {
   color: var(--color-text);
   font-size: 12.5px;
 }
-.chat-checkbox input[type="checkbox"] {
+.chat-checkbox input[type='checkbox'] {
   width: 15px;
   height: 15px;
   padding: 0;
@@ -3761,7 +3771,7 @@ button.blame-sha:hover {
   color: var(--green);
 }
 .chat-model-pill {
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 11px;
   padding: 3px 8px;
   border-radius: 5px;
@@ -4009,7 +4019,7 @@ button.blame-sha:hover {
   border-radius: 4px;
   background: color-mix(in oklch, var(--color-accent) 14%, transparent);
   color: var(--violet);
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 12px;
 }
 .chat-commit-link:hover {
@@ -4088,7 +4098,7 @@ button.blame-sha:hover {
   border: 1px solid var(--color-border-subtle);
   border-radius: 6px;
   padding: 8px 10px;
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 12px;
   resize: vertical;
 }
@@ -4169,7 +4179,7 @@ button.blame-sha:hover {
   border-radius: 4px;
   background: var(--color-surface-1);
   color: var(--color-text-muted);
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 11px;
 }
 .chat-slash-btn:hover:not(:disabled) {
@@ -4833,7 +4843,6 @@ button.blame-sha:hover {
   }
 }
 
-
 /* ============================================================================
  * Dedicated Reviews Tab & Recollect Panel
  * ========================================================================== */
@@ -5094,7 +5103,7 @@ button.blame-sha:hover {
   border-color: var(--green);
   background: color-mix(in oklch, var(--color-brand) 7%, transparent);
 }
-.review-mode-option input[type="radio"] {
+.review-mode-option input[type='radio'] {
   margin-top: 3px;
   accent-color: var(--green);
 }
@@ -5492,7 +5501,9 @@ button.blame-sha:hover {
   border: 1px solid var(--color-border-subtle);
   border-radius: 6px;
   padding: 2px 6px 2px 8px;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 .theme-switcher:hover {
   border-color: var(--color-border);
@@ -5565,7 +5576,9 @@ button.blame-sha:hover {
 .cfg-theme-tile.selected {
   border-color: var(--color-brand);
   background: var(--grad-brand-soft);
-  box-shadow: 0 0 0 1px var(--color-brand), var(--glow-brand);
+  box-shadow:
+    0 0 0 1px var(--color-brand),
+    var(--glow-brand);
 }
 .cfg-theme-tile.effective:not(.selected) {
   border-color: var(--color-accent-border);
@@ -5773,7 +5786,9 @@ button.blame-sha:hover {
   border-radius: 9px;
   border: 1px solid var(--color-border-subtle);
   background: var(--color-surface-2);
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 .cfg-mcs-tile.missing {
   opacity: 0.72;
@@ -5795,7 +5810,7 @@ button.blame-sha:hover {
   min-width: 0;
 }
 .cfg-mcs-cmd {
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 12.5px;
   font-weight: 700;
   color: var(--color-text-strong);
@@ -5839,7 +5854,7 @@ button.blame-sha:hover {
 }
 .cfg-mcs-path {
   font-size: 10.5px;
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   padding: 3px 6px;
   border-radius: 4px;
   background: var(--color-surface-0);
@@ -6036,7 +6051,9 @@ button.blame-sha:hover {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 .hooks-item-card:hover {
   border-color: var(--color-border);
@@ -6296,7 +6313,7 @@ button.blame-sha:hover {
   color: var(--color-text);
   cursor: pointer;
 }
-.scope-action-modal label.scope-check input[type="checkbox"] {
+.scope-action-modal label.scope-check input[type='checkbox'] {
   width: auto;
   margin: 0;
   accent-color: var(--color-brand);

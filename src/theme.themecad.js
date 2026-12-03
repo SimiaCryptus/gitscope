@@ -1,13 +1,13 @@
 export default {
-  project: "GitScope",
+  project: 'GitScope',
 
   output: {
-    css: "tokens.css",
-    prefix: "color-",
-    format: "oklch",
-    scope: ":root",
-    switchMode: ["media", "attribute"],
-    defaultTheme: "dark",
+    css: 'tokens.css',
+    prefix: 'color-',
+    format: 'oklch',
+    scope: ':root',
+    switchMode: ['media', 'attribute'],
+    defaultTheme: 'dark',
     fallback: false,
   },
 

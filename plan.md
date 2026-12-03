@@ -9,8 +9,9 @@ This plan outlines how to evolve **GitScope** (`SimiaCryptus/gitscope`) from an 
 3. **Org-Scoped Git Smart-HTTP CORS Proxy (`SimiaCryptus/*`):** A lightweight, streaming AWS Lambda proxy mounted behind CloudFront (`/git/*`) that bridges browser CORS restrictions exclusively for `https://github.com/SimiaCryptus/<repo>.git` remotes ("personal deployment, public utility"—no open SSRF proxy, no socialized egress for arbitrary remotes).
 
 ### Core Design Principles (from `notes.md`)
+
 - **Git as the database, PWA as the client:** No server-side application state or database. Every workspace is a real `.git` object graph (`repository → refs → commits → trees → blobs`), whether stored in IndexedDB (`LightningFS`) or on the user's local disk (`FileSystemDirectoryHandle`).
-- **Deployment defines the trust & cost domain:** The PWA knows *how* to speak Git Smart-HTTP through a configured proxy endpoint; the deployed AWS proxy enforces *which* origins and upstream repositories (`SimiaCryptus/*`) it subsidizes.
+- **Deployment defines the trust & cost domain:** The PWA knows _how_ to speak Git Smart-HTTP through a configured proxy endpoint; the deployed AWS proxy enforces _which_ origins and upstream repositories (`SimiaCryptus/*`) it subsidizes.
 - **Upstream-clean boundaries:** Keep the `WorkspaceBackend` abstraction and pluggable Git remote transport modular so core improvements (`LocalDirectoryWorkspace` and remote clone/fetch) remain clean, maintainable, and upstream-compatible.
 
 ---
@@ -55,33 +56,35 @@ This plan outlines how to evolve **GitScope** (`SimiaCryptus/gitscope`) from an 
 
 Inspecting the current repository and `terraform/` skeleton reveals several concrete mismatches that must be addressed:
 
-| Area | Current State | Required Change |
-| :--- | :--- | :--- |
-| **Vite Base Path** | `vite.config.ts` hardcodes `base: "/gitscope/"` (for `aadi90392.github.io/gitscope/`); `playwright.config.ts` hardcodes `/gitscope/`. | Default `base` to `"/"` (configurable via `VITE_BASE_PATH` env var) so root-domain hosting at `https://gitscope.cognotik.com/` resolves assets, manifest `scope`, and service worker at `/`. |
-| **PWA Installability** | `VitePWA` manifest only includes a single SVG icon (`icon.svg`, `sizes: "any"`), and `src/main.tsx` calls `registerSW` without install or update UI. | Add `192x192`, `512x512`, and `maskable` PNG icons, explicit `id: "/"`, `start_url: "/"`, `scope: "/"`, a `beforeinstallprompt` **Install App** action, and an `onNeedRefresh` update banner. |
-| **Filesystem Coupling** | `src/git.worker.ts` hardcodes `new Engine(new FS("gitscope-v1"))` and unconditionally calls `engine.p.flush()`. `Engine` stores `/meta-<id>.json` in the same `LightningFS` root as `/repos/<id>`. | Introduce `WorkspaceBackend` (`idb` vs. `local-fs`), decouple workspace metadata from the repo filesystem (never write `.json` metadata files into a user's real local folder), and make `flush()` optional. |
-| **Toy Lab Limits** | `src/engine.ts` throws hard errors at `> 500` commits, `> 5,000` files, `> 100,000` tree entries, and rejects repos containing any symlink (`120000`) or submodule (`160000`). `ctx` omits `isomorphic-git`'s `cache` object. | Add per-workspace `cache`, prune ignored/heavy directories (`node_modules`, `target`, `dist`, `.gradle`, `.venv`, etc.) during local-disk walks, support paginated/windowed commit graph loading (`limit` / shallow depth), and gracefully tolerate non-editable symlinks/gitlinks/binaries. |
-| **Remote Git Support** | Zero network/remote code (`terminal` explicitly rejects `fetch`/`push`; no `http` client wired). | Add `clone`, `fetch`, `pull` (fast-forward / merge lab), remote branch inspection, and a **SimiaCryptus Repository Browser** wired to `/git/*` proxy. |
-| **Terraform S3 & CF** | `terraform/s3.tf` defines placeholder `aws_s3_object.index` and `error` resources that overwrite `index.html` on `terraform apply`. `cloudfront.tf` rewrites non-dot paths to `<uri>/index.html` (404 for SPA routes) and maps 403/404 to `/error.html` (which breaks missing JS/SW requests). No Lambda proxy exists yet. | Remove placeholder `aws_s3_object`s, update CloudFront SPA routing & cache headers (`no-cache` on `sw.js` / `index.html`, `immutable` on `/assets/*`), and add the streaming Lambda proxy origin + `/git/*` behavior. |
+| Area                    | Current State                                                                                                                                                                                                                                                                                                              | Required Change                                                                                                                                                                                                                                                                              |
+| :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Vite Base Path**      | `vite.config.ts` hardcodes `base: "/gitscope/"` (for `aadi90392.github.io/gitscope/`); `playwright.config.ts` hardcodes `/gitscope/`.                                                                                                                                                                                      | Default `base` to `"/"` (configurable via `VITE_BASE_PATH` env var) so root-domain hosting at `https://gitscope.cognotik.com/` resolves assets, manifest `scope`, and service worker at `/`.                                                                                                 |
+| **PWA Installability**  | `VitePWA` manifest only includes a single SVG icon (`icon.svg`, `sizes: "any"`), and `src/main.tsx` calls `registerSW` without install or update UI.                                                                                                                                                                       | Add `192x192`, `512x512`, and `maskable` PNG icons, explicit `id: "/"`, `start_url: "/"`, `scope: "/"`, a `beforeinstallprompt` **Install App** action, and an `onNeedRefresh` update banner.                                                                                                |
+| **Filesystem Coupling** | `src/git.worker.ts` hardcodes `new Engine(new FS("gitscope-v1"))` and unconditionally calls `engine.p.flush()`. `Engine` stores `/meta-<id>.json` in the same `LightningFS` root as `/repos/<id>`.                                                                                                                         | Introduce `WorkspaceBackend` (`idb` vs. `local-fs`), decouple workspace metadata from the repo filesystem (never write `.json` metadata files into a user's real local folder), and make `flush()` optional.                                                                                 |
+| **Toy Lab Limits**      | `src/engine.ts` throws hard errors at `> 500` commits, `> 5,000` files, `> 100,000` tree entries, and rejects repos containing any symlink (`120000`) or submodule (`160000`). `ctx` omits `isomorphic-git`'s `cache` object.                                                                                              | Add per-workspace `cache`, prune ignored/heavy directories (`node_modules`, `target`, `dist`, `.gradle`, `.venv`, etc.) during local-disk walks, support paginated/windowed commit graph loading (`limit` / shallow depth), and gracefully tolerate non-editable symlinks/gitlinks/binaries. |
+| **Remote Git Support**  | Zero network/remote code (`terminal` explicitly rejects `fetch`/`push`; no `http` client wired).                                                                                                                                                                                                                           | Add `clone`, `fetch`, `pull` (fast-forward / merge lab), remote branch inspection, and a **SimiaCryptus Repository Browser** wired to `/git/*` proxy.                                                                                                                                        |
+| **Terraform S3 & CF**   | `terraform/s3.tf` defines placeholder `aws_s3_object.index` and `error` resources that overwrite `index.html` on `terraform apply`. `cloudfront.tf` rewrites non-dot paths to `<uri>/index.html` (404 for SPA routes) and maps 403/404 to `/error.html` (which breaks missing JS/SW requests). No Lambda proxy exists yet. | Remove placeholder `aws_s3_object`s, update CloudFront SPA routing & cache headers (`no-cache` on `sw.js` / `index.html`, `immutable` on `/assets/*`), and add the streaming Lambda proxy origin + `/git/*` behavior.                                                                        |
 
 ---
 
 ## 4. Workstream 1: Direct Local-Filesystem Backend (`File System Access API`)
 
 ### 4.1 Workspace Backend & Out-of-Tree Metadata Registry
+
 Currently, `Engine` assumes every workspace lives at `/repos/<uuid>` inside a single `LightningFS` instance and writes `/meta-<uuid>.json` beside it. For local directories:
+
 1. **Out-of-Tree Metadata Store (`src/fs/registry.ts`):**
    - Store workspace records in a dedicated IndexedDB object store (`gitscope-workspaces-v1`), keyed by `id`:
      ```ts
      export type WorkspaceRecord = {
        id: string;
        name: string;
-       backend: "idb" | "local-fs";
+       backend: 'idb' | 'local-fs';
        lab: boolean;
        pending: Pending | null;
        remote?: { name: string; url: string; viaProxy: boolean };
        handle?: FileSystemDirectoryHandle; // Structured-cloned into IndexedDB!
-       permissionMode?: "read" | "readwrite";
+       permissionMode?: 'read' | 'readwrite';
        lastOpenedAt: number;
      };
      ```
@@ -89,7 +92,9 @@ Currently, `Engine` assumes every workspace lives at `/repos/<uuid>` inside a si
    - **Zero Working-Tree Pollution:** Pending merge state (`Pending`) and workspace metadata stay in IndexedDB, never writing `meta-*.json` into the user's real local disk directory.
 
 ### 4.2 `FileSystemDirectoryHandle` Node-FS Adapter (`src/fs/fsa-adapter.ts`)
+
 Implement an `isomorphic-git`-compatible `{ promises }` adapter backed by a root `FileSystemDirectoryHandle`:
+
 - **Supported Operations:** `readFile(path, opts)`, `writeFile(path, data, opts)`, `unlink(path)`, `readdir(path)`, `mkdir(path)`, `rmdir(path)`, `stat(path)`, `lstat(path)`, plus no-op `chmod` and graceful `readlink`/`symlink` stubs (throwing `ENOSYS` on write, reporting file/regular stat on read).
 - **POSIX Error Code Translation (Critical for `isomorphic-git`):**
   - `isomorphic-git` branches internally on Node error codes (`err.code === "ENOENT"`, `"ENOTDIR"`, `"EISDIR"`, `"EEXIST"`), whereas Web File System Access throws `DOMException` names.
@@ -107,7 +112,9 @@ Implement an `isomorphic-git`-compatible `{ promises }` adapter backed by a root
   - Guard `await engine.p.flush?.()` so `LightningFS` flushes while `LocalDirectoryWorkspace` (which writes directly to OS disk handles via `FileSystemWritableFileStream` → `write()` → `close()`) completes atomically on stream close.
 
 ### 4.3 Main-Thread Picker, Permission Re-Grant & External Refresh UX
+
 Because `window.showDirectoryPicker()` and `handle.requestPermission()` require a transient user gesture on `window` (unavailable directly inside a Web Worker):
+
 1. **Opening a Folder (`src/main.tsx`):**
    - Add an **Open Local Folder** button in the workspace switcher and toolbar (feature-detected via `"showDirectoryPicker" in window`).
    - Invoke `const handle = await window.showDirectoryPicker({ mode: "readwrite" })` (with a `"read"` read-only fallback toggle if the user wants pure inspection).
@@ -130,6 +137,7 @@ Because `window.showDirectoryPicker()` and `handle.requestPermission()` require 
 ## 5. Workstream 2: CORS Git Smart-HTTP Proxy for `SimiaCryptus` Repositories
 
 ### 5.1 Proxy Routing & Protocol Design
+
 `isomorphic-git` uses Git's Smart-HTTP protocol (`GET <repo>/info/refs?service=git-upload-pack` and `POST <repo>/git-upload-pack`). GitHub does not return CORS headers on these endpoints.
 
 Rather than deploying an open proxy (`?url=...`), we deploy an **org-scoped streaming Lambda proxy** behind the same CloudFront distribution at `/git/*`:
@@ -143,6 +151,7 @@ Rather than deploying an open proxy (`?url=...`), we deploy an **org-scoped stre
   - Allows the GitScope UI to present a one-click **"Browse & Clone SimiaCryptus Repositories"** modal without hitting unauthenticated per-IP GitHub REST rate limits.
 
 ### 5.2 Security, SSRF Prevention & Cost Controls (`terraform/lambda/git-proxy.mjs`)
+
 1. **Strict Regex Allowlist & URL Reconstruction:**
    - Parse incoming request path against:
      ```
@@ -165,11 +174,13 @@ Rather than deploying an open proxy (`?url=...`), we deploy an **org-scoped stre
    - Set `reserved_concurrent_executions = 10`, Lambda timeout `60s`, and cap incoming `POST` request body (`want`/`have` negotiation) to `2 MiB` to bound worst-case AWS spend.
 
 ### 5.3 Client-Side Clone / Fetch / Sync Features
+
 Extend `Engine` (`src/engine.ts`) and UI (`src/main.tsx`, `src/Panels.tsx`):
+
 - **New Engine RPC Methods:**
   - `catalog()`: Fetches `/git/catalog` (with direct `api.github.com/users/SimiaCryptus/repos` fallback offline/dev).
   - `cloneSimiaRepo({ repoUrl, name, depth, singleBranch, targetBackend, dirHandle? })`:
-    - Supports cloning into **IndexedDB** *or* directly into an empty **Local Folder** chosen via File System Access API!
+    - Supports cloning into **IndexedDB** _or_ directly into an empty **Local Folder** chosen via File System Access API!
     - Uses `import http from "isomorphic-git/http/web"` with `corsProxy` configured via `import.meta.env.VITE_GIT_PROXY_URL || "/git"`.
     - Defaults to `depth: 50, singleBranch: true` for near-instant initial clones of large `SimiaCryptus` repositories, with an option for full history (`depth: undefined`) and `"Deepen / Fetch all branches"`.
     - Streams clone progress (`onProgress` phase/loaded/total) from `git.worker.ts` to the UI via progress events (`{ type: "progress", phase, loaded, total }`) so large clones show live progress bars.
@@ -199,7 +210,7 @@ To ensure `https://gitscope.cognotik.com` is genuinely installable on desktop (C
    - Capture `window` `beforeinstallprompt` event and render an **Install App** button in the top bar when not yet running in `display-mode: standalone`.
    - Wire `registerSW({ onNeedRefresh, onOfflineReady })` to a non-intrusive toast allowing one-click `"Reload to update"` when a new static deployment is published.
 5. **Local Vite Dev Proxy (`vite.config.ts`):**
-   - Add `server.proxy["/git"]` in `vite.config.ts` (used *only* during `npm run dev` locally to mirror CloudFront + Lambda behavior against `github.com/SimiaCryptus/*`, while production uses CloudFront → Lambda with zero local server).
+   - Add `server.proxy["/git"]` in `vite.config.ts` (used _only_ during `npm run dev` locally to mirror CloudFront + Lambda behavior against `github.com/SimiaCryptus/*`, while production uses CloudFront → Lambda with zero local server).
 
 ---
 
@@ -208,6 +219,7 @@ To ensure `https://gitscope.cognotik.com` is genuinely installable on desktop (C
 Build directly on the existing skeleton in `terraform/` (`providers.tf`, `variables.tf`, `s3.tf`, `cloudfront.tf`, `acm.tf`, `route53.tf`, `outputs.tf`):
 
 ### 7.1 Updates to Existing Terraform Files
+
 - **`terraform/providers.tf`:**
   - Add `hashicorp/archive` (`~> 2.4`) and `hashicorp/random` (`~> 3.6`) providers for deterministic Lambda zip packaging and the CloudFront → Lambda `X-Origin-Verify` secret.
 - **`terraform/variables.tf`:**
@@ -232,6 +244,7 @@ Build directly on the existing skeleton in `terraform/` (`providers.tf`, `variab
       - `compress = false` (Git packfiles are already zlib-compressed binary streams).
 
 ### 7.2 New Terraform Files
+
 - **`terraform/lambda_proxy.tf` & `terraform/lambda/git-proxy.mjs`:**
   - Zero-dependency ESM handler (`nodejs22.x`, `arm64`, `256 MB` RAM, `60s` timeout) packaged via `data "archive_file"`.
   - `aws_iam_role` + `AWSLambdaBasicExecutionRole` + `aws_cloudwatch_log_group` (`retention_in_days = 14`).
@@ -240,7 +253,9 @@ Build directly on the existing skeleton in `terraform/` (`providers.tf`, `variab
   - Export `git_proxy_endpoint` (`https://${var.domain_name}/git`) and `lambda_function_arn`.
 
 ### 7.3 Build & Deployment Pipeline (`scripts/deploy.sh` + `.github/workflows/deploy.yml`)
+
 Replace/supplement `.github/workflows/pages.yml` with an S3 + CloudFront deployment workflow:
+
 1. `npm ci && npm test && npm run build && npm run test:e2e`
 2. Sync hashed immutable assets first:
    ```bash
@@ -271,24 +286,28 @@ Replace/supplement `.github/workflows/pages.yml` with an S3 + CloudFront deploym
 ## 8. Phased Implementation Roadmap
 
 ### Phase 1: Root-Hosted Installable PWA Foundation
+
 1. Parameterize `base` in `vite.config.ts` (`/` default) and update `playwright.config.ts`.
 2. Generate `192x192`, `512x512`, `maskable`, and `apple-touch-icon` PNGs from `public/icon.svg`; update `VitePWA` manifest & Workbox `navigateFallbackDenylist: [/^\/git\//]`.
 3. Add **Install App** (`beforeinstallprompt`) and Service Worker **Update Ready** UI in `src/main.tsx`.
 
 ### Phase 2: `WorkspaceBackend` & Direct Local-FS (`File System Access API`)
+
 1. Implement `src/fs/registry.ts` (out-of-tree IndexedDB workspace metadata + persisted `FileSystemDirectoryHandle` storage + legacy `/meta-*.json` migration).
 2. Implement `src/fs/fsa-adapter.ts` (`FileSystemDirectoryHandle` → `isomorphic-git` `{ promises }` with POSIX error mapping and handle caching).
 3. Refactor `src/git.worker.ts` and `src/engine.ts` to support multi-backend workspaces (`idb` and `local-fs`), `isomorphic-git` `cache`, `.gitignore` / heavy-directory pruning, non-fatal symlink/submodule tolerance, and raised/windowed commit limits.
 4. Add **Open Local Folder**, **Reconnect Folder**, and **Refresh from Disk** UI flows in `src/main.tsx` (with clean feature-detection badge when `Local` vs `Browser` storage is active).
 
 ### Phase 3: AWS Infrastructure & `SimiaCryptus` CORS Git Proxy
+
 1. Implement `terraform/lambda/git-proxy.mjs` (streaming Smart-HTTP relay + `/git/catalog` endpoint + strict `SimiaCryptus` allowlist + unit tests).
 2. Update `terraform/providers.tf`, `variables.tf`, `s3.tf`, `cloudfront.tf`, `outputs.tf`, and add `terraform/lambda_proxy.tf`.
 3. Validate with `terraform fmt -check` and `terraform validate`, then apply infrastructure and add `scripts/deploy.sh` / CI deployment workflow.
 
 ### Phase 4: Remote Clone / Fetch UI & End-to-End Verification
+
 1. Wire `isomorphic-git/http/web` into `src/engine.ts` (`catalog`, `cloneSimiaRepo`, `fetchRemote`) with worker progress streaming.
-2. Add the **Clone from SimiaCryptus** modal (searchable org repo list, shallow/full toggle, target backend selector: *Browser IndexedDB* vs. *Local Folder*) and **Fetch / Sync Origin** action in the toolbar.
+2. Add the **Clone from SimiaCryptus** modal (searchable org repo list, shallow/full toggle, target backend selector: _Browser IndexedDB_ vs. _Local Folder_) and **Fetch / Sync Origin** action in the toolbar.
 3. Expand Vitest & Playwright suites to cover the new capabilities.
 
 ---

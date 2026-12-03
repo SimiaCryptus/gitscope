@@ -19,18 +19,18 @@ A local-first visual Git workspace and installable PWA running real Git objects 
 
 ## Features
 
-| Area | Capabilities |
-| --- | --- |
-| **History** | Topologically ordered D3 commit DAG, branches, tags, `HEAD`, **Compare branches** mode (merge-base + ahead/behind badges), and path-prefix / file-history filtering |
-| **Commit inspector & viewer** | Tabbed inspector (**Details**, **Files** in List or Tree view, and **Notes** when `refs/notes/*` exist); Monaco side-by-side **Diff** (with next/previous change navigation) and read-only **File** viewer |
-| **Dockable workspace** | Resizable split panes, drag-and-drop docking, floating windows, hideable panels (including optional **Repository stats**), layout presets (`Default`, `Columns`, `Stacked`), and `localStorage` persistence |
-| **Working files** | Dockable file tree with dirty-state badges (`U`, `M`, `S`), branch checkout, Monaco **Source** and **Diff** vs `HEAD` editing, file creation/deletion, and List/Tree staging + commits |
-| **Terminal** | Controlled Git command interface: `git status`, `log`, `add`, `commit`, `branch`, `checkout`, `merge`, `cherry-pick`, `tag`, and `notes` (`show`, `add -m`, `remove`) |
-| **Storage backends** | Browser-local **IndexedDB** (`LightningFS`) workspaces, direct **Local folder** workspaces via the Web File System Access API, and portable `.git` ZIP import/export |
-| **Remote repositories** | Shallow or full **Clone** and **Fetch** over Git Smart-HTTP via the `/git` CORS proxy (or direct CORS-enabled remotes), plus an allowlisted GitHub repository catalog |
-| **URL-driven navigation** | Shareable/bookmarkable state (`ws`, `view`, `commit`, `base`, `head`, `path`, `file`, `q`, `modal`) with browser Back/Forward and reload support |
-| **PWA & offline** | Installable Progressive Web App with Workbox caching, update prompts, and offline reload after first visit |
-| **Diagnostics** | About modal (`?modal=about`) with live console log-level controls (`?debug=1` / `?log=debug`) and one-click diagnostics export |
+| Area                          | Capabilities                                                                                                                                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **History**                   | Topologically ordered D3 commit DAG, branches, tags, `HEAD`, **Compare branches** mode (merge-base + ahead/behind badges), and path-prefix / file-history filtering                                         |
+| **Commit inspector & viewer** | Tabbed inspector (**Details**, **Files** in List or Tree view, and **Notes** when `refs/notes/*` exist); Monaco side-by-side **Diff** (with next/previous change navigation) and read-only **File** viewer  |
+| **Dockable workspace**        | Resizable split panes, drag-and-drop docking, floating windows, hideable panels (including optional **Repository stats**), layout presets (`Default`, `Columns`, `Stacked`), and `localStorage` persistence |
+| **Working files**             | Dockable file tree with dirty-state badges (`U`, `M`, `S`), branch checkout, Monaco **Source** and **Diff** vs `HEAD` editing, file creation/deletion, and List/Tree staging + commits                      |
+| **Terminal**                  | Controlled Git command interface: `git status`, `log`, `add`, `commit`, `branch`, `checkout`, `merge`, `cherry-pick`, `tag`, and `notes` (`show`, `add -m`, `remove`)                                       |
+| **Storage backends**          | Browser-local **IndexedDB** (`LightningFS`) workspaces, direct **Local folder** workspaces via the Web File System Access API, and portable `.git` ZIP import/export                                        |
+| **Remote repositories**       | Shallow or full **Clone** and **Fetch** over Git Smart-HTTP via the `/git` CORS proxy (or direct CORS-enabled remotes), plus an allowlisted GitHub repository catalog                                       |
+| **URL-driven navigation**     | Shareable/bookmarkable state (`ws`, `view`, `commit`, `base`, `head`, `path`, `file`, `q`, `modal`) with browser Back/Forward and reload support                                                            |
+| **PWA & offline**             | Installable Progressive Web App with Workbox caching, update prompts, and offline reload after first visit                                                                                                  |
+| **Diagnostics**               | About modal (`?modal=about`) with live console log-level controls (`?debug=1` / `?log=debug`) and one-click diagnostics export                                                                              |
 
 ## Architecture
 
