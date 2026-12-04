@@ -173,6 +173,22 @@ export type GitHooksSnapshot = {
   isCustomPath: boolean;
   hooks: GitHookInfo[];
 };
+export type GitRemoteBranchInfo = {
+  name: string;
+  fullName: string;
+  oid: string;
+};
+export type GitRemoteDetail = {
+  name: string;
+  fetchUrl: string;
+  pushUrl?: string;
+  fetchRefspecs: string[];
+  headBranch?: string;
+  branches: GitRemoteBranchInfo[];
+};
+export type GitRemotesSnapshot = {
+  remotes: GitRemoteDetail[];
+};
 export type CommandActionResult = {
   snapshot: Snapshot;
   output: string;

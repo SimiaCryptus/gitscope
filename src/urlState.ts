@@ -2,6 +2,7 @@ export const VIEW_SLUGS = {
   History: "history",
   Reviews: "reviews",
   "Working files": "files",
+  Remotes: "remotes",
   Hooks: "hooks",
   Terminal: "terminal",
   Chat: "chat",

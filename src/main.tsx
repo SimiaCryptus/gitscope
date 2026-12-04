@@ -30,6 +30,7 @@ import {
   Info,
   Copy,
   Filter,
+  Globe,
   History,
   MessageSquareText,
   Palette,
@@ -89,6 +90,7 @@ import { Code, Diff, type DiffHandle, type ReviewSelectionDraft } from "./Editor
 import { Changes, Terminal } from "./Panels";
 import { Chat } from "./Chat";
 import { Config } from "./Config";
+import { Remotes } from "./Remotes";
 import {
   GITSCOPE_THEME_CONFIG_KEY,
   fetchConfigSnapshot,
@@ -120,6 +122,7 @@ const navigation = [
   ["History", GitBranch],
   ["Reviews", MessageSquareText],
   ["Working files", FileCode2],
+  ["Remotes", Globe],
   ["Terminal", TerminalSquare],
   ...(isServerMode ? ([["Chat", Sparkles]] as const) : []),
   ["Config", Settings2],
@@ -3138,6 +3141,24 @@ function App() {
                         "push",
                       );
                     }}
+                  />
+                )}
+                {view === "Remotes" && (
+                  <Remotes
+                    key={s.id}
+                    snapshot={s}
+                    isServerMode={isServerMode}
+                    onRefreshRepo={async () => {
+                      await run("refresh");
+                    }}
+                    onSelectCommit={(oid) => {
+                      setView("History");
+                      setBranchDiffActive(false);
+                      setUnchangedFile(null);
+                      select(oid);
+                      commitUrl({ view: "History", commit: oid }, "push");
+                    }}
+                    onToast={setToast}
                   />
                 )}
                 {view === "Terminal" && (

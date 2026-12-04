@@ -49,6 +49,7 @@ const READ_ONLY_METHODS = new Set([
   "listReviews",
   "blame",
   "listHooks",
+  "listRemotes",
 ]);
 
 interface QueuedTask {

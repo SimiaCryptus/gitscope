@@ -40,6 +40,9 @@ import type {
   ReviewData,
   GitHookInfo,
   GitHooksSnapshot,
+  GitRemoteBranchInfo,
+  GitRemoteDetail,
+  GitRemotesSnapshot,
   ReviewSessionSummary,
   BlameLine,
 } from "./types";
@@ -380,26 +383,45 @@ export class Engine {
     proxyBase?: string;
     depth?: number;
     singleBranch?: boolean;
+    remote?: string;
   }) {
     const meta = await this.meta();
-    let url = meta.remote?.url || "";
+    const requestedRemote = opts?.remote?.trim();
+    let remoteName = requestedRemote || "origin";
+    let url = "";
+    try {
+      const remotes = await git.listRemotes(this.ctx);
+      if (requestedRemote) {
+        const found = remotes.find((r) => r.remote === requestedRemote);
+        if (!found) {
+          throw Error(`Remote "${requestedRemote}" is not configured.`);
+        }
+        remoteName = found.remote;
+        url = found.url;
+      } else {
+        const preferred = remotes.find((r) => r.remote === "origin") || remotes[0];
+        if (preferred) {
+          remoteName = preferred.remote;
+          url = preferred.url;
+        }
+      }
+    } catch (e) {
+      if (requestedRemote) throw e;
+    }
     if (!url) {
-      try {
-        const remotes = await git.listRemotes(this.ctx);
-        url = (remotes.find((r) => r.remote === "origin") || remotes[0])?.url || "";
-      } catch {}
+      url = meta.remote?.url || "";
     }
     if (!url) throw Error("This workspace has no configured remote.");
     const viaProxy = this.shouldUseProxy(url, meta.remote?.viaProxy);
     const corsProxy = viaProxy
       ? this.resolveProxyUrl(opts?.proxyBase || "/git")
       : undefined;
-    log.info("Fetching remote updates", { id: this.id, url, viaProxy });
+    log.info("Fetching remote updates", { id: this.id, remote: remoteName, url, viaProxy });
     await git.fetch({
       ...this.ctx,
       http: this.http,
       corsProxy,
-      remote: "origin",
+      remote: remoteName,
       depth: opts?.depth,
       singleBranch: opts?.singleBranch,
       onProgress: (ev) => {
@@ -412,7 +434,7 @@ export class Engine {
     });
     this.resetCaches();
     this.fs?.clearCache?.();
-    log.info("Fetch completed", { id: this.id, url });
+    log.info("Fetch completed", { id: this.id, remote: remoteName, url });
     return this.snapshot();
   }
   async open(id: string) {
@@ -2692,6 +2714,178 @@ export class Engine {
     return this.listHooks();
   }
 
+  private validateRemoteName(raw: string): string {
+    const name = (raw || "").trim();
+    if (!name) throw Error("Remote name is required.");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes("..")) {
+      throw Error(
+        `Invalid remote name "${name}". Use letters, numbers, ".", "_", or "-".`,
+      );
+    }
+    return name;
+  }
+
+  async listRemotes(): Promise<GitRemotesSnapshot> {
+    const rawRemotes = await git.listRemotes(this.ctx);
+    const remotes: GitRemoteDetail[] = [];
+
+    for (const r of rawRemotes) {
+      const name = r.remote;
+      const fetchUrl = r.url || "";
+      let pushUrl: string | undefined;
+      try {
+        const rawPush = await git.getConfig({
+          ...this.ctx,
+          path: `remote.${name}.pushurl`,
+        });
+        if (typeof rawPush === "string" && rawPush.trim() && rawPush.trim() !== fetchUrl) {
+          pushUrl = rawPush.trim();
+        }
+      } catch {}
+
+      let fetchRefspecs: string[] = [];
+      try {
+        const rawSpecs = await git.getConfigAll({
+          ...this.ctx,
+          path: `remote.${name}.fetch`,
+        });
+        fetchRefspecs = (rawSpecs || [])
+          .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+          .map((v) => v.trim());
+      } catch {}
+
+      let headBranch: string | undefined;
+      try {
+        const headRef = await git.resolveRef({
+          ...this.ctx,
+          ref: `refs/remotes/${name}/HEAD`,
+          depth: 2,
+        });
+        const prefix = `refs/remotes/${name}/`;
+        if (headRef && headRef.startsWith(prefix)) {
+          headBranch = headRef.slice(prefix.length);
+        }
+      } catch {}
+
+      const branches: GitRemoteBranchInfo[] = [];
+      try {
+        const branchNames = await git.listBranches({
+          ...this.ctx,
+          remote: name,
+        });
+        for (const b of branchNames) {
+          if (b === "HEAD") continue;
+          try {
+            const oid = await git.resolveRef({
+              ...this.ctx,
+              ref: `refs/remotes/${name}/${b}`,
+            });
+            branches.push({
+              name: b,
+              fullName: `${name}/${b}`,
+              oid,
+            });
+          } catch {}
+        }
+      } catch {}
+
+      remotes.push({
+        name,
+        fetchUrl,
+        ...(pushUrl ? { pushUrl } : {}),
+        fetchRefspecs,
+        ...(headBranch ? { headBranch } : {}),
+        branches,
+      });
+    }
+
+    remotes.sort((a, b) => {
+      if (a.name === "origin") return -1;
+      if (b.name === "origin") return 1;
+      return a.name.localeCompare(b.name);
+    });
+
+    return { remotes };
+  }
+
+  async addRemote(
+    rawName: string,
+    rawUrl: string,
+    rawPushUrl?: string | null,
+  ): Promise<GitRemotesSnapshot> {
+    const name = this.validateRemoteName(rawName);
+    const url = (rawUrl || "").trim();
+    if (!url) throw Error("Remote URL is required.");
+
+    const existing = await git.listRemotes(this.ctx);
+    if (existing.some((r) => r.remote === name)) {
+      throw Error(`Remote "${name}" already exists.`);
+    }
+
+    await git.addRemote({
+      ...this.ctx,
+      remote: name,
+      url,
+    });
+
+    const pushUrl = (rawPushUrl || "").trim();
+    if (pushUrl && pushUrl !== url) {
+      await git.setConfig({
+        ...this.ctx,
+        path: `remote.${name}.pushurl`,
+        value: pushUrl,
+      });
+    }
+
+    this.resetCaches();
+    return this.listRemotes();
+  }
+
+  async updateRemote(
+    rawName: string,
+    rawUrl: string,
+    rawPushUrl?: string | null,
+  ): Promise<GitRemotesSnapshot> {
+    const name = this.validateRemoteName(rawName);
+    const url = (rawUrl || "").trim();
+    if (!url) throw Error("Remote URL is required.");
+
+    await git.addRemote({
+      ...this.ctx,
+      remote: name,
+      url,
+      force: true,
+    });
+
+    const pushUrl = (rawPushUrl || "").trim();
+    if (pushUrl && pushUrl !== url) {
+      await git.setConfig({
+        ...this.ctx,
+        path: `remote.${name}.pushurl`,
+        value: pushUrl,
+      });
+    } else {
+      await git.setConfig({
+        ...this.ctx,
+        path: `remote.${name}.pushurl`,
+        value: undefined,
+      });
+    }
+
+    this.resetCaches();
+    return this.listRemotes();
+  }
+
+  async deleteRemote(rawName: string): Promise<GitRemotesSnapshot> {
+    const name = this.validateRemoteName(rawName);
+    await git.deleteRemote({
+      ...this.ctx,
+      remote: name,
+    });
+    this.resetCaches();
+    return this.listRemotes();
+  }
+
   async run(method: string, args: any[]) {
     const allowed = [
       "list",
@@ -2733,6 +2927,10 @@ export class Engine {
       "toggleHook",
       "deleteHook",
       "setHooksPath",
+      "listRemotes",
+      "addRemote",
+      "updateRemote",
+      "deleteRemote",
     ];
     if (!allowed.includes(method)) throw Error("Unknown operation");
     return (this as any)[method](...args);
