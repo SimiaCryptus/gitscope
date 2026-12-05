@@ -7031,3 +7031,468 @@ button.blame-sha:hover {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* ── Submodules view ─────────────────────────────────────────────────── */
+.submodules-list-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.submodules-checkbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.submodules-checkbox-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.submodule-list-item {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.submodule-list-item:hover {
+  background: var(--surface-2);
+}
+
+.submodule-list-item.active {
+  background: var(--surface-2);
+  border-color: var(--accent);
+}
+
+.submodule-list-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.submodule-list-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.submodule-list-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.submodule-list-url {
+  font-size: 11px;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.submodule-list-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.submodule-oid-chip,
+.submodule-branch-chip,
+.submodule-dirty-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-3, var(--surface-2));
+  color: var(--ink-soft);
+}
+
+.submodule-dirty-chip {
+  color: var(--warn, #e5a50a);
+}
+
+.submodule-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+}
+
+.submodule-status-pill.status-clean {
+  background: color-mix(in srgb, var(--ok, #2ea043) 18%, transparent);
+  color: var(--ok, #2ea043);
+}
+
+.submodule-status-pill.status-uninitialized {
+  background: color-mix(in srgb, var(--ink-soft) 16%, transparent);
+  color: var(--ink-soft);
+}
+
+.submodule-status-pill.status-modified,
+.submodule-status-pill.status-missing-gitlink {
+  background: color-mix(in srgb, var(--warn, #d29922) 18%, transparent);
+  color: var(--warn, #d29922);
+}
+
+.submodule-status-pill.status-dirty,
+.submodule-status-pill.status-untracked-gitlink {
+  background: color-mix(in srgb, var(--danger, #f85149) 18%, transparent);
+  color: var(--danger, #f85149);
+}
+
+.submodules-footer-summary {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.submodules-footer-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.submodules-hero-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.submodules-hero-desc {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.submodules-oid-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.submodules-oid-card {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.submodules-oid-card-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+
+.submodules-oid-card-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.submodules-oid-card-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.submodules-oid-message {
+  font-size: 12px;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.submodules-oid-empty {
+  font-size: 12px;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.submodules-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.submodules-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.submodules-meta-list {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-1);
+  font-size: 12px;
+}
+
+.submodules-meta-list dt {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.submodules-meta-list dd {
+  margin: 0;
+  word-break: break-all;
+}
+
+.submodules-url-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.submodules-links-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.submodule-web-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--ink);
+  font-size: 12px;
+  text-decoration: none;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.submodule-web-link:hover {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.submodules-log-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.submodules-commit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-1);
+  overflow: hidden;
+}
+
+.submodules-commit-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.submodules-commit-row:last-child {
+  border-bottom: none;
+}
+
+.submodules-commit-oid {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.submodules-commit-msg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.submodules-commit-author,
+.submodules-commit-date {
+  color: var(--ink-soft);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.submodules-server-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+/* ── Submodules ancestor hierarchy & nesting ─────────────────────────── */
+.submodules-view-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 8px;
+}
+
+.submodules-dock-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.submodules-ancestor-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: 12px;
+}
+
+.submodules-ancestor-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+  margin-right: 4px;
+}
+
+.submodules-ancestor-chain {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.submodules-ancestor-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.submodules-ancestor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.submodules-ancestor-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.submodules-ancestor-chip.static {
+  cursor: default;
+}
+
+.submodules-ancestor-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.submodules-ancestor-oid {
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.submodules-ancestor-sep {
+  color: var(--ink-soft);
+  flex-shrink: 0;
+}
+
+.submodules-ancestor-current {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.submodules-ancestor-relpath {
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.submodule-list-item.is-nested {
+  border-left: 2px solid var(--border);
+  border-top-left-radius: 2px;
+  border-bottom-left-radius: 2px;
+}
+
+.submodule-nest-icon {
+  color: var(--ink-soft);
+  flex-shrink: 0;
+}
+
+.submodules-recursive-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  margin-right: 4px;
+}

@@ -189,6 +189,60 @@ export type GitRemoteDetail = {
 export type GitRemotesSnapshot = {
   remotes: GitRemoteDetail[];
 };
+export type SubmoduleStatusKind =
+  | "clean"
+  | "uninitialized"
+  | "modified"
+  | "dirty"
+  | "missing-gitlink"
+  | "untracked-gitlink";
+export type SubmoduleAncestorInfo = {
+  name: string;
+  repoPath: string;
+  relativePath: string;
+  branch?: string;
+  head?: string;
+  recordedOid?: string;
+  remoteUrl?: string;
+  depth: number;
+};
+export type GitSubmoduleInfo = {
+  name: string;
+  path: string;
+  fullPath: string;
+  parentPath?: string;
+  depth: number;
+  repoPath?: string;
+  url: string;
+  resolvedUrl?: string;
+  branch?: string;
+  update?: string;
+  shallow?: boolean;
+  ignore?: string;
+  recordedOid?: string;
+  checkedOutOid?: string;
+  checkedOutBranch?: string;
+  checkedOutMessage?: string;
+  configured: boolean;
+  initialized: boolean;
+  dirty: boolean;
+  gitdir?: string;
+  nestedCount?: number;
+  status: SubmoduleStatusKind;
+};
+export type GitSubmodulesSnapshot = {
+  hasGitmodules: boolean;
+  parentRemoteUrl?: string;
+  ancestors: SubmoduleAncestorInfo[];
+  submodules: GitSubmoduleInfo[];
+};
+export type SubmoduleLogSnapshot = {
+  name: string;
+  path: string;
+  head?: string;
+  branch?: string;
+  commits: Commit[];
+};
 export type CommandActionResult = {
   snapshot: Snapshot;
   output: string;

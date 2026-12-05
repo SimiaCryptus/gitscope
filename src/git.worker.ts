@@ -50,6 +50,8 @@ const READ_ONLY_METHODS = new Set([
   "blame",
   "listHooks",
   "listRemotes",
+  "listSubmodules",
+  "submoduleLog",
 ]);
 
 interface QueuedTask {

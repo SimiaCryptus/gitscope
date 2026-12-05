@@ -3,6 +3,7 @@ export const VIEW_SLUGS = {
   Reviews: "reviews",
   "Working files": "files",
   Remotes: "remotes",
+  Submodules: "submodules",
   Hooks: "hooks",
   Terminal: "terminal",
   Chat: "chat",

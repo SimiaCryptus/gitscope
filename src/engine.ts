@@ -23,6 +23,20 @@ import {
   STANDARD_HOOK_MAP,
   validateHookName,
 } from "./hooksCatalog";
+import {
+  buildRelativeGitdirPointer,
+  classifySubmoduleStatus,
+  deriveSubmodulePathFromUrl,
+  normalizeSubmodulePath,
+  parseGitmodules,
+  removeGitmodule,
+  resolveGitdirPointer,
+  resolveSubmoduleUrl,
+  upsertGitmodule,
+  validateSubmoduleName,
+  validateSubmodulePath,
+  type GitmoduleEntry,
+} from "./submodules";
 import type {
   Snapshot,
   Commit,
@@ -43,6 +57,9 @@ import type {
   GitRemoteBranchInfo,
   GitRemoteDetail,
   GitRemotesSnapshot,
+  GitSubmoduleInfo,
+  GitSubmodulesSnapshot,
+  SubmoduleLogSnapshot,
   ReviewSessionSummary,
   BlameLine,
 } from "./types";
@@ -168,6 +185,63 @@ export class Engine {
     const idx = path.lastIndexOf("/");
     if (idx > 0) await this.mkdir(path.slice(0, idx));
     await this.p.writeFile(path, text);
+  }
+  private async rmrf(targetPath: string) {
+    let stat: any;
+    try {
+      stat = await this.p.stat(targetPath);
+    } catch {
+      return;
+    }
+    if (!stat.isDirectory()) {
+      await this.p.unlink(targetPath);
+      return;
+    }
+    const entries: string[] = await this.p.readdir(targetPath);
+    for (const entry of entries) {
+      await this.rmrf(this.joinPath(targetPath, entry));
+    }
+    await this.p.rmdir(targetPath);
+  }
+  private async readGitmodulesText(): Promise<string | null> {
+    try {
+      const raw = await this.p.readFile(this.joinPath(this.dir, ".gitmodules"));
+      return new TextDecoder("utf-8").decode(raw);
+    } catch {
+      // Fallback to HEAD tree if .gitmodules is not in working tree
+      try {
+        const head = await this.oid();
+        const { blob } = await git.readBlob({
+          ...this.ctx,
+          oid: head,
+          filepath: ".gitmodules",
+        });
+        return new TextDecoder("utf-8").decode(blob);
+      } catch {
+        return null;
+      }
+    }
+  }
+  private async getSubmodulePaths(): Promise<Set<string>> {
+    const text = await this.readGitmodulesText();
+    if (!text) return new Set();
+    const paths = new Set<string>();
+    for (const entry of parseGitmodules(text)) {
+      if (entry.path) paths.add(entry.path);
+    }
+    return paths;
+  }
+  private isInsideSubmodulePath(
+    filepath: string,
+    submodulePaths: Set<string>,
+  ): boolean {
+    if (!submodulePaths.size) return false;
+    for (const subPath of submodulePaths) {
+      if (filepath === subPath || filepath.startsWith(subPath + "/")) {
+        return true;
+      }
+    }
+    return false;
   }
   private async migrateLegacyMeta() {
     if (this.migratedLegacy) return;
@@ -584,10 +658,17 @@ export class Engine {
     }
     return this.snapshot();
   }
-  async walk(dir = this.dir, includeGit = false): Promise<string[]> {
+  async walk(
+    dir = this.dir,
+    includeGit = false,
+    submodulePaths?: Set<string>,
+  ): Promise<string[]> {
     const limit = this.backend === "local-fs" ? 20000 : 5000;
     const paths: string[] = [];
     const hasTypedReaddir = typeof this.p.readdirWithTypes === "function";
+    const skipSubmodules = includeGit
+      ? new Set<string>()
+      : (submodulePaths ?? (await this.getSubmodulePaths()));
     const visit = async (current: string) => {
       if (paths.length >= limit && this.backend === "local-fs") return;
       if (hasTypedReaddir) {
@@ -597,6 +678,7 @@ export class Engine {
           if (!includeGit && PRUNED_DIRS.has(entry.name)) continue;
           const full = this.joinPath(current, entry.name);
           if (entry.isDirectory) {
+            if (!includeGit && skipSubmodules.has(this.relPath(full))) continue;
             await visit(full);
           } else {
             paths.push(this.relPath(full));
@@ -618,6 +700,7 @@ export class Engine {
           continue;
         }
         if (stat.isDirectory()) {
+          if (!includeGit && skipSubmodules.has(this.relPath(full))) continue;
           await visit(full);
         } else {
           paths.push(this.relPath(full));
@@ -635,8 +718,10 @@ export class Engine {
     return git.resolveRef({ ...this.ctx, ref });
   }
   async clean() {
+    const submodulePaths = await this.getSubmodulePaths();
     const statusFilter = (filepath: string) =>
-      !PRUNED_DIRS.has(filepath.split("/")[0]);
+      !PRUNED_DIRS.has(filepath.split("/")[0]) &&
+      !this.isInsideSubmodulePath(filepath, submodulePaths);
     const s = await git.statusMatrix({ ...this.ctx, filter: statusFilter });
     if (s.some(([, h, w, i]) => h !== w || w !== i))
       throw Error("Commit your working changes before switching or merging.");
@@ -655,9 +740,9 @@ export class Engine {
           );
         safePath(entry.path);
         if (entry.path.includes("/")) throw Error("Invalid tree entry name.");
-        if (entry.mode === "120000" || entry.mode === "160000")
+        if (entry.mode === "120000")
           throw Error(
-            "Symbolic links and submodules are not supported in this browser workspace.",
+            "Symbolic links are not supported in this browser workspace.",
           );
         if (entry.type === "tree") await visit(entry.oid);
       }
@@ -743,8 +828,10 @@ export class Engine {
     await this.attachMcsMetadata(map);
     const commitsMs = Math.round(performance.now() - commitsStart);
 
+    const submodulePaths = await this.getSubmodulePaths();
     const statusFilter = (filepath: string) =>
-      !PRUNED_DIRS.has(filepath.split("/")[0]);
+      !PRUNED_DIRS.has(filepath.split("/")[0]) &&
+      !this.isInsideSubmodulePath(filepath, submodulePaths);
     let remote = meta.remote;
     if (!remote) {
       try {
@@ -761,7 +848,7 @@ export class Engine {
     }
 
     const walkStart = performance.now();
-    const files = await this.walk();
+    const files = await this.walk(this.dir, false, submodulePaths);
     const walkMs = Math.round(performance.now() - walkStart);
 
     const statusStart = performance.now();
@@ -2362,7 +2449,7 @@ export class Engine {
     const tokens = tokenize(input);
     const [first, ...restTokens] = tokens;
     if (!first || first === "help")
-      return 'Supported: status, log, add <path|.>, commit -m "message", branch [name], checkout <branch>, merge <branch>, cherry-pick <oid>, tag <name>, notes <show|add -m "note"|remove> [ref]. Leading "git" is optional. No system shell, network, reset or push.';
+      return 'Supported: status, log, add <path|.>, commit -m "message", branch [name], checkout <branch>, merge <branch>, cherry-pick <oid>, tag <name>, notes <show|add -m "note"|remove> [ref], submodule <status|init|sync|update|add|deinit>. Leading "git" is optional. No system shell, network, reset or push.';
     const supportedBareOps = new Set([
       "status",
       "log",
@@ -2374,13 +2461,14 @@ export class Engine {
       "cherry-pick",
       "tag",
       "notes",
+      "submodule",
     ]);
     let op: string | undefined;
     let args: string[];
     if (first === "git") {
       [op, ...args] = restTokens;
       if (op === "help") {
-        return 'Supported: status, log, add <path|.>, commit -m "message", branch [name], checkout <branch>, merge <branch>, cherry-pick <oid>, tag <name>, notes <show|add -m "note"|remove> [ref]. Leading "git" is optional. No system shell, network, reset or push.';
+        return 'Supported: status, log, add <path|.>, commit -m "message", branch [name], checkout <branch>, merge <branch>, cherry-pick <oid>, tag <name>, notes <show|add -m "note"|remove> [ref], submodule <status|init|sync|update|add|deinit>. Leading "git" is optional. No system shell, network, reset or push.';
       }
     } else if (supportedBareOps.has(first)) {
       op = first;
@@ -2489,6 +2577,91 @@ export class Engine {
           break;
         }
         throw Error('Use git notes [--ref=<name>] <show|add -m "note"|remove> [ref]');
+      }
+      case "submodule": {
+        const sub = args[0] || "status";
+        const rest = args.slice(1);
+        if (sub === "status") {
+          const recursive = rest.includes("--recursive");
+          const snap = await this.listSubmodules();
+          const list = recursive
+            ? snap.submodules
+            : snap.submodules.filter((s) => s.depth === 0);
+          if (!list.length) {
+            return "No submodules configured.";
+          }
+          return list
+            .map((sm) => {
+              const prefix = !sm.initialized
+                ? "-"
+                : sm.status === "modified" || sm.status === "dirty"
+                  ? "+"
+                  : " ";
+              const oid =
+                sm.checkedOutOid || sm.recordedOid || "0000000000000000000000000000000000000000";
+              const branchInfo = sm.checkedOutBranch
+                ? ` (${sm.checkedOutBranch})`
+                : sm.branch
+                  ? ` (${sm.branch})`
+                  : "";
+              const dirtyInfo = sm.dirty ? " [dirty]" : "";
+              return `${prefix}${oid} ${sm.fullPath}${branchInfo}${dirtyInfo}`;
+            })
+            .join("\n");
+        }
+        if (sub === "init") {
+          const target = rest.find((a) => !a.startsWith("-"));
+          const snap = await this.initSubmodule(target);
+          return `Initialized ${snap.submodules.filter((s) => s.configured).length} submodule(s).`;
+        }
+        if (sub === "sync") {
+          const recursive = rest.includes("--recursive");
+          const target = rest.find((a) => !a.startsWith("-"));
+          const snap = await this.syncSubmodule(target, { recursive });
+          return `Synced ${snap.submodules.length} submodule(s).`;
+        }
+        if (sub === "update") {
+          const init = rest.includes("--init");
+          const remote = rest.includes("--remote");
+          const recursive = rest.includes("--recursive");
+          const target = rest.find((a) => !a.startsWith("-"));
+          const snap = await this.updateSubmodule({
+            nameOrPath: target,
+            init,
+            remote,
+            recursive,
+          });
+          return `Updated submodules (${snap.submodules.filter((s) => s.initialized).length}/${snap.submodules.length} initialized).`;
+        }
+        if (sub === "add") {
+          let branch: string | undefined;
+          const positional: string[] = [];
+          for (let i = 0; i < rest.length; i++) {
+            if ((rest[i] === "-b" || rest[i] === "--branch") && rest[i + 1]) {
+              branch = rest[++i];
+            } else if (!rest[i].startsWith("-")) {
+              positional.push(rest[i]);
+            }
+          }
+          const url = positional[0];
+          if (!url) {
+            throw Error("Use git submodule add [-b <branch>] <url> [path]");
+          }
+          const path = positional[1];
+          await this.addSubmodule({ url, path, branch, clone: true });
+          return `Added submodule ${path || deriveSubmodulePathFromUrl(url)}.`;
+        }
+        if (sub === "deinit") {
+          const target = rest.find((a) => !a.startsWith("-"));
+          if (!target) {
+            throw Error("Use git submodule deinit <path>");
+          }
+          await this.removeSubmodule(target, { removeFiles: true });
+          return `Removed submodule ${target}.`;
+        }
+        throw Error(
+          "Use git submodule <status|init|sync|update [--init] [--remote]|add [-b <branch>] <url> [path]|deinit <path>>",
+        );
       }
       default:
         throw Error(
@@ -2886,6 +3059,920 @@ export class Engine {
     return this.listRemotes();
   }
 
+  private async getRemoteUrlIn(
+    absDir: string,
+    absGitdir: string,
+  ): Promise<string | undefined> {
+    try {
+      const remotes = await git.listRemotes({
+        fs: this.fs,
+        dir: absDir,
+        gitdir: absGitdir,
+      });
+      const origin = remotes.find((r) => r.remote === "origin") || remotes[0];
+      return origin?.url || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async readGitmodulesTextIn(
+    absDir: string,
+    absGitdir: string,
+  ): Promise<string | null> {
+    try {
+      const raw = await this.p.readFile(this.joinPath(absDir, ".gitmodules"));
+      return new TextDecoder("utf-8").decode(raw);
+    } catch {
+      try {
+        const head = await git.resolveRef({
+          fs: this.fs,
+          dir: absDir,
+          gitdir: absGitdir,
+          ref: "HEAD",
+        });
+        const { blob } = await git.readBlob({
+          fs: this.fs,
+          dir: absDir,
+          gitdir: absGitdir,
+          oid: head,
+          filepath: ".gitmodules",
+        });
+        return new TextDecoder("utf-8").decode(blob);
+      } catch {
+        return null;
+      }
+    }
+  }
+
+  private async resolveSubmoduleGitdir(fullPath: string): Promise<{
+    absDir: string;
+    absGitdir: string;
+    relGitdir: string;
+  } | null> {
+    const absDir = this.joinPath(this.dir, fullPath);
+    const dotGit = this.joinPath(absDir, ".git");
+    let stat: any;
+    try {
+      stat = await this.p.stat(dotGit);
+    } catch {
+      return null;
+    }
+    if (stat.isDirectory()) {
+      return {
+        absDir,
+        absGitdir: dotGit,
+        relGitdir: `${fullPath}/.git`,
+      };
+    }
+    try {
+      const raw = await this.p.readFile(dotGit);
+      const text = new TextDecoder("utf-8").decode(raw);
+      const relGitdir = resolveGitdirPointer(text, fullPath);
+      if (!relGitdir) return null;
+      const absGitdir = relGitdir.startsWith("/")
+        ? relGitdir
+        : this.joinPath(this.dir, relGitdir);
+      const gitStat = await this.p.stat(absGitdir);
+      if (!gitStat.isDirectory()) return null;
+      return { absDir, absGitdir, relGitdir };
+    } catch {
+      return null;
+    }
+  }
+
+  private async readHeadGitlinksIn(
+    absDir: string,
+    absGitdir: string,
+  ): Promise<Map<string, string>> {
+    const links = new Map<string, string>();
+    try {
+      const head = await git.resolveRef({
+        fs: this.fs,
+        dir: absDir,
+        gitdir: absGitdir,
+        ref: "HEAD",
+      });
+      const { commit } = await git.readCommit({
+        fs: this.fs,
+        dir: absDir,
+        gitdir: absGitdir,
+        oid: head,
+      });
+      const visit = async (oid: string, prefix: string) => {
+        let tree;
+        try {
+          ({ tree } = await git.readTree({
+            fs: this.fs,
+            dir: absDir,
+            gitdir: absGitdir,
+            oid,
+          }));
+        } catch {
+          return;
+        }
+        for (const entry of tree) {
+          const full = prefix ? `${prefix}/${entry.path}` : entry.path;
+          if (entry.type === "tree") {
+            await visit(entry.oid, full);
+          } else if (entry.type === "commit" || entry.mode === "160000") {
+            links.set(full, entry.oid);
+          }
+        }
+      };
+      await visit(commit.tree, "");
+    } catch {
+      // Unborn HEAD or missing tree
+    }
+    return links;
+  }
+
+  private async collectSubmodulesRecursive(
+    parentAbsDir: string,
+    parentAbsGitdir: string,
+    parentFullPath: string | undefined,
+    depth: number,
+    visitedGitdirs: Set<string>,
+    out: GitSubmoduleInfo[],
+  ): Promise<number> {
+    if (depth > 10) return 0;
+    const rawGitmodules = await this.readGitmodulesTextIn(
+      parentAbsDir,
+      parentAbsGitdir,
+    );
+    const parsed = rawGitmodules ? parseGitmodules(rawGitmodules) : [];
+    const headGitlinks = await this.readHeadGitlinksIn(
+      parentAbsDir,
+      parentAbsGitdir,
+    );
+    const parentRemoteUrl = await this.getRemoteUrlIn(
+      parentAbsDir,
+      parentAbsGitdir,
+    );
+
+    const byPath = new Map<string, GitmoduleEntry>();
+    for (const entry of parsed) {
+      const key = entry.path || entry.name;
+      byPath.set(key, entry);
+    }
+
+    const allKeys = Array.from(
+      new Set<string>([...byPath.keys(), ...headGitlinks.keys()]),
+    ).sort((a, b) => a.localeCompare(b));
+
+    let directCount = 0;
+    for (const key of allKeys) {
+      const entry = byPath.get(key);
+      const inGitmodules = Boolean(entry);
+      const name = entry?.name || key;
+      const relPath = entry?.path || key;
+      const fullPath = parentFullPath ? `${parentFullPath}/${relPath}` : relPath;
+      const url = entry?.url || "";
+      const resolvedUrl = url
+        ? resolveSubmoduleUrl(url, parentRemoteUrl)
+        : undefined;
+      const recordedOid = headGitlinks.get(relPath);
+
+      let configured = false;
+      try {
+        const cfgUrl = await git.getConfig({
+          fs: this.fs,
+          dir: parentAbsDir,
+          gitdir: parentAbsGitdir,
+          path: `submodule.${name}.url`,
+        });
+        configured = typeof cfgUrl === "string" && cfgUrl.trim().length > 0;
+      } catch {}
+
+      const gitdirInfo = await this.resolveSubmoduleGitdir(fullPath);
+      const initialized = Boolean(gitdirInfo);
+      let checkedOutOid: string | undefined;
+      let checkedOutBranch: string | undefined;
+      let checkedOutMessage: string | undefined;
+      let dirty = false;
+
+      if (gitdirInfo) {
+        const subCtx = {
+          fs: this.fs,
+          dir: gitdirInfo.absDir,
+          gitdir: gitdirInfo.absGitdir,
+        };
+        try {
+          checkedOutOid = await git.resolveRef({ ...subCtx, ref: "HEAD" });
+        } catch {}
+        try {
+          const branch = await git.currentBranch({
+            ...subCtx,
+            fullname: false,
+          });
+          if (branch) checkedOutBranch = branch;
+        } catch {}
+        if (checkedOutOid) {
+          try {
+            const { commit } = await git.readCommit({
+              ...subCtx,
+              oid: checkedOutOid,
+            });
+            checkedOutMessage = commit.message.trim().split("\n")[0] || "";
+          } catch {}
+        }
+        try {
+          const nestedText = await this.readGitmodulesTextIn(
+            gitdirInfo.absDir,
+            gitdirInfo.absGitdir,
+          );
+          const nestedPaths = new Set(
+            nestedText
+              ? parseGitmodules(nestedText)
+                  .map((e) => e.path)
+                  .filter(Boolean)
+              : [],
+          );
+          const matrix = await git.statusMatrix({
+            ...subCtx,
+            filter: (fp: string) =>
+              !PRUNED_DIRS.has(fp.split("/")[0]) &&
+              !this.isInsideSubmodulePath(fp, nestedPaths),
+          });
+          dirty = matrix.some(([, h, w, i]) => h !== w || w !== i);
+        } catch {}
+      }
+
+      const status = classifySubmoduleStatus({
+        inGitmodules,
+        recordedOid,
+        initialized,
+        checkedOutOid,
+        dirty,
+      });
+
+      const info: GitSubmoduleInfo = {
+        name,
+        path: relPath,
+        fullPath,
+        ...(parentFullPath ? { parentPath: parentFullPath } : {}),
+        depth,
+        url,
+        ...(resolvedUrl && resolvedUrl !== url ? { resolvedUrl } : {}),
+        ...(entry?.branch ? { branch: entry.branch } : {}),
+        ...(entry?.update ? { update: entry.update } : {}),
+        ...(typeof entry?.shallow === "boolean"
+          ? { shallow: entry.shallow }
+          : {}),
+        ...(entry?.ignore ? { ignore: entry.ignore } : {}),
+        ...(recordedOid ? { recordedOid } : {}),
+        ...(checkedOutOid ? { checkedOutOid } : {}),
+        ...(checkedOutBranch ? { checkedOutBranch } : {}),
+        ...(checkedOutMessage ? { checkedOutMessage } : {}),
+        configured,
+        initialized,
+        dirty,
+        ...(gitdirInfo ? { gitdir: gitdirInfo.relGitdir } : {}),
+        status,
+      };
+      out.push(info);
+      directCount++;
+
+      if (gitdirInfo && !visitedGitdirs.has(gitdirInfo.absGitdir)) {
+        visitedGitdirs.add(gitdirInfo.absGitdir);
+        const childCount = await this.collectSubmodulesRecursive(
+          gitdirInfo.absDir,
+          gitdirInfo.absGitdir,
+          fullPath,
+          depth + 1,
+          visitedGitdirs,
+          out,
+        );
+        if (childCount > 0) {
+          info.nestedCount = childCount;
+        }
+      }
+    }
+    return directCount;
+  }
+
+  private async resolveParentContextFor(parentPath?: string): Promise<{
+    absDir: string;
+    absGitdir: string;
+  }> {
+    if (!parentPath) {
+      return {
+        absDir: this.dir,
+        absGitdir: this.joinPath(this.dir, ".git"),
+      };
+    }
+    const gitdirInfo = await this.resolveSubmoduleGitdir(parentPath);
+    if (!gitdirInfo) {
+      throw Error(
+        `Parent submodule "${parentPath}" is not initialized locally.`,
+      );
+    }
+    return {
+      absDir: gitdirInfo.absDir,
+      absGitdir: gitdirInfo.absGitdir,
+    };
+  }
+
+  private matchSubmodule(
+    submodules: GitSubmoduleInfo[],
+    nameOrPath: string,
+  ): GitSubmoduleInfo | undefined {
+    const norm = normalizeSubmodulePath(nameOrPath);
+    return (
+      submodules.find((s) => s.fullPath === norm) ||
+      submodules.find((s) => s.path === norm || s.name === nameOrPath || s.name === norm)
+    );
+  }
+
+  async listSubmodules(): Promise<GitSubmodulesSnapshot> {
+    const rootGitdir = this.joinPath(this.dir, ".git");
+    const rawGitmodules = await this.readGitmodulesTextIn(this.dir, rootGitdir);
+    const hasGitmodules = rawGitmodules !== null;
+    const parentRemoteUrl = await this.getRemoteUrlIn(this.dir, rootGitdir);
+
+    const submodules: GitSubmoduleInfo[] = [];
+    const visited = new Set<string>([rootGitdir]);
+    await this.collectSubmodulesRecursive(
+      this.dir,
+      rootGitdir,
+      undefined,
+      0,
+      visited,
+      submodules,
+    );
+
+    return {
+      hasGitmodules,
+      ...(parentRemoteUrl ? { parentRemoteUrl } : {}),
+      ancestors: [],
+      submodules,
+    };
+  }
+
+  async submoduleLog(
+    nameOrPath: string,
+    limit = 25,
+  ): Promise<SubmoduleLogSnapshot> {
+    const snap = await this.listSubmodules();
+    const target = this.matchSubmodule(snap.submodules, nameOrPath);
+    if (!target) {
+      throw Error(`Submodule "${nameOrPath}" not found.`);
+    }
+    const gitdirInfo = await this.resolveSubmoduleGitdir(target.fullPath);
+    if (!gitdirInfo) {
+      return {
+        name: target.name,
+        path: target.fullPath,
+        commits: [],
+      };
+    }
+    const subCtx = {
+      fs: this.fs,
+      dir: gitdirInfo.absDir,
+      gitdir: gitdirInfo.absGitdir,
+    };
+    const commits: Commit[] = [];
+    try {
+      const logs = await git.log({ ...subCtx, depth: Math.max(1, limit) });
+      for (const item of logs) {
+        commits.push({
+          oid: item.oid,
+          message: item.commit.message.trim(),
+          parents: item.commit.parent,
+          author: item.commit.author.name,
+          time: item.commit.author.timestamp,
+        });
+      }
+    } catch {}
+    return {
+      name: target.name,
+      path: target.fullPath,
+      head: target.checkedOutOid,
+      branch: target.checkedOutBranch,
+      commits,
+    };
+  }
+
+  private async cloneOrFetchSubmodule(
+    sm: {
+      name: string;
+      path: string;
+      fullPath: string;
+      parentPath?: string;
+      url: string;
+      resolvedUrl?: string;
+      branch?: string;
+      shallow?: boolean;
+      recordedOid?: string;
+    },
+    opts: {
+      remote?: boolean;
+      depth?: number;
+      proxyBase?: string;
+      useProxy?: boolean;
+    } = {},
+  ) {
+    const effectiveUrl = (sm.resolvedUrl || sm.url || "").trim();
+    if (!effectiveUrl) {
+      throw Error(`Submodule "${sm.name}" has no URL configured.`);
+    }
+    if (!/^https?:\/\/[^/\s]+\/.+/i.test(effectiveUrl)) {
+      throw Error(
+        `Submodule "${sm.name}" uses "${effectiveUrl}". Browser cloning requires an HTTP(S) URL.`,
+      );
+    }
+
+    const viaProxy = this.shouldUseProxy(effectiveUrl, opts.useProxy);
+    const corsProxy = viaProxy
+      ? this.resolveProxyUrl(opts.proxyBase || "/git")
+      : undefined;
+    const depth = opts.depth ?? (sm.shallow ? 1 : 50);
+
+    const existingGitdir = await this.resolveSubmoduleGitdir(sm.fullPath);
+    if (!existingGitdir) {
+      const parentCtx = await this.resolveParentContextFor(sm.parentPath);
+      const absDir = this.joinPath(this.dir, sm.fullPath);
+      const absGitdir = this.joinPath(
+        parentCtx.absGitdir,
+        `modules/${sm.name}`,
+      );
+      await this.mkdir(absDir);
+      await this.mkdir(absGitdir);
+      await git.clone({
+        fs: this.fs,
+        dir: absDir,
+        gitdir: absGitdir,
+        http: this.http,
+        corsProxy,
+        url: effectiveUrl,
+        ref: sm.branch || undefined,
+        singleBranch: Boolean(sm.branch || sm.shallow),
+        depth,
+        onProgress: (ev) => {
+          this.onProgress?.({
+            phase: `${sm.fullPath}: ${ev.phase}`,
+            loaded: ev.loaded,
+            total: ev.total,
+          });
+        },
+      });
+      // Write standard gitfile pointer `<fullPath>/.git` -> relative path to absGitdir
+      const relGitdir = this.relPath(absGitdir);
+      const fullDepth = normalizeSubmodulePath(sm.fullPath)
+        .split("/")
+        .filter(Boolean).length;
+      const pointer = sm.parentPath
+        ? `${"../".repeat(fullDepth)}${relGitdir}`
+        : buildRelativeGitdirPointer(sm.path, sm.name);
+      await this.write(
+        this.joinPath(absDir, ".git"),
+        `gitdir: ${pointer}\n`,
+      );
+      if (sm.recordedOid && !opts.remote) {
+        try {
+          await git.checkout({
+            fs: this.fs,
+            dir: absDir,
+            gitdir: absGitdir,
+            ref: sm.recordedOid,
+            force: true,
+          });
+        } catch (err) {
+          log.warn("Could not checkout recorded submodule OID after clone", {
+            name: sm.name,
+            recordedOid: sm.recordedOid,
+            error: formatError(err),
+          });
+        }
+      }
+      return;
+    }
+
+    // Already initialized: fetch and checkout
+    const subCtx = {
+      fs: this.fs,
+      dir: existingGitdir.absDir,
+      gitdir: existingGitdir.absGitdir,
+    };
+    await git.fetch({
+      ...subCtx,
+      http: this.http,
+      corsProxy,
+      remote: "origin",
+      ref: sm.branch || undefined,
+      depth,
+      singleBranch: Boolean(sm.branch || sm.shallow),
+      onProgress: (ev) => {
+        this.onProgress?.({
+          phase: `${sm.fullPath}: ${ev.phase}`,
+          loaded: ev.loaded,
+          total: ev.total,
+        });
+      },
+    });
+    if (opts.remote) {
+      const targetBranch = sm.branch || "main";
+      let remoteOid: string | undefined;
+      for (const candidate of [
+        `refs/remotes/origin/${targetBranch}`,
+        "refs/remotes/origin/HEAD",
+      ]) {
+        try {
+          remoteOid = await git.resolveRef({ ...subCtx, ref: candidate });
+          if (remoteOid) break;
+        } catch {}
+      }
+      if (remoteOid) {
+        await git.checkout({ ...subCtx, ref: remoteOid, force: true });
+      }
+    } else if (sm.recordedOid) {
+      try {
+        await git.checkout({ ...subCtx, ref: sm.recordedOid, force: true });
+      } catch (err) {
+        log.warn("Could not checkout recorded submodule OID after fetch", {
+          name: sm.name,
+          recordedOid: sm.recordedOid,
+          error: formatError(err),
+        });
+      }
+    }
+  }
+
+  async addSubmodule(opts: {
+    url: string;
+    path?: string;
+    name?: string;
+    branch?: string;
+    shallow?: boolean;
+    depth?: number;
+    clone?: boolean;
+    parentPath?: string;
+    proxyBase?: string;
+    useProxy?: boolean;
+  }): Promise<GitSubmodulesSnapshot> {
+    const url = (opts.url || "").trim();
+    if (!url) throw Error("Submodule URL is required.");
+
+    const rawPath = (opts.path || "").trim() || deriveSubmodulePathFromUrl(url);
+    const path = validateSubmodulePath(rawPath);
+    const name = validateSubmoduleName((opts.name || "").trim() || path);
+    const branch = (opts.branch || "").trim() || undefined;
+    const parentPath = opts.parentPath
+      ? normalizeSubmodulePath(opts.parentPath)
+      : undefined;
+    const parentCtx = await this.resolveParentContextFor(parentPath);
+
+    const currentText =
+      (await this.readGitmodulesTextIn(parentCtx.absDir, parentCtx.absGitdir)) ||
+      "";
+    const existing = parseGitmodules(currentText);
+    if (existing.some((e) => e.name === name || e.path === path)) {
+      throw Error(`Submodule "${name}" (${path}) already exists in .gitmodules.`);
+    }
+
+    const nextText = upsertGitmodule(currentText, {
+      name,
+      path,
+      url,
+      ...(branch ? { branch } : {}),
+      ...(typeof opts.shallow === "boolean" ? { shallow: opts.shallow } : {}),
+    });
+    await this.write(this.joinPath(parentCtx.absDir, ".gitmodules"), nextText);
+
+    const parentRemoteUrl = await this.getRemoteUrlIn(
+      parentCtx.absDir,
+      parentCtx.absGitdir,
+    );
+    const resolvedUrl = resolveSubmoduleUrl(url, parentRemoteUrl);
+
+    await git.setConfig({
+      fs: this.fs,
+      dir: parentCtx.absDir,
+      gitdir: parentCtx.absGitdir,
+      path: `submodule.${name}.url`,
+      value: resolvedUrl,
+    });
+    await git.setConfig({
+      fs: this.fs,
+      dir: parentCtx.absDir,
+      gitdir: parentCtx.absGitdir,
+      path: `submodule.${name}.active`,
+      value: "true",
+    });
+
+    const fullPath = parentPath ? `${parentPath}/${path}` : path;
+    const shouldClone =
+      opts.clone !== false && /^https?:\/\/[^/\s]+\/.+/i.test(resolvedUrl);
+    if (shouldClone) {
+      await this.cloneOrFetchSubmodule(
+        {
+          name,
+          path,
+          fullPath,
+          parentPath,
+          url,
+          resolvedUrl,
+          branch,
+          shallow: opts.shallow,
+        },
+        {
+          depth: opts.depth,
+          proxyBase: opts.proxyBase,
+          useProxy: opts.useProxy,
+        },
+      );
+    }
+
+    this.resetCaches();
+    return this.listSubmodules();
+  }
+
+  async initSubmodule(
+    nameOrPath?: string,
+    opts?: { recursive?: boolean },
+  ): Promise<GitSubmodulesSnapshot> {
+    const snap = await this.listSubmodules();
+    const recursive = opts?.recursive !== false;
+    let targets: GitSubmoduleInfo[];
+    if (nameOrPath) {
+      const target = this.matchSubmodule(snap.submodules, nameOrPath);
+      if (!target) {
+        throw Error(`Submodule "${nameOrPath}" not found.`);
+      }
+      targets = recursive
+        ? snap.submodules.filter(
+            (s) =>
+              s.fullPath === target.fullPath ||
+              s.fullPath.startsWith(target.fullPath + "/"),
+          )
+        : [target];
+    } else {
+      targets = recursive
+        ? snap.submodules
+        : snap.submodules.filter((s) => s.depth === 0);
+    }
+    for (const sm of targets) {
+      const parentCtx = await this.resolveParentContextFor(sm.parentPath);
+      const effectiveUrl = sm.resolvedUrl || sm.url;
+      if (effectiveUrl) {
+        await git.setConfig({
+          fs: this.fs,
+          dir: parentCtx.absDir,
+          gitdir: parentCtx.absGitdir,
+          path: `submodule.${sm.name}.url`,
+          value: effectiveUrl,
+        });
+      }
+      await git.setConfig({
+        fs: this.fs,
+        dir: parentCtx.absDir,
+        gitdir: parentCtx.absGitdir,
+        path: `submodule.${sm.name}.active`,
+        value: "true",
+      });
+    }
+    this.resetCaches();
+    return this.listSubmodules();
+  }
+
+  async syncSubmodule(
+    nameOrPath?: string,
+    opts?: { recursive?: boolean },
+  ): Promise<GitSubmodulesSnapshot> {
+    const snap = await this.listSubmodules();
+    const recursive = opts?.recursive !== false;
+    let targets: GitSubmoduleInfo[];
+    if (nameOrPath) {
+      const target = this.matchSubmodule(snap.submodules, nameOrPath);
+      if (!target) {
+        throw Error(`Submodule "${nameOrPath}" not found.`);
+      }
+      targets = recursive
+        ? snap.submodules.filter(
+            (s) =>
+              s.fullPath === target.fullPath ||
+              s.fullPath.startsWith(target.fullPath + "/"),
+          )
+        : [target];
+    } else {
+      targets = recursive
+        ? snap.submodules
+        : snap.submodules.filter((s) => s.depth === 0);
+    }
+    for (const sm of targets) {
+      const parentCtx = await this.resolveParentContextFor(sm.parentPath);
+      const effectiveUrl = sm.resolvedUrl || sm.url;
+      if (!effectiveUrl) continue;
+      await git.setConfig({
+        fs: this.fs,
+        dir: parentCtx.absDir,
+        gitdir: parentCtx.absGitdir,
+        path: `submodule.${sm.name}.url`,
+        value: effectiveUrl,
+      });
+      const gitdirInfo = await this.resolveSubmoduleGitdir(sm.fullPath);
+      if (gitdirInfo) {
+        try {
+          await git.addRemote({
+            fs: this.fs,
+            dir: gitdirInfo.absDir,
+            gitdir: gitdirInfo.absGitdir,
+            remote: "origin",
+            url: effectiveUrl,
+            force: true,
+          });
+        } catch {}
+      }
+    }
+    this.resetCaches();
+    return this.listSubmodules();
+  }
+
+  async updateSubmodule(opts?: {
+    nameOrPath?: string;
+    init?: boolean;
+    remote?: boolean;
+    recursive?: boolean;
+    depth?: number;
+    proxyBase?: string;
+    useProxy?: boolean;
+  }): Promise<GitSubmodulesSnapshot> {
+    const recursive = opts?.recursive !== false;
+    if (opts?.init) {
+      await this.initSubmodule(opts.nameOrPath, { recursive });
+    }
+    const processed = new Set<string>();
+    const maxPasses = recursive ? 6 : 1;
+    for (let pass = 0; pass < maxPasses; pass++) {
+      const snap = await this.listSubmodules();
+      let targets: GitSubmoduleInfo[];
+      if (opts?.nameOrPath) {
+        const target = this.matchSubmodule(snap.submodules, opts.nameOrPath);
+        if (!target) {
+          if (pass === 0) {
+            throw Error(`Submodule "${opts.nameOrPath}" not found.`);
+          }
+          break;
+        }
+        targets = recursive
+          ? snap.submodules.filter(
+              (s) =>
+                s.fullPath === target.fullPath ||
+                s.fullPath.startsWith(target.fullPath + "/"),
+            )
+          : [target];
+      } else {
+        targets = recursive
+          ? snap.submodules
+          : snap.submodules.filter((s) => s.depth === 0);
+      }
+
+      const pending = targets.filter((s) => !processed.has(s.fullPath));
+      if (!pending.length) break;
+
+      for (const sm of pending) {
+        processed.add(sm.fullPath);
+        if (!sm.configured && opts?.init !== false) {
+          const parentCtx = await this.resolveParentContextFor(sm.parentPath);
+          const effectiveUrl = sm.resolvedUrl || sm.url;
+          if (effectiveUrl) {
+            await git.setConfig({
+              fs: this.fs,
+              dir: parentCtx.absDir,
+              gitdir: parentCtx.absGitdir,
+              path: `submodule.${sm.name}.url`,
+              value: effectiveUrl,
+            });
+            await git.setConfig({
+              fs: this.fs,
+              dir: parentCtx.absDir,
+              gitdir: parentCtx.absGitdir,
+              path: `submodule.${sm.name}.active`,
+              value: "true",
+            });
+          }
+        }
+        await this.cloneOrFetchSubmodule(sm, {
+          remote: opts?.remote,
+          depth: opts?.depth,
+          proxyBase: opts?.proxyBase,
+          useProxy: opts?.useProxy,
+        });
+      }
+      if (!recursive) break;
+    }
+    this.resetCaches();
+    return this.listSubmodules();
+  }
+
+  async editSubmodule(opts: {
+    name: string;
+    fullPath?: string;
+    parentPath?: string;
+    url: string;
+    branch?: string | null;
+    update?: string | null;
+    shallow?: boolean | null;
+    ignore?: string | null;
+    syncConfig?: boolean;
+  }): Promise<GitSubmodulesSnapshot> {
+    const name = validateSubmoduleName(opts.name);
+    const url = (opts.url || "").trim();
+    if (!url) throw Error("Submodule URL is required.");
+
+    let parentPath = opts.parentPath
+      ? normalizeSubmodulePath(opts.parentPath)
+      : undefined;
+    if (!parentPath && opts.fullPath) {
+      const snap = await this.listSubmodules();
+      const matched = this.matchSubmodule(snap.submodules, opts.fullPath);
+      parentPath = matched?.parentPath;
+    }
+    const parentCtx = await this.resolveParentContextFor(parentPath);
+
+    const currentText =
+      (await this.readGitmodulesTextIn(parentCtx.absDir, parentCtx.absGitdir)) ||
+      "";
+    const existing = parseGitmodules(currentText);
+    const found = existing.find((e) => e.name === name);
+    if (!found) {
+      throw Error(`Submodule "${name}" not found in .gitmodules.`);
+    }
+
+    const updated: GitmoduleEntry = {
+      ...found,
+      url,
+      branch: opts.branch ? opts.branch.trim() : undefined,
+      update: opts.update ? opts.update.trim() : undefined,
+      shallow: typeof opts.shallow === "boolean" ? opts.shallow : undefined,
+      ignore: opts.ignore ? opts.ignore.trim() : undefined,
+    };
+
+    const nextText = upsertGitmodule(currentText, updated);
+    await this.write(this.joinPath(parentCtx.absDir, ".gitmodules"), nextText);
+
+    if (opts.syncConfig !== false) {
+      const targetFull = parentPath ? `${parentPath}/${found.path}` : found.path;
+      return this.syncSubmodule(targetFull, { recursive: false });
+    }
+    this.resetCaches();
+    return this.listSubmodules();
+  }
+
+  async removeSubmodule(
+    nameOrPath: string,
+    opts?: { removeFiles?: boolean },
+  ): Promise<GitSubmodulesSnapshot> {
+    const snap = await this.listSubmodules();
+    const target = this.matchSubmodule(snap.submodules, nameOrPath);
+    const name = target?.name || nameOrPath;
+    const subFullPath = target?.fullPath || normalizeSubmodulePath(nameOrPath);
+    const parentCtx = await this.resolveParentContextFor(target?.parentPath);
+
+    const currentText = await this.readGitmodulesTextIn(
+      parentCtx.absDir,
+      parentCtx.absGitdir,
+    );
+    if (currentText !== null) {
+      const nextText = removeGitmodule(currentText, name);
+      const gitmodulesPath = this.joinPath(parentCtx.absDir, ".gitmodules");
+      if (nextText.trim()) {
+        await this.write(gitmodulesPath, nextText);
+      } else if (await this.exists(gitmodulesPath)) {
+        await this.p.unlink(gitmodulesPath);
+      }
+    }
+
+    try {
+      await git.setConfig({
+        fs: this.fs,
+        dir: parentCtx.absDir,
+        gitdir: parentCtx.absGitdir,
+        path: `submodule.${name}.url`,
+        value: undefined,
+      });
+    } catch {}
+    try {
+      await git.setConfig({
+        fs: this.fs,
+        dir: parentCtx.absDir,
+        gitdir: parentCtx.absGitdir,
+        path: `submodule.${name}.active`,
+        value: undefined,
+      });
+    } catch {}
+
+    if (opts?.removeFiles !== false) {
+      if (subFullPath) {
+        await this.rmrf(this.joinPath(this.dir, subFullPath));
+      }
+      await this.rmrf(this.joinPath(parentCtx.absGitdir, `modules/${name}`));
+    }
+
+    this.resetCaches();
+    return this.listSubmodules();
+  }
+
   async run(method: string, args: any[]) {
     const allowed = [
       "list",
@@ -2931,6 +4018,14 @@ export class Engine {
       "addRemote",
       "updateRemote",
       "deleteRemote",
+      "listSubmodules",
+      "submoduleLog",
+      "addSubmodule",
+      "initSubmodule",
+      "syncSubmodule",
+      "updateSubmodule",
+      "editSubmodule",
+      "removeSubmodule",
     ];
     if (!allowed.includes(method)) throw Error("Unknown operation");
     return (this as any)[method](...args);

@@ -13,11 +13,13 @@ describe("urlState", () => {
     expect(viewToSlug("History")).toBe("history");
     expect(viewToSlug("Working files")).toBe("files");
     expect(viewToSlug("Remotes")).toBe("remotes");
+    expect(viewToSlug("Submodules")).toBe("submodules");
     expect(viewToSlug("Terminal")).toBe("terminal");
 
     expect(slugToView("files")).toBe("Working files");
     expect(slugToView("FILES")).toBe("Working files");
     expect(slugToView("remotes")).toBe("Remotes");
+    expect(slugToView("submodules")).toBe("Submodules");
     expect(slugToView("terminal")).toBe("Terminal");
     expect(slugToView("simulator")).toBeUndefined();
     expect(slugToView("merge")).toBeUndefined();

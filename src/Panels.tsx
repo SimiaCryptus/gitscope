@@ -816,6 +816,7 @@ const TERMINAL_COMMANDS: {
   { name: "cherry-pick", detail: "Apply changes from an existing commit" },
   { name: "tag", detail: "Create or list tags" },
   { name: "notes", detail: "Show, add, or remove commit notes" },
+  { name: "submodule", detail: "Initialize, update, or inspect submodules" },
   { name: "diff", detail: "Show changes between commits or working tree", serverOnly: true },
   { name: "show", detail: "Show commit metadata and diff", serverOnly: true },
   { name: "switch", detail: "Switch branches", serverOnly: true },
@@ -1049,6 +1050,32 @@ function getTerminalSuggestions(
           addSpace: false,
         });
         addCommits(8);
+      }
+      break;
+    case "submodule":
+      if (parts.length === 1 || (parts.length === 2 && !endsWithSpace)) {
+        candidates.push(
+          { insert: "status", label: "status", detail: "Show status of submodules", kind: "command", addSpace: false },
+          { insert: "init", label: "init", detail: "Register submodules in .git/config", kind: "command", addSpace: true },
+          { insert: "sync", label: "sync", detail: "Sync submodule URLs from .gitmodules", kind: "command", addSpace: true },
+          { insert: "update", label: "update", detail: "Clone or update submodules", kind: "command", addSpace: true },
+          { insert: "add", label: "add", detail: "Add a new submodule", kind: "command", addSpace: true },
+          { insert: "deinit", label: "deinit", detail: "Unregister and remove a submodule", kind: "command", addSpace: true },
+        );
+      } else if (parts[1] === "update") {
+        candidates.push(
+          { insert: "--init", label: "--init", detail: "Initialize uninitialized submodules", kind: "flag", addSpace: true },
+          { insert: "--remote", label: "--remote", detail: "Update to latest remote branch commit", kind: "flag", addSpace: true },
+          { insert: "--recursive", label: "--recursive", detail: "Recurse into nested submodules", kind: "flag", addSpace: true },
+        );
+      } else if (parts[1] === "status" || parts[1] === "sync") {
+        candidates.push(
+          { insert: "--recursive", label: "--recursive", detail: "Recurse into nested submodules", kind: "flag", addSpace: false },
+        );
+      } else if (parts[1] === "add") {
+        candidates.push(
+          { insert: "-b", label: "-b <branch>", detail: "Track a specific branch", kind: "flag", addSpace: true },
+        );
       }
       break;
     case "stash":

@@ -16,6 +16,7 @@ import {
   ArrowUp,
   ArrowDown,
   ArrowLeftRight,
+  Boxes,
   Download,
   Upload,
   Check,
@@ -91,6 +92,7 @@ import { Changes, Terminal } from "./Panels";
 import { Chat } from "./Chat";
 import { Config } from "./Config";
 import { Remotes } from "./Remotes";
+import { Submodules } from "./Submodules";
 import {
   GITSCOPE_THEME_CONFIG_KEY,
   fetchConfigSnapshot,
@@ -123,6 +125,7 @@ const navigation = [
   ["Reviews", MessageSquareText],
   ["Working files", FileCode2],
   ["Remotes", Globe],
+  ["Submodules", Boxes],
   ["Terminal", TerminalSquare],
   ...(isServerMode ? ([["Chat", Sparkles]] as const) : []),
   ["Config", Settings2],
@@ -3158,6 +3161,36 @@ function App() {
                       select(oid);
                       commitUrl({ view: "History", commit: oid }, "push");
                     }}
+                    onToast={setToast}
+                  />
+                )}
+                {view === "Submodules" && (
+                  <Submodules
+                    key={`${s.id}:${s.repoPath || ""}`}
+                    snapshot={s}
+                    isServerMode={isServerMode}
+                    proxyBase={proxyBase}
+                    onRefreshRepo={async () => {
+                      await run("refresh");
+                    }}
+                    onSwitchRepo={
+                      isServerMode
+                        ? async (repoPath: string) => {
+                            const next = await rpc<Snapshot>(
+                              "switchRepo",
+                              repoPath,
+                            );
+                            setSnapshot(next);
+                            setWorkspaces(await rpc<WorkspaceSummary[]>("list"));
+                            setBranchDiffActive(false);
+                            setUnchangedFile(null);
+                            select(next.head);
+                            rpc<ReviewData>("listReviews")
+                              .then(setReviewData)
+                              .catch(() => {});
+                          }
+                        : undefined
+                    }
                     onToast={setToast}
                   />
                 )}

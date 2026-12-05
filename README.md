@@ -25,7 +25,8 @@ A local-first visual Git workspace and installable PWA running real Git objects 
 | **Commit inspector & viewer** | Tabbed inspector (**Details**, **Files** in List or Tree view, and **Notes** when `refs/notes/*` exist); Monaco side-by-side **Diff** (with next/previous change navigation) and read-only **File** viewer  |
 | **Dockable workspace**        | Resizable split panes, drag-and-drop docking, floating windows, hideable panels (including optional **Repository stats**), layout presets (`Default`, `Columns`, `Stacked`), and `localStorage` persistence |
 | **Working files**             | Dockable file tree with dirty-state badges (`U`, `M`, `S`), branch checkout, Monaco **Source** and **Diff** vs `HEAD` editing, file creation/deletion, and List/Tree staging + commits                      |
-| **Terminal**                  | Controlled Git command interface: `git status`, `log`, `add`, `commit`, `branch`, `checkout`, `merge`, `cherry-pick`, `tag`, and `notes` (`show`, `add -m`, `remove`)                                       |
+| **Terminal**                  | Controlled Git command interface: `git status`, `log`, `add`, `commit`, `branch`, `checkout`, `merge`, `cherry-pick`, `tag`, `notes` (`show`, `add -m`, `remove`), and `submodule` (`status`, `init`, `sync`, `update`, `add`, `deinit`) |
+| **Submodules**                | Dedicated Submodules view for inspecting `.gitmodules` and `160000` gitlinks, comparing recorded vs checked-out commits, cloning/updating/syncing/editing/removing submodules, and browsing submodule commit logs |
 | **Storage backends**          | Browser-local **IndexedDB** (`LightningFS`) workspaces, direct **Local folder** workspaces via the Web File System Access API, and portable `.git` ZIP import/export                                        |
 | **Remote repositories**       | Shallow or full **Clone** and **Fetch** over Git Smart-HTTP via the `/git` CORS proxy (or direct CORS-enabled remotes), plus an allowlisted GitHub repository catalog                                       |
 | **URL-driven navigation**     | Shareable/bookmarkable state (`ws`, `view`, `commit`, `base`, `head`, `path`, `file`, `q`, `modal`) with browser Back/Forward and reload support                                                            |
@@ -91,7 +92,7 @@ GitScope can be hosted either as a static site (e.g. GitHub Pages via `.github/w
   - 5,000 files walked in IndexedDB workspaces (20,000 for local folders)
   - 25 MiB uncompressed ZIP import/export limit (5,000 archive entries)
   - 1 MiB per editable text file
-  - Symlinks and submodules are rejected; binary files are preserved in backups but cannot be edited or diffed in text tools.
+  - Symlinks are rejected; submodules (`160000` gitlinks and `.gitmodules`) are supported; binary files are preserved in backups but cannot be edited or diffed in text tools.
 
 ## Deliberate boundaries
 
