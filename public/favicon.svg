@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <path id="fc-cyan" d="M 16 32 C 19 14, 29 14, 34 32 C 38 45, 42 47, 48 47" />
+    <path id="fc-lime" d="M 16 32 C 19 50, 29 50, 34 32 C 38 19, 42 17, 48 17" />
+    <mask id="fc-mask">
+      <rect width="64" height="64" fill="white" />
+      <use href="#fc-lime" fill="none" stroke="black" stroke-width="13" stroke-linecap="round" />
+    </mask>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="14" fill="#101319" stroke="#2d3b52" stroke-width="2" />
+  <use href="#fc-cyan" mask="url(#fc-mask)" fill="none" stroke="#4df4d0" stroke-width="6" stroke-linecap="round" />
+  <use href="#fc-lime" fill="none" stroke="#b5f477" stroke-width="6" stroke-linecap="round" />
+  <circle cx="15" cy="32" r="6.5" fill="#e6edf3" />
+  <circle cx="48" cy="17" r="7" fill="#b5f477" />
+  <circle cx="48" cy="47" r="7" fill="#4df4d0" />
+</svg>

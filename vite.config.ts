@@ -33,11 +33,12 @@ export default defineConfig({
           VitePWA({
             registerType: "prompt",
             includeAssets: [
-              "icon.svg",
+              "favicon.svg",
+              "favicon-32.png",
               "apple-touch-icon.png",
-              "pwa-192x192.png",
-              "pwa-512x512.png",
-              "pwa-maskable-512x512.png",
+              "icon-192.png",
+              "icon-512.png",
+              "maskable-512.png",
             ],
             manifest: {
               id: base,
@@ -54,25 +55,25 @@ export default defineConfig({
               categories: ["developer tools", "productivity"],
               icons: [
                 {
-                  src: "icon.svg",
+                  src: "favicon.svg",
                   sizes: "any",
                   type: "image/svg+xml",
                   purpose: "any",
                 },
                 {
-                  src: "pwa-192x192.png",
+                  src: "icon-192.png",
                   sizes: "192x192",
                   type: "image/png",
                   purpose: "any",
                 },
                 {
-                  src: "pwa-512x512.png",
+                  src: "icon-512.png",
                   sizes: "512x512",
                   type: "image/png",
                   purpose: "any",
                 },
                 {
-                  src: "pwa-maskable-512x512.png",
+                  src: "maskable-512.png",
                   sizes: "512x512",
                   type: "image/png",
                   purpose: "maskable",
