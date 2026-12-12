@@ -8,7 +8,13 @@
     "dev:server": "VITE_GITSCOPE_MODE=server vite --host 127.0.0.1 --port 5175",
     "build": "tsc --noEmit && vite build",
     "build:server": "tsc --noEmit && VITE_GITSCOPE_MODE=server vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint --max-warnings=0 src scripts",
+    "lint:fix": "eslint --fix src scripts",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\"",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "theme:solve": "node .themecad/themecad.mjs solve src/theme.themecad.js --strict --json"
   },

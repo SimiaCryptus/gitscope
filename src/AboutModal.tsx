@@ -148,26 +148,77 @@ export function AboutModal({
           ? "Running in embedded local server mode via git scope with native Git acceleration and automatic repository context."
           : "A local-first visual Git workspace running real Git objects in your browser, with interactive commit graphs, dockable history panels, local folder access, and remote cloning."}
       </p>
+      <p className="toolchain-note">
+        <b>Privacy &amp; Local-First:</b> Runs 100% locally in your browser (or
+        your local <code>git scope</code> server); no repository files are
+        uploaded to Cognotik servers.
+      </p>
 
       <section className="about-section">
-        <h3>Project &amp; Attribution</h3>
+        <h3>Project &amp; Links</h3>
         <dl className="about-links">
-          <dt>Current home</dt>
+          <dt>Cognotik Portal</dt>
           <dd>
             <a
-              href="https://github.com/SimiaCryptus/gitscope"
+              href="https://tools.cognotik.com"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
             >
-              github.com/SimiaCryptus/gitscope <ArrowUpRight size={12} />
+              tools.cognotik.com <ArrowUpRight size={12} />
             </a>
             {" · "}
             <a
-              href="https://gitscope.cognotik.com/"
+              href="https://tools.cognotik.com/companion/git-untangle/"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
             >
-              gitscope.cognotik.com <ArrowUpRight size={12} />
+              Companion page <ArrowUpRight size={12} />
+            </a>
+          </dd>
+          <dt>Demo &amp; Docs</dt>
+          <dd>
+            <a
+              href="https://tools.cognotik.com/tools/git-untangle/demo/series/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Narrated Demo Series <ArrowUpRight size={12} />
+            </a>
+            {" · "}
+            <a
+              href="https://github.com/SimiaCryptus/git-untangle/tree/main/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Documentation <ArrowUpRight size={12} />
+            </a>
+          </dd>
+          <dt>Source Code</dt>
+          <dd>
+            <a
+              href="https://github.com/SimiaCryptus/git-untangle"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              SimiaCryptus/git-untangle <ArrowUpRight size={12} />
+            </a>
+            {" · "}
+            <a
+              href="https://github.com/SimiaCryptus/gitscope"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              SimiaCryptus/gitscope <ArrowUpRight size={12} />
+            </a>
+          </dd>
+          <dt>Issues</dt>
+          <dd>
+            <a
+              href="https://github.com/SimiaCryptus/git-untangle/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Report an Issue <ArrowUpRight size={12} />
             </a>
           </dd>
           <dt>Maintainer</dt>
@@ -177,14 +228,16 @@ export function AboutModal({
             <a
               href="https://github.com/aadi90392/gitscope"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
             >
               github.com/aadi90392/gitscope <ArrowUpRight size={12} />
             </a>{" "}
             — originally built by <b>Aditya Upadhyay</b>
           </dd>
           <dt>License</dt>
-          <dd>MIT License · Copyright © 2026 Aditya Upadhyay &amp; contributors</dd>
+          <dd>
+            MIT License (GitScope) · MIT OR Apache-2.0 (git-untangle)
+          </dd>
         </dl>
       </section>
 
@@ -193,7 +246,7 @@ export function AboutModal({
         <ul className="library-list">
           {RUNTIME_LIBRARIES.map((lib) => (
             <li key={lib.pkg}>
-              <a href={lib.url} target="_blank" rel="noreferrer">
+              <a href={lib.url} target="_blank" rel="noopener noreferrer">
                 <b>{lib.name}</b>
                 <code>v{lib.version}</code>
               </a>

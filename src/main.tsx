@@ -2732,6 +2732,17 @@ function App() {
               )}
             </div>
 
+            <a
+              className="portal-link"
+              href="https://tools.cognotik.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="All Cognotik Tools"
+              title="Open Cognotik Tools Portal"
+            >
+              Cognotik Tools ↗
+            </a>
+
             <div className="workspace-bar">
               <FolderGit2 size={15} className="workspace-bar-icon" />
               <select
