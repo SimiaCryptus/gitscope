@@ -7,6 +7,7 @@ export const VIEW_SLUGS = {
   Hooks: "hooks",
   Terminal: "terminal",
   Chat: "chat",
+  Watchers: "watchers",
   Config: "config",
 } as const;
 

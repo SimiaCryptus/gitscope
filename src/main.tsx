@@ -35,6 +35,7 @@ import {
   History,
   MessageSquareText,
   Palette,
+  Radio,
   Settings2,
   Sparkles,
 } from "lucide-react";
@@ -93,6 +94,7 @@ import { Chat } from "./Chat";
 import { Config } from "./Config";
 import { Remotes } from "./Remotes";
 import { Submodules } from "./Submodules";
+import { Watchers } from "./Watchers";
 import {
   GITSCOPE_THEME_CONFIG_KEY,
   fetchConfigSnapshot,
@@ -127,7 +129,12 @@ const navigation = [
   ["Remotes", Globe],
   ["Submodules", Boxes],
   ["Terminal", TerminalSquare],
-  ...(isServerMode ? ([["Chat", Sparkles]] as const) : []),
+  ...(isServerMode
+    ? ([
+        ["Chat", Sparkles],
+        ["Watchers", Radio],
+      ] as const)
+    : []),
   ["Config", Settings2],
 ] as const;
 
@@ -3237,6 +3244,28 @@ function App() {
                       select(oid);
                       commitUrl({ view: "History", commit: oid }, "push");
                     }}
+                  />
+                )}
+                {view === "Watchers" && (
+                  <Watchers
+                    key={`${s.id}:${s.repoPath || ""}`}
+                    snapshot={s}
+                    isServerMode={isServerMode}
+                    onRefreshRepo={async () => {
+                      await run("refresh");
+                    }}
+                    onViewBranch={(branchName) => {
+                      setHistoryMode("branch");
+                      setHistoryRef(branchName);
+                      setBranchDiffActive(false);
+                      setUnchangedFile(null);
+                      setView("History");
+                      commitUrl(
+                        { view: "History", ref: branchName },
+                        "push",
+                      );
+                    }}
+                    onToast={setToast}
                   />
                 )}
                 {view === "Config" && (
