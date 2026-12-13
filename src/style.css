@@ -8121,6 +8121,50 @@ button.blame-sha:hover {
   word-break: break-word;
 }
 
+.watcher-log-line {
+  padding: 1px 0;
+}
+
+.watcher-log-ts {
+  color: var(--color-text-muted);
+}
+
+.watcher-log-level {
+  display: inline-block;
+  min-width: 42px;
+  font-weight: 600;
+}
+
+.watcher-log-level.level-error {
+  color: var(--color-danger);
+}
+
+.watcher-log-level.level-warn {
+  color: var(--color-warning);
+}
+
+.watcher-log-level.level-info {
+  color: var(--color-info);
+}
+
+.watcher-log-level.level-debug,
+.watcher-log-level.level-trace {
+  color: var(--color-text-muted);
+}
+
+.watcher-log-key {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.watcher-log-eq {
+  color: var(--color-text-muted);
+}
+
+.watcher-log-val {
+  color: var(--color-text-strong);
+}
+
 .watchers-form-header h3 {
   margin: 0 0 4px;
   font-size: 15px;

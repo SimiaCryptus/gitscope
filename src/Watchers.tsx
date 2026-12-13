@@ -132,6 +132,69 @@ function parseExcludePatterns(raw: string): string[] {
     .filter(Boolean);
 }
 
+// eslint-disable-next-line no-control-regex
+const ANSI_ESCAPE_RE = /\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)/g;
+
+function stripAnsi(line: string): string {
+  return line.includes("\x1b") ? line.replace(ANSI_ESCAPE_RE, "") : line;
+}
+
+const TRACING_LINE_RE =
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s+(ERROR|WARN|INFO|DEBUG|TRACE)\s+(.*)$/;
+
+function renderLogBody(body: string) {
+  const parts: Array<{ type: "text" | "kv"; text: string; key?: string; value?: string }> = [];
+  const kvRe = /(^|\s)([a-zA-Z_][\w.-]*)=("[^"]*"|\S+)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = kvRe.exec(body)) !== null) {
+    const lead = match[1];
+    const start = match.index + lead.length;
+    if (start > lastIndex) {
+      parts.push({ type: "text", text: body.slice(lastIndex, start) });
+    }
+    parts.push({ type: "kv", text: match[0], key: match[2], value: match[3] });
+    lastIndex = kvRe.lastIndex;
+  }
+  if (lastIndex < body.length) {
+    parts.push({ type: "text", text: body.slice(lastIndex) });
+  }
+  return parts.map((part, idx) =>
+    part.type === "kv" ? (
+      <span key={idx} className="watcher-log-field">
+        <span className="watcher-log-key">{part.key}</span>
+        <span className="watcher-log-eq">=</span>
+        <span className="watcher-log-val">{part.value}</span>
+      </span>
+    ) : (
+      <span key={idx} className="watcher-log-msg">
+        {part.text}
+      </span>
+    ),
+  );
+}
+
+function renderLogLine(rawLine: string, index: number) {
+  const clean = stripAnsi(rawLine);
+  const m = TRACING_LINE_RE.exec(clean);
+  if (!m) {
+    return (
+      <div key={index} className="watcher-log-line">
+        {clean || "\u00a0"}
+      </div>
+    );
+  }
+  const [, ts, level, rest] = m;
+  const levelClass = level.toLowerCase();
+  return (
+    <div key={index} className={`watcher-log-line level-${levelClass}`}>
+      <span className="watcher-log-ts">{ts}</span>{" "}
+      <span className={`watcher-log-level level-${levelClass}`}>{level}</span>{" "}
+      {renderLogBody(rest)}
+    </div>
+  );
+}
+
 export interface WatchersProps {
   snapshot: Snapshot;
   isServerMode: boolean;
@@ -1258,7 +1321,10 @@ export function Watchers({
                 type="button"
                 className="btn ghost sm"
                 onClick={() =>
-                  copyText("logs", (logs?.lines ?? []).join("\n"))
+                  copyText(
+                    "logs",
+                    (logs?.lines ?? []).map(stripAnsi).join("\n"),
+                  )
                 }
                 disabled={!logs?.lines.length}
                 title="Copy visible log lines"
@@ -1275,7 +1341,7 @@ export function Watchers({
             {logsLoading && !logs
               ? "Loading log..."
               : logs?.lines.length
-                ? logs.lines.join("\n")
+                ? logs.lines.map((line, i) => renderLogLine(line, i))
                 : "(No log output yet)"}
           </pre>
         </div>
