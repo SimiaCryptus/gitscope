@@ -14,7 +14,7 @@ export const VIEW_SLUGS = {
 export type ViewName = keyof typeof VIEW_SLUGS;
 export type ViewSlug = (typeof VIEW_SLUGS)[ViewName];
 
-export const LINKABLE_MODALS = ["about", "clone"] as const;
+export const LINKABLE_MODALS = ["about", "clone", "mount"] as const;
 export type LinkableModal = (typeof LINKABLE_MODALS)[number];
 
 const SLUG_TO_VIEW = Object.fromEntries(
@@ -23,6 +23,7 @@ const SLUG_TO_VIEW = Object.fromEntries(
 
 export interface UrlState {
   ws?: string;
+  repo?: string;
   view?: ViewName;
   commit?: string;
   ref?: string;
@@ -53,6 +54,9 @@ export function parseUrlState(search: string): UrlState {
 
   const ws = params.get("ws")?.trim();
   if (ws) state.ws = ws;
+
+  const repo = params.get("repo")?.trim();
+  if (repo) state.repo = repo;
 
   const view = slugToView(params.get("view"));
   if (view) state.view = view;
@@ -100,6 +104,7 @@ export function serializeUrlState(
   }
 
   if (state.ws) params.set("ws", state.ws);
+  if (state.repo) params.set("repo", state.repo);
   const slug = state.view ? viewToSlug(state.view) : undefined;
   if (slug && slug !== "history") params.set("view", slug);
   if (state.commit) params.set("commit", state.commit);
@@ -130,6 +135,7 @@ export function serializeUrlState(
 export function urlStatesEqual(a: UrlState, b: UrlState): boolean {
   return (
     (a.ws || "") === (b.ws || "") &&
+    (a.repo || "") === (b.repo || "") &&
     (a.view || "History") === (b.view || "History") &&
     (a.commit || "") === (b.commit || "") &&
     (a.ref || "") === (b.ref || "") &&

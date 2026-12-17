@@ -1,4 +1,4 @@
-import type { RemoteInfo, WorkspaceBackendKind } from "../types";
+import type { HttpMountInfo, RemoteInfo, WorkspaceBackendKind } from "../types";
 
 export type WorkspaceRecord = {
   id: string;
@@ -6,6 +6,7 @@ export type WorkspaceRecord = {
   backend: WorkspaceBackendKind;
   lab: boolean;
   remote?: RemoteInfo;
+  httpMount?: HttpMountInfo;
   handle?: FileSystemDirectoryHandle;
   permissionMode?: "read" | "readwrite";
   lastOpenedAt?: number;

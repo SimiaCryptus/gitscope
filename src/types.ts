@@ -1,4 +1,51 @@
-export type WorkspaceBackendKind = "idb" | "local-fs" | "server";
+export type WorkspaceBackendKind = "idb" | "local-fs" | "http-fs" | "server";
+export type HttpRepoLayout = "git-only" | "full";
+export type HttpMountInfo = {
+  url: string;
+  layout: HttpRepoLayout;
+  revision?: string;
+};
+export type HttpDirEntry = {
+  name: string;
+  type: "file" | "dir";
+  size?: number;
+  mtimeMs?: number;
+};
+export type HttpDirIndex = {
+  version: 1;
+  dir: string;
+  entries: HttpDirEntry[];
+};
+export type HttpRepoManifest = {
+  version: 1;
+  name?: string;
+  description?: string;
+  generatedAt?: string;
+  revision?: string;
+  layout: HttpRepoLayout;
+  indexFile?: string;
+  defaultBranch?: string;
+  head?: string;
+  stats?: {
+    fileCount: number;
+    totalBytes: number;
+    packCount?: number;
+    looseObjectCount?: number;
+  };
+  inlineDirs?: Record<string, HttpDirEntry[]>;
+};
+export type HttpCatalogRepo = {
+  name: string;
+  path: string;
+  description?: string;
+  defaultBranch?: string;
+  updatedAt?: string;
+};
+export type HttpCatalog = {
+  version: 1;
+  title?: string;
+  repos: HttpCatalogRepo[];
+};
 export type RemoteInfo = {
   name: string;
   url: string;
@@ -28,6 +75,7 @@ export type WorkspaceSummary = {
   lab: boolean;
   permissionMode?: "read" | "readwrite";
   remote?: RemoteInfo;
+  httpMount?: HttpMountInfo;
   repoPath?: string;
 };
 export type McsMetadata = {
@@ -56,6 +104,7 @@ export type Snapshot = {
   backend: WorkspaceBackendKind;
   permissionMode?: "read" | "readwrite";
   remote?: RemoteInfo;
+  httpMount?: HttpMountInfo;
   repoPath?: string;
   lab: boolean;
   head: string;

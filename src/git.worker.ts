@@ -40,6 +40,7 @@ const engine = new Engine(new FS("gitscope-v1"), createDefaultRegistry(), {
 const READ_ONLY_METHODS = new Set([
   "list",
   "catalog",
+  "fetchHttpCatalog",
   "detail",
   "file",
   "fileAtCommit",

@@ -12,6 +12,14 @@ import {
   serializeReviewNotePayload,
 } from "./review";
 import { createFsaAdapter } from "./fs/fsa-adapter";
+import {
+  createHttpFsAdapter,
+  deriveHttpRepoName,
+  fetchHttpCatalog,
+  fetchHttpManifest,
+  normalizeHttpRepoUrl,
+  type HttpFsAdapter,
+} from "./fs/http-adapter";
 import { createLogger, formatError } from "./logger";
 import {
   createDefaultRegistry,
@@ -47,6 +55,8 @@ import type {
   WorkspaceBackendKind,
   WorkspaceSummary,
   CatalogRepo,
+  HttpCatalog,
+  HttpRepoLayout,
   CloneProgress,
   RemoteInfo,
   ReviewComment,
@@ -101,6 +111,7 @@ export class Engine {
   fetchImpl: typeof fetch;
   onProgress?: (progress: CloneProgress) => void;
   backend: WorkspaceBackendKind = "idb";
+  httpLayout?: HttpRepoLayout;
   id = "";
   dir = "";
   cache: Record<string, any> = {};
@@ -298,14 +309,17 @@ export class Engine {
   async list(): Promise<WorkspaceSummary[]> {
     await this.migrateLegacyMeta();
     const records = await this.registry.list();
-    return records.map(({ id, name, backend, lab, permissionMode, remote }) => ({
-      id,
-      name,
-      backend: backend || "idb",
-      lab: Boolean(lab),
-      permissionMode,
-      remote,
-    }));
+    return records.map(
+      ({ id, name, backend, lab, permissionMode, remote, httpMount }) => ({
+        id,
+        name,
+        backend: backend || "idb",
+        lab: Boolean(lab),
+        permissionMode,
+        remote,
+        httpMount,
+      }),
+    );
   }
   async catalog(proxyBase = "/git"): Promise<CatalogRepo[]> {
     const proxyUrl = this.resolveProxyUrl(proxyBase) + "/catalog";
@@ -530,6 +544,7 @@ export class Engine {
       }
       this.id = record.id;
       this.backend = "local-fs";
+      this.httpLayout = undefined;
       this.fs = createFsaAdapter(record.handle);
       this.dir = "/";
       this.resetCaches();
@@ -545,8 +560,47 @@ export class Engine {
       });
       return snap;
     }
+    if (record.backend === "http-fs") {
+      if (!record.httpMount?.url) {
+        throw Error("HTTP repository URL is missing. Please mount the repository again.");
+      }
+      const { baseUrl, manifest } = await fetchHttpManifest(
+        record.httpMount.url,
+        this.fetchImpl,
+      );
+      const adapter = createHttpFsAdapter(baseUrl, manifest, this.fetchImpl);
+      this.id = record.id;
+      this.backend = "http-fs";
+      this.httpLayout = manifest.layout;
+      this.fs = adapter;
+      this.dir = "/";
+      this.resetCaches();
+      this.commitLimit = 500;
+      await this.registry.put({
+        ...record,
+        httpMount: {
+          url: baseUrl,
+          layout: manifest.layout,
+          revision: manifest.revision,
+        },
+        permissionMode: "read",
+        lastOpenedAt: Date.now(),
+      });
+      const snap = await this.snapshot();
+      log.info("Opened workspace", {
+        id: record.id,
+        backend: "http-fs",
+        url: baseUrl,
+        layout: manifest.layout,
+        totalMs: Math.round(performance.now() - started),
+        commits: snap.commits.length,
+        files: snap.files.length,
+      });
+      return snap;
+    }
     this.id = record.id;
     this.backend = "idb";
+    this.httpLayout = undefined;
     this.fs = this.idbFs;
     this.dir = "/repos/" + record.id;
     this.resetCaches();
@@ -607,6 +661,7 @@ export class Engine {
     };
     this.id = id;
     this.backend = "local-fs";
+    this.httpLayout = undefined;
     this.fs = adapter;
     this.dir = "/";
     this.resetCaches();
@@ -617,13 +672,95 @@ export class Engine {
     await this.registry.put(nextRecord);
     return this.snapshot();
   }
+  async openHttpRepo(rawUrl: string, name?: string): Promise<Snapshot> {
+    const started = performance.now();
+    const { baseUrl, manifest } = await fetchHttpManifest(rawUrl, this.fetchImpl);
+    const adapter = createHttpFsAdapter(baseUrl, manifest, this.fetchImpl);
+    try {
+      await adapter.promises.stat("/.git/HEAD");
+    } catch {
+      throw Error(
+        `NOT_A_GIT_REPO:Remote HTTP manifest at ${baseUrl} does not contain .git/HEAD.`,
+      );
+    }
+    const existing = await this.registry.list();
+    let record: WorkspaceRecord | undefined;
+    for (const item of existing) {
+      if (item.backend === "http-fs" && item.httpMount?.url) {
+        try {
+          if (normalizeHttpRepoUrl(item.httpMount.url) === baseUrl) {
+            record = item;
+            break;
+          }
+        } catch {}
+      }
+    }
+    const id = record?.id || crypto.randomUUID();
+    const resolvedName = (
+      name ||
+      record?.name ||
+      deriveHttpRepoName(baseUrl, manifest)
+    )
+      .trim()
+      .slice(0, 80);
+    const nextRecord: WorkspaceRecord = {
+      id,
+      name: resolvedName,
+      backend: "http-fs",
+      lab: false,
+      permissionMode: "read",
+      httpMount: {
+        url: baseUrl,
+        layout: manifest.layout,
+        revision: manifest.revision,
+      },
+      lastOpenedAt: Date.now(),
+    };
+    this.id = id;
+    this.backend = "http-fs";
+    this.httpLayout = manifest.layout;
+    this.fs = adapter;
+    this.dir = "/";
+    this.resetCaches();
+    this.commitLimit = 500;
+    await this.registry.put(nextRecord);
+    const snap = await this.snapshot();
+    log.info("Mounted HTTP repository", {
+      id,
+      url: baseUrl,
+      layout: manifest.layout,
+      totalMs: Math.round(performance.now() - started),
+      commits: snap.commits.length,
+      files: snap.files.length,
+    });
+    return snap;
+  }
+  async fetchHttpCatalog(catalogUrl: string): Promise<HttpCatalog> {
+    return fetchHttpCatalog(catalogUrl, this.fetchImpl);
+  }
   async removeWorkspace(id: string) {
     await this.registry.delete(id);
     return this.list();
   }
   async refresh(commitLimit?: number) {
     this.resetCaches();
-    this.fs?.clearCache?.();
+    if (this.backend === "http-fs" && typeof (this.fs as HttpFsAdapter)?.reloadManifest === "function") {
+      const fresh = await (this.fs as HttpFsAdapter).reloadManifest();
+      this.httpLayout = fresh.layout;
+      const rec = await this.registry.get(this.id);
+      if (rec?.httpMount) {
+        await this.registry.put({
+          ...rec,
+          httpMount: {
+            ...rec.httpMount,
+            layout: fresh.layout,
+            revision: fresh.revision,
+          },
+        });
+      }
+    } else {
+      this.fs?.clearCache?.();
+    }
     if (commitLimit && commitLimit > 0) this.commitLimit = commitLimit;
     return this.snapshot();
   }
@@ -848,13 +985,31 @@ export class Engine {
     }
 
     const walkStart = performance.now();
-    const files = await this.walk(this.dir, false, submodulePaths);
+    let files: string[];
+    if (this.backend === "http-fs" && this.httpLayout === "git-only") {
+      files = [];
+      if (head) {
+        try {
+          const { commit: headCommit } = await git.readCommit({
+            ...this.ctx,
+            oid: head,
+          });
+          const entries = await this.readTreeEntries(headCommit.tree);
+          files = [...entries.keys()].sort();
+        } catch {}
+      }
+    } else {
+      files = await this.walk(this.dir, false, submodulePaths);
+    }
     const walkMs = Math.round(performance.now() - walkStart);
 
     const statusStart = performance.now();
-    const status = (
-      await git.statusMatrix({ ...this.ctx, filter: statusFilter })
-    ).map(([path, head, work, stage]) => ({ path, head, work, stage }));
+    const status =
+      this.backend === "http-fs"
+        ? []
+        : (
+            await git.statusMatrix({ ...this.ctx, filter: statusFilter })
+          ).map(([path, head, work, stage]) => ({ path, head, work, stage }));
     const statusMs = Math.round(performance.now() - statusStart);
 
     const totalMs = Math.round(performance.now() - totalStart);
@@ -984,11 +1139,16 @@ export class Engine {
     const started = performance.now();
     safePath(path);
     try {
-      const raw = ref
+      const effectiveRef =
+        ref ||
+        (this.backend === "http-fs" && this.httpLayout === "git-only"
+          ? "HEAD"
+          : undefined);
+      const raw = effectiveRef
         ? (
             await git.readBlob({
               ...this.ctx,
-              oid: await this.oid(ref),
+              oid: await this.oid(effectiveRef),
               filepath: path,
             })
           ).blob
@@ -3978,6 +4138,8 @@ export class Engine {
       "list",
       "open",
       "openLocalDirectory",
+      "openHttpRepo",
+      "fetchHttpCatalog",
       "removeWorkspace",
       "refresh",
       "catalog",
@@ -4028,6 +4190,38 @@ export class Engine {
       "removeSubmodule",
     ];
     if (!allowed.includes(method)) throw Error("Unknown operation");
+    const httpReadOnlyBlocked = new Set([
+      "save",
+      "remove",
+      "stage",
+      "commit",
+      "branch",
+      "checkout",
+      "tag",
+      "merge",
+      "fetchRemote",
+      "startReviewSession",
+      "addReviewComment",
+      "updateReviewComment",
+      "deleteReviewComment",
+      "recollectReview",
+      "saveHook",
+      "toggleHook",
+      "deleteHook",
+      "setHooksPath",
+      "addRemote",
+      "updateRemote",
+      "deleteRemote",
+      "addSubmodule",
+      "initSubmodule",
+      "syncSubmodule",
+      "updateSubmodule",
+      "editSubmodule",
+      "removeSubmodule",
+    ]);
+    if (this.backend === "http-fs" && httpReadOnlyBlocked.has(method)) {
+      throw Error("This HTTP repository is mounted read-only.");
+    }
     return (this as any)[method](...args);
   }
 }

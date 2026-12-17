@@ -214,6 +214,8 @@ function App() {
     [catalogLoading, setCatalogLoading] = useState(false),
     [catalogQuery, setCatalogQuery] = useState(""),
     [cloneUrl, setCloneUrl] = useState(""),
+    [mountUrl, setMountUrl] = useState(""),
+    [mountName, setMountName] = useState(""),
     [cloneShallow, setCloneShallow] = useState(true),
     [cloneTarget, setCloneTarget] = useState<"idb" | "local-fs">("idb"),
     [installPrompt, setInstallPrompt] =
@@ -327,6 +329,12 @@ function App() {
   function buildUrlState(overrides: Partial<UrlState> = {}): UrlState {
     const nextView = (overrides.view ?? view) as ViewName;
     const nextWs = "ws" in overrides ? overrides.ws : s?.id;
+    const nextRepo =
+      "repo" in overrides
+        ? overrides.repo
+        : s?.backend === "http-fs"
+          ? s.httpMount?.url
+          : undefined;
     const nextModal =
       "modal" in overrides
         ? overrides.modal
@@ -379,6 +387,7 @@ function App() {
           : undefined;
     return {
       ws: nextWs,
+      repo: nextRepo,
       view: nextView,
       commit: nextCommit,
       ref: nextRef,
@@ -577,6 +586,7 @@ function App() {
         [
           "open",
           "openLocalDirectory",
+          "openHttpRepo",
           "cloneRemote",
           "create",
           "demo",
@@ -607,6 +617,8 @@ function App() {
           commitUrl(
             {
               ws: snap.id,
+              repo:
+                snap.backend === "http-fs" ? snap.httpMount?.url : undefined,
               view: "History",
               commit: snap.head || undefined,
               base: undefined,
@@ -834,6 +846,21 @@ function App() {
       setError(e?.message || String(e));
     }
   }
+  async function mountHttpRepo(url: string, displayName?: string) {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    log.info("Mounting HTTP repository", { url: trimmed });
+    const res = await runWithOptions("openHttpRepo", [
+      trimmed,
+      displayName?.trim() || undefined,
+    ]);
+    if (res) {
+      setModal("");
+      setMountUrl("");
+      setMountName("");
+      setToast(`Mounted "${res.name}" over HTTP (read-only).`);
+    }
+  }
   useEffect(() => {
     if (mounted.current) return;
     mounted.current = true;
@@ -848,6 +875,14 @@ function App() {
       try {
         const all = await rpc<WorkspaceSummary[]>("list");
         setWorkspaces(all);
+        if (!isServerMode && initialUrl.repo) {
+          await runWithOptions("openHttpRepo", [initialUrl.repo], {
+            preserveUrl: initialUrl,
+            urlMode: "replace",
+          });
+          hydrated.current = true;
+          return;
+        }
         const remembered = localStorage.getItem("gitscope-active");
         const fromUrl = initialUrl.ws
           ? all.find((w) => w.id === initialUrl.ws)
@@ -2770,7 +2805,9 @@ function App() {
                         ? " · local"
                         : w.backend === "local-fs"
                           ? " · folder"
-                          : ""}
+                          : w.backend === "http-fs"
+                            ? " · http"
+                            : ""}
                   </option>
                 ))}
               </select>
@@ -2780,11 +2817,13 @@ function App() {
                     "mode-badge " +
                     (s.lab
                       ? "lab"
-                      : s.backend === "local-fs" || s.backend === "server"
+                      : s.backend === "local-fs" ||
+                          s.backend === "server" ||
+                          s.backend === "http-fs"
                         ? "local-fs"
                         : "")
                   }
-                  title={s.repoPath || undefined}
+                  title={s.httpMount?.url || s.repoPath || undefined}
                 >
                   {s.lab
                     ? "EXPERIMENT LAB"
@@ -2792,7 +2831,9 @@ function App() {
                       ? "LOCAL SERVER"
                       : s.backend === "local-fs"
                         ? "LOCAL FOLDER"
-                        : "BROWSER WORKSPACE"}
+                        : s.backend === "http-fs"
+                          ? "HTTP (READ-ONLY)"
+                          : "BROWSER WORKSPACE"}
                 </span>
               )}
               {!isServerMode && (
@@ -2821,7 +2862,7 @@ function App() {
                       ? s.branch
                       : "__detached__"
                   }
-                  disabled={busy}
+                  disabled={busy || s.backend === "http-fs"}
                   onChange={(e) => {
                     const nextBranch = e.target.value;
                     if (nextBranch && nextBranch !== "__detached__") {
@@ -2901,11 +2942,36 @@ function App() {
                 Open Folder
               </button>
             )}
-            {(s?.backend === "local-fs" || s?.backend === "server") && (
+            {!isServerMode && (
+              <button
+                className="secondary small"
+                disabled={busy || offline}
+                title={
+                  offline
+                    ? "Connect to the internet to mount an HTTP / S3 repository"
+                    : "Mount a static HTTP / S3 repository published with git scope publish"
+                }
+                onClick={() => {
+                  setMountUrl("");
+                  setMountName("");
+                  setModal("mount");
+                }}
+              >
+                <Globe size={14} />
+                Mount HTTP
+              </button>
+            )}
+            {(s?.backend === "local-fs" ||
+              s?.backend === "http-fs" ||
+              s?.backend === "server") && (
               <button
                 className="secondary small"
                 disabled={busy}
-                title="Reload repository state from disk"
+                title={
+                  s?.backend === "http-fs"
+                    ? "Reload manifest and refs from HTTP host"
+                    : "Reload repository state from disk"
+                }
                 onClick={() => run("refresh")}
               >
                 <RefreshCw size={14} />
@@ -3498,6 +3564,46 @@ function App() {
                     </>
                   );
                 })()}
+              </div>
+            ) : modal === "mount" ? (
+              <div className="clone-modal">
+                <span className="eyebrow">STATIC HTTP / S3 REPOSITORY</span>
+                <h2>Mount HTTP repository</h2>
+                <p>
+                  Mount any read-only Git repository published to a static HTTP
+                  host or public S3 bucket using <code>git scope publish</code>.
+                  Objects are streamed on demand without cloning.
+                </p>
+                <form
+                  className="clone-url-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (mountUrl.trim()) {
+                      void mountHttpRepo(mountUrl, mountName);
+                    }
+                  }}
+                >
+                  <input
+                    aria-label="Static repository HTTP URL"
+                    placeholder="https://my-bucket.s3.us-east-1.amazonaws.com/my-repo"
+                    value={mountUrl}
+                    onChange={(e) => setMountUrl(e.target.value)}
+                    autoFocus
+                  />
+                  <input
+                    aria-label="Optional display name"
+                    placeholder="Display name (optional)"
+                    value={mountName}
+                    onChange={(e) => setMountName(e.target.value)}
+                  />
+                  <button
+                    className="primary"
+                    disabled={busy || !mountUrl.trim()}
+                  >
+                    <Globe size={14} />
+                    Mount
+                  </button>
+                </form>
               </div>
             ) : modal === "clone" ? (
               <div className="clone-modal">

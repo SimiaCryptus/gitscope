@@ -88,6 +88,26 @@ describe("urlState", () => {
     ).toBe(true);
   });
 
+  it("parses and serializes static HTTP repo URLs and mount modal", () => {
+    const parsed = parseUrlState(
+      "?repo=https%3A%2F%2Frepos.example.com%2Fdemo&commit=abcdef1&modal=mount",
+    );
+    expect(parsed).toEqual({
+      repo: "https://repos.example.com/demo",
+      commit: "abcdef1",
+      modal: "mount",
+    });
+    expect(serializeUrlState(parsed, "/", "")).toBe(
+      "/?repo=https%3A%2F%2Frepos.example.com%2Fdemo&commit=abcdef1&modal=mount",
+    );
+    expect(
+      urlStatesEqual(
+        { repo: "https://a.example.com/r" },
+        { repo: "https://b.example.com/r" },
+      ),
+    ).toBe(false);
+  });
+
   it("parses and serializes path filter and branch comparison params", () => {
     const parsed = parseUrlState(
       "?ws=demo&base=main&head=feature%2Fdark-mode&path=src%2Fconfig.ts",
