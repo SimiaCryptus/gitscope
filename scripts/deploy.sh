@@ -58,6 +58,7 @@ aws s3 sync dist/ "s3://${BUCKET}/" \
 
 echo "Invalidating CloudFront entrypoints on distribution ${DIST_ID}..."
 aws cloudfront create-invalidation \
+  --no-cli-pager \
   --distribution-id "${DIST_ID}" \
   --paths "/index.html" "/sw.js" "/registerSW.js" "/manifest.webmanifest"
 
