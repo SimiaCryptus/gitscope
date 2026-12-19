@@ -1,0 +1,460 @@
+{
+  "schemaVersion": 1,
+  "slug": "03-terminal-and-docking",
+  "title": "Episode 3 — Dockable Workspace & Built-In Terminal",
+  "projectName": "GitScope",
+  "generatedAt": "2026-12-19T19:34:14.541Z",
+  "clockOriginEpochMs": 1797708816055,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 35160,
+    "rawVideoDurationMs": 34640
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 139,
+      "endMs": 2671,
+      "durationMs": 2532,
+      "label": "Dockable Workspace & Terminal"
+    },
+    "gameplay": {
+      "startMs": 2671,
+      "endMs": 30596,
+      "durationMs": 27925,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 30596,
+      "endMs": 34471,
+      "durationMs": 3875,
+      "label": "Explore GitScope · Visual Git Workspace"
+    },
+    "sections": [
+      {
+        "title": "Episode 3: Dockable panel layouts, floating inspector, and built-in Git terminal",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 34690,
+        "durationMs": 34734
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Dockable Workspace & Terminal",
+      "startMs": 139,
+      "endMs": 2671,
+      "box": {
+        "x": 168.4,
+        "y": 313.7,
+        "width": 1103.2,
+        "height": 408.5,
+        "normX": 0.1169,
+        "normY": 0.3137,
+        "normWidth": 0.7661,
+        "normHeight": 0.4085
+      },
+      "data": {
+        "badge": "Episode 3",
+        "title": "Dockable Workspace & Terminal",
+        "subtitle": "Customize split layouts, float panels, and run Git commands inside GitScope.",
+        "commands": [
+          "Columns / Float",
+          "Terminal",
+          "git log"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2532
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 3193,
+      "endMs": 12793,
+      "durationMs": 9600,
+      "data": {
+        "cueIndex": 1,
+        "text": "Every workspace view uses dockable panels. Switch to Columns layout, toggle Repository stats, or pop out the Commit inspector into a floating window.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "click",
+      "label": "Repository stats",
+      "startMs": 4315,
+      "endMs": 4820,
+      "point": {
+        "x": 1042.1,
+        "y": 87.5,
+        "normX": 0.7237,
+        "normY": 0.0875
+      },
+      "box": {
+        "x": 985.5,
+        "y": 74,
+        "width": 113.1,
+        "height": 27,
+        "normX": 0.6844,
+        "normY": 0.074,
+        "normWidth": 0.0786,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "className": "dock-preset-btn",
+        "text": "Repository stats"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 3193
+      },
+      "id": 3,
+      "durationMs": 505
+    },
+    {
+      "kind": "click",
+      "label": "Float Commit inspector",
+      "startMs": 5659,
+      "endMs": 6212,
+      "point": {
+        "x": 1337,
+        "y": 329.5,
+        "normX": 0.9285,
+        "normY": 0.3295
+      },
+      "box": {
+        "x": 1325,
+        "y": 317.5,
+        "width": 24,
+        "height": 24,
+        "normX": 0.9201,
+        "normY": 0.3175,
+        "normWidth": 0.0167,
+        "normHeight": 0.024
+      },
+      "target": {
+        "tag": "button",
+        "className": "dock-ctrl-btn",
+        "ariaLabel": "Float Commit inspector"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 4820
+      },
+      "id": 4,
+      "durationMs": 553
+    },
+    {
+      "kind": "marker",
+      "label": "floating-inspector",
+      "startMs": 13258,
+      "endMs": 13258,
+      "id": 5,
+      "durationMs": 0
+    },
+    {
+      "kind": "screenshot",
+      "label": "floating-inspector",
+      "startMs": 13277,
+      "endMs": 13934,
+      "data": {
+        "slug": "floating-inspector",
+        "narrative": "Repository stats enabled with Commit inspector popped out as a floating window.",
+        "imageRelPath": "screenshots/01-floating-inspector.webp",
+        "index": 1
+      },
+      "id": 6,
+      "durationMs": 657
+    },
+    {
+      "kind": "click",
+      "label": "Dock Commit inspector",
+      "startMs": 14802,
+      "endMs": 15245,
+      "point": {
+        "x": 1024.8,
+        "y": 87.5,
+        "normX": 0.7116,
+        "normY": 0.0875
+      },
+      "box": {
+        "x": 950.9,
+        "y": 74,
+        "width": 147.8,
+        "height": 27,
+        "normX": 0.6603,
+        "normY": 0.074,
+        "normWidth": 0.1026,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "className": "dock-preset-btn floating-pill",
+        "text": "Dock Commit inspector"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 13934
+      },
+      "id": 7,
+      "durationMs": 443
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 15246,
+      "endMs": 22766,
+      "durationMs": 7520,
+      "data": {
+        "cueIndex": 2,
+        "text": "Open the built-in Terminal to run controlled Git commands such as git status and git log directly against the repository.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 8
+    },
+    {
+      "kind": "click",
+      "label": "Toggle navigation",
+      "startMs": 16079,
+      "endMs": 16481,
+      "point": {
+        "x": 132.6,
+        "y": 28.5,
+        "normX": 0.0921,
+        "normY": 0.0285
+      },
+      "box": {
+        "x": 24,
+        "y": 7.3,
+        "width": 217.2,
+        "height": 42.5,
+        "normX": 0.0167,
+        "normY": 0.0073,
+        "normWidth": 0.1508,
+        "normHeight": 0.0425
+      },
+      "target": {
+        "tag": "button",
+        "className": "brand-trigger",
+        "ariaLabel": "Toggle navigation",
+        "text": "gitscope History"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 15246
+      },
+      "id": 9,
+      "durationMs": 402
+    },
+    {
+      "kind": "click",
+      "label": "Terminal",
+      "startMs": 17456,
+      "endMs": 17938,
+      "point": {
+        "x": 140,
+        "y": 327.3,
+        "normX": 0.0972,
+        "normY": 0.3273
+      },
+      "box": {
+        "x": 35,
+        "y": 308.3,
+        "width": 210,
+        "height": 38,
+        "normX": 0.0243,
+        "normY": 0.3083,
+        "normWidth": 0.1458,
+        "normHeight": 0.038
+      },
+      "target": {
+        "tag": "button",
+        "text": "Terminal"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 16481
+      },
+      "id": 10,
+      "durationMs": 482
+    },
+    {
+      "kind": "click",
+      "label": "Git command",
+      "startMs": 18685,
+      "endMs": 18896,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.3,
+        "y": 536,
+        "width": 1182.4,
+        "height": 39.5,
+        "normX": 0.0711,
+        "normY": 0.536,
+        "normWidth": 0.8211,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 17956
+      },
+      "id": 11,
+      "durationMs": 211
+    },
+    {
+      "kind": "type",
+      "label": "Git command",
+      "startMs": 18896,
+      "endMs": 19217,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.3,
+        "y": 536,
+        "width": 1182.4,
+        "height": 39.5,
+        "normX": 0.0711,
+        "normY": 0.536,
+        "normWidth": 0.8211,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "text": "git status"
+      },
+      "id": 12,
+      "durationMs": 321
+    },
+    {
+      "kind": "click",
+      "label": "Run command",
+      "startMs": 19987,
+      "endMs": 20480,
+      "point": {
+        "x": 1346.9,
+        "y": 555.8,
+        "normX": 0.9353,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 1294.8,
+        "y": 537.5,
+        "width": 104.3,
+        "height": 36.5,
+        "normX": 0.8991,
+        "normY": 0.5375,
+        "normWidth": 0.0724,
+        "normHeight": 0.0365
+      },
+      "target": {
+        "tag": "button",
+        "className": "primary",
+        "text": "Run command"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 19217
+      },
+      "id": 13,
+      "durationMs": 493
+    },
+    {
+      "kind": "marker",
+      "label": "terminal-run",
+      "startMs": 23224,
+      "endMs": 23224,
+      "id": 14,
+      "durationMs": 0
+    },
+    {
+      "kind": "screenshot",
+      "label": "builtin-terminal",
+      "startMs": 23230,
+      "endMs": 23794,
+      "data": {
+        "slug": "builtin-terminal",
+        "narrative": "Running Git commands inside GitScope's built-in Terminal view.",
+        "imageRelPath": "screenshots/02-builtin-terminal.webp",
+        "index": 2
+      },
+      "id": 15,
+      "durationMs": 564
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 23795,
+      "endMs": 30115,
+      "durationMs": 6320,
+      "data": {
+        "cueIndex": 3,
+        "text": "Dock panels back or reset layouts at any time, with workspace state persisted automatically.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 16
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore GitScope · Visual Git Workspace",
+      "startMs": 30596,
+      "endMs": 34471,
+      "box": {
+        "x": 168.4,
+        "y": 234.1,
+        "width": 1103.2,
+        "height": 567.8,
+        "normX": 0.1169,
+        "normY": 0.2341,
+        "normWidth": 0.7661,
+        "normHeight": 0.5678
+      },
+      "data": {
+        "heading": "Explore GitScope · Visual Git Workspace",
+        "repoUrl": "https://gitscope.cognotik.com/",
+        "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/gitscope/main/install.sh | sh",
+        "theme": "highContrast",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 17,
+      "durationMs": 3875
+    }
+  ]
+}

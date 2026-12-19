@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "projectName": "GitScope",
+  "generatedAt": "2026-12-19T19:34:14.858Z",
+  "episodes": [
+    {
+      "slug": "01-cli-launch-and-history",
+      "title": "Episode 1 — CLI Launch & Commit History",
+      "duration": "35.0s",
+      "durationSec": 35.04,
+      "provider": "elevenlabs",
+      "cueCount": 3,
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "02-compare-and-working-files",
+      "title": "Episode 2 — Compare Branches & Working Files",
+      "duration": "32.1s",
+      "durationSec": 32.08,
+      "provider": "elevenlabs",
+      "cueCount": 3,
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "03-terminal-and-docking",
+      "title": "Episode 3 — Dockable Workspace & Built-In Terminal",
+      "duration": "35.2s",
+      "durationSec": 35.16,
+      "provider": "elevenlabs",
+      "cueCount": 3,
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    }
+  ]
+}

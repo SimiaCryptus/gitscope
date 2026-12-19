@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "slug": "03-terminal-and-docking",
+  "title": "Episode 3 — Dockable Workspace & Built-In Terminal",
+  "projectName": "GitScope",
+  "generatedAt": "2026-12-19T19:34:14.543Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 2
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 35.16,
+    "cueCount": 3
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 3: Dockable panel layouts, floating inspector, and built-in Git terminal",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Repository stats enabled with Commit inspector popped out as a floating window.",
+          "imageRelPath": "screenshots/01-floating-inspector.webp",
+          "alt": "Repository stats enabled with Commit inspector popped out as a floating window."
+        },
+        {
+          "kind": "command",
+          "text": "git status"
+        },
+        {
+          "kind": "screenshot",
+          "text": "Running Git commands inside GitScope's built-in Terminal view.",
+          "imageRelPath": "screenshots/02-builtin-terminal.webp",
+          "alt": "Running Git commands inside GitScope's built-in Terminal view."
+        }
+      ],
+      "durationMs": 34734
+    }
+  ]
+}

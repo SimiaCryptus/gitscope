@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "slug": "01-cli-launch-and-history",
+  "title": "Episode 1 — CLI Launch & Commit History",
+  "projectName": "GitScope",
+  "generatedAt": "2026-12-19T19:32:17.447Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 3
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 35.04,
+    "cueCount": 3
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 1: Launch git-scope from ttyd and explore commit history",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "command",
+          "text": "git-scope --port 0 --no-open"
+        },
+        {
+          "kind": "screenshot",
+          "text": "Launching the embedded git-scope HTTP server from the terminal.",
+          "imageRelPath": "screenshots/01-cli-launch-banner.webp",
+          "alt": "Launching the embedded git-scope HTTP server from the terminal."
+        },
+        {
+          "kind": "screenshot",
+          "text": "GitScope History workspace with D3 commit DAG and Monaco diff viewer.",
+          "imageRelPath": "screenshots/02-history-overview.webp",
+          "alt": "GitScope History workspace with D3 commit DAG and Monaco diff viewer."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Inspecting commit metadata and attached QA Git notes.",
+          "imageRelPath": "screenshots/03-commit-notes.webp",
+          "alt": "Inspecting commit metadata and attached QA Git notes."
+        }
+      ],
+      "durationMs": 34644
+    }
+  ]
+}

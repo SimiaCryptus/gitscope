@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "slug": "02-compare-and-working-files",
+  "title": "Episode 2 — Compare Branches & Working Files",
+  "projectName": "GitScope",
+  "generatedAt": "2026-12-19T19:32:58.576Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 3
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 32.08,
+    "cueCount": 3
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 2: Compare branches, toggle file viewer modes, and inspect working files",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Compare branches mode highlighting ahead/behind commits and merge base.",
+          "imageRelPath": "screenshots/01-compare-branches.webp",
+          "alt": "Compare branches mode highlighting ahead/behind commits and merge base."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Read-only File viewer mode inside the History workspace.",
+          "imageRelPath": "screenshots/02-file-viewer-mode.webp",
+          "alt": "Read-only File viewer mode inside the History workspace."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Working files view with dockable directory tree and Monaco editor.",
+          "imageRelPath": "screenshots/03-working-files.webp",
+          "alt": "Working files view with dockable directory tree and Monaco editor."
+        }
+      ],
+      "durationMs": 31685
+    }
+  ]
+}

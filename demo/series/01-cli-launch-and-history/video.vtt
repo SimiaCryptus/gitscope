@@ -1,0 +1,14 @@
+WEBVTT
+
+1
+00:00:03.552 --> 00:00:12.352
+Launch GitScope directly from any Git repository by running git scope. The embedded Rust server starts on a local port in milliseconds.
+
+2
+00:00:13.796 --> 00:00:21.796
+Opening the local URL loads the interactive commit DAG, Commit Inspector, and side-by-side Monaco diff editor.
+
+3
+00:00:22.962 --> 00:00:29.362
+Select an earlier commit on the graph to inspect its Details, changed Files, and attached Git notes.
+

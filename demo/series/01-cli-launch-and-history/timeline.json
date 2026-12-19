@@ -1,0 +1,280 @@
+{
+  "schemaVersion": 1,
+  "slug": "01-cli-launch-and-history",
+  "title": "Episode 1 — CLI Launch & Commit History",
+  "projectName": "GitScope",
+  "generatedAt": "2026-12-19T19:32:17.445Z",
+  "clockOriginEpochMs": 1797708699187,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 35040,
+    "rawVideoDurationMs": 34520
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 197,
+      "endMs": 2727,
+      "durationMs": 2530,
+      "label": "Launch git scope & Explore History"
+    },
+    "gameplay": {
+      "startMs": 2727,
+      "endMs": 30408,
+      "durationMs": 27681,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 30408,
+      "endMs": 34289,
+      "durationMs": 3881,
+      "label": "Explore GitScope · Visual Git Workspace"
+    },
+    "sections": [
+      {
+        "title": "Episode 1: Launch git-scope from ttyd and explore commit history",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 34550,
+        "durationMs": 34644
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Launch git scope & Explore History",
+      "startMs": 197,
+      "endMs": 2727,
+      "box": {
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.8,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
+      },
+      "data": {
+        "badge": "Episode 1",
+        "title": "Launch git scope & Explore History",
+        "subtitle": "Start the embedded server from the CLI and inspect commits, diffs, and Git notes in the browser.",
+        "commands": [
+          "git-scope --no-open",
+          "History DAG",
+          "Commit Inspector"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2530
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 3552,
+      "endMs": 12352,
+      "durationMs": 8800,
+      "data": {
+        "cueIndex": 1,
+        "text": "Launch GitScope directly from any Git repository by running git scope. The embedded Rust server starts on a local port in milliseconds.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "marker",
+      "label": "cli-launched",
+      "startMs": 12807,
+      "endMs": 12807,
+      "id": 3,
+      "durationMs": 0
+    },
+    {
+      "kind": "screenshot",
+      "label": "cli-launch-banner",
+      "startMs": 12818,
+      "endMs": 13240,
+      "data": {
+        "slug": "cli-launch-banner",
+        "narrative": "Launching the embedded git-scope HTTP server from the terminal.",
+        "imageRelPath": "screenshots/01-cli-launch-banner.webp",
+        "index": 1
+      },
+      "id": 4,
+      "durationMs": 422
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 13796,
+      "endMs": 21796,
+      "durationMs": 8000,
+      "data": {
+        "cueIndex": 2,
+        "text": "Opening the local URL loads the interactive commit DAG, Commit Inspector, and side-by-side Monaco diff editor.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 5
+    },
+    {
+      "kind": "screenshot",
+      "label": "history-overview",
+      "startMs": 22431,
+      "endMs": 22962,
+      "data": {
+        "slug": "history-overview",
+        "narrative": "GitScope History workspace with D3 commit DAG and Monaco diff viewer.",
+        "imageRelPath": "screenshots/02-history-overview.webp",
+        "index": 2
+      },
+      "id": 6,
+      "durationMs": 531
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 22962,
+      "endMs": 29362,
+      "durationMs": 6400,
+      "data": {
+        "cueIndex": 3,
+        "text": "Select an earlier commit on the graph to inspect its Details, changed Files, and attached Git notes.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 7
+    },
+    {
+      "kind": "click",
+      "label": "Make search case-insensitive Demo Developer 9607f8b",
+      "startMs": 23732,
+      "endMs": 24191,
+      "point": {
+        "x": 495.3,
+        "y": 342,
+        "normX": 0.3439,
+        "normY": 0.342
+      },
+      "box": {
+        "x": 25,
+        "y": 311,
+        "width": 940.5,
+        "height": 62,
+        "normX": 0.0174,
+        "normY": 0.311,
+        "normWidth": 0.6532,
+        "normHeight": 0.062
+      },
+      "target": {
+        "tag": "button",
+        "className": "commit-row",
+        "text": "Make search case-insensitive Demo Developer 9607f8b"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 22962
+      },
+      "id": 8,
+      "durationMs": 459
+    },
+    {
+      "kind": "click",
+      "label": "Notes",
+      "startMs": 24919,
+      "endMs": 25363,
+      "point": {
+        "x": 1139.3,
+        "y": 173.3,
+        "normX": 0.7911,
+        "normY": 0.1732
+      },
+      "box": {
+        "x": 1113.4,
+        "y": 156,
+        "width": 51.8,
+        "height": 34.5,
+        "normX": 0.7732,
+        "normY": 0.156,
+        "normWidth": 0.036,
+        "normHeight": 0.0345
+      },
+      "target": {
+        "tag": "button",
+        "className": "inspector-tab",
+        "role": "tab",
+        "text": "Notes"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 24206
+      },
+      "id": 9,
+      "durationMs": 444
+    },
+    {
+      "kind": "marker",
+      "label": "commit-inspected",
+      "startMs": 29824,
+      "endMs": 29824,
+      "id": 10,
+      "durationMs": 0
+    },
+    {
+      "kind": "screenshot",
+      "label": "commit-notes",
+      "startMs": 29833,
+      "endMs": 30398,
+      "data": {
+        "slug": "commit-notes",
+        "narrative": "Inspecting commit metadata and attached QA Git notes.",
+        "imageRelPath": "screenshots/03-commit-notes.webp",
+        "index": 3
+      },
+      "id": 11,
+      "durationMs": 565
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore GitScope · Visual Git Workspace",
+      "startMs": 30408,
+      "endMs": 34289,
+      "box": {
+        "x": 168.4,
+        "y": 234.1,
+        "width": 1103.2,
+        "height": 567.8,
+        "normX": 0.1169,
+        "normY": 0.2341,
+        "normWidth": 0.7661,
+        "normHeight": 0.5678
+      },
+      "data": {
+        "heading": "Explore GitScope · Visual Git Workspace",
+        "repoUrl": "https://gitscope.cognotik.com/",
+        "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/gitscope/main/install.sh | sh",
+        "theme": "dark",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 12,
+      "durationMs": 3881
+    }
+  ]
+}

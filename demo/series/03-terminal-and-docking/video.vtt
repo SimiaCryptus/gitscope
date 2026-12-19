@@ -1,0 +1,14 @@
+WEBVTT
+
+1
+00:00:03.193 --> 00:00:12.793
+Every workspace view uses dockable panels. Switch to Columns layout, toggle Repository stats, or pop out the Commit inspector into a floating window.
+
+2
+00:00:15.246 --> 00:00:22.766
+Open the built-in Terminal to run controlled Git commands such as git status and git log directly against the repository.
+
+3
+00:00:23.795 --> 00:00:30.115
+Dock panels back or reset layouts at any time, with workspace state persisted automatically.
+
