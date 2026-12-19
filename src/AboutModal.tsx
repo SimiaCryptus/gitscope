@@ -178,7 +178,7 @@ export function AboutModal({
           <dt>Demo &amp; Docs</dt>
           <dd>
             <a
-              href="https://tools.cognotik.com/tools/git-untangle/demo/series/"
+              href="https://tools.cognotik.com/tools/git-tools/demo/series/"
               target="_blank"
               rel="noopener noreferrer"
             >
