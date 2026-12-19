@@ -8,3 +8,6 @@ playwright-report/
 *.log
 terraform/.build/
 terraform/.terraform/
+
+# Rust build output
+/target
