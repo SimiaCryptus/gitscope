@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
@@ -72,14 +73,40 @@ export class DemoReport {
     this.screenshotIndex += 1;
     const prefix = String(this.screenshotIndex).padStart(2, "0");
     const safeSlug = slug.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-|-$/g, "");
-    const filename = `${prefix}-${safeSlug}.png`;
+    const maxWidth = Number.parseInt(process.env.DEMO_SCREENSHOT_MAX_WIDTH ?? "1280", 10) || 1280;
+    const quality = Number.parseInt(process.env.DEMO_SCREENSHOT_QUALITY ?? "82", 10) || 82;
+    const filename = `${prefix}-${safeSlug}.webp`;
     const absPath = path.join(this.screenshotsDir, filename);
     const relPath = `screenshots/${filename}`;
 
-    await page.screenshot({
-      path: absPath,
+    const pngBuffer = await page.screenshot({
       fullPage: options?.fullPage ?? true,
     });
+    execFileSync(
+      "ffmpeg",
+      [
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "png",
+        "-i",
+        "pipe:0",
+        "-vf",
+        `scale='min(${maxWidth},iw)':-1:flags=lanczos`,
+        "-c:v",
+        "libwebp",
+        "-quality",
+        String(quality),
+        "-frames:v",
+        "1",
+        absPath,
+      ],
+      { input: pngBuffer, stdio: ["pipe", "ignore", "pipe"] },
+    );
 
     this.activeSection!.entries.push({
       kind: "screenshot",
