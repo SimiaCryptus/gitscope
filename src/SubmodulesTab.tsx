@@ -38,6 +38,11 @@ import {
   matchRemoteUrl,
 } from "./remoteProviders";
 import { deriveSubmodulePathFromUrl } from "./submodules";
+import {
+  fetchGitHubSnapshot,
+  type GitHubRepoEntry,
+  type GitHubSnapshot,
+} from "./githubApi";
 import { rpc } from "./store";
 import type {
   GitSubmoduleInfo,
@@ -177,6 +182,30 @@ export function Submodules({
   // Submodule commit log
   const [subLog, setSubLog] = useState<SubmoduleLogSnapshot | null>(null);
   const [logLoading, setLogLoading] = useState(false);
+
+  // Live GitHub metadata (embedded server mode)
+  const [ghSnap, setGhSnap] = useState<GitHubSnapshot | null>(null);
+
+  useEffect(() => {
+    if (!isServerMode) return;
+    let cancelled = false;
+    fetchGitHubSnapshot(false)
+      .then((data) => {
+        if (!cancelled) setGhSnap(data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isServerMode, snapshot.id, snapshot.repoPath]);
+
+  const ghByPath = useMemo(() => {
+    const map = new Map<string, GitHubRepoEntry>();
+    for (const r of ghSnap?.repos || []) {
+      map.set(r.path, r);
+    }
+    return map;
+  }, [ghSnap]);
 
   const customRules = useMemo(() => loadCustomProviderRules(), []);
 
@@ -1063,6 +1092,59 @@ export function Submodules({
               )}
             </div>
           </div>
+
+          {/* GitHub status (embedded mode) */}
+          {isServerMode &&
+            (() => {
+              const ghEntry = ghByPath.get(selected.fullPath);
+              const d = ghEntry?.data;
+              if (!ghEntry?.github || !d) return null;
+              return (
+                <div className="submodules-section">
+                  <h3>GitHub ({ghEntry.github.slug})</h3>
+                  <div className="gh-repo-row-metrics" style={{ marginBottom: 6 }}>
+                    {d.primaryBranch && (
+                      <span className="gh-mini-pill" title="Primary branch">
+                        <GitBranch size={10} /> {d.primaryBranch}
+                      </span>
+                    )}
+                    <a
+                      className="gh-mini-pill accent"
+                      href={`${d.url}/pulls`}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ textDecoration: "none" }}
+                    >
+                      {d.openPrCount} PR{d.openPrCount === 1 ? "" : "s"}
+                    </a>
+                    <a
+                      className="gh-mini-pill"
+                      href={`${d.url}/issues`}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ textDecoration: "none" }}
+                    >
+                      {d.openIssueCount} issue{d.openIssueCount === 1 ? "" : "s"}
+                    </a>
+                    {(d.latestRelease || d.latestTag) && (
+                      <span className="gh-mini-pill">
+                        {d.latestRelease?.tagName || d.latestTag}
+                        {typeof d.commitsSinceRelease === "number" && (
+                          <span
+                            className={`gh-since-delta ${d.commitsSinceRelease > 0 ? "ahead" : ""}`}
+                          >
+                            +{d.commitsSinceRelease}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                    <span className={`gh-ci-badge ${d.ciSummary}`}>
+                      CI: {d.ciSummary}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
           {/* Configuration table */}
           <div className="submodules-section">

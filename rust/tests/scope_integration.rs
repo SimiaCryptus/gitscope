@@ -1258,3 +1258,369 @@ fn scope_http_watchers_api_lifecycle() {
     handle.abort();
     });
 }
+
+
+#[cfg(unix)]
+#[test]
+fn github_api_fetches_root_and_nested_submodules_via_gh() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    rt.block_on(async {
+        let base = std::env::temp_dir().join(format!(
+            "gitscope-gh-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+
+        let make_bare_source = |name: &str| {
+            let dir = base.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            git(&dir, &["init", "-b", "main"]);
+            git(&dir, &["config", "user.name", "Test"]);
+            git(&dir, &["config", "user.email", "test@example.com"]);
+            std::fs::write(dir.join("README.md"), format!("# {name}\n")).unwrap();
+            git(&dir, &["add", "."]);
+            git(&dir, &["commit", "-m", "initial"]);
+            dir
+        };
+
+        let grandchild_src = make_bare_source("src-grandchild");
+        let child_src = make_bare_source("src-child");
+        let non_gh_src = make_bare_source("src-nongh");
+
+        // Add grandchild submodule to child_src
+        git(
+            &child_src,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                grandchild_src.to_str().unwrap(),
+                "nested/sub-b",
+            ],
+        );
+        git(&child_src, &["commit", "-am", "add nested submodule"]);
+
+        // Create root repo with child_src and non_gh_src submodules
+        let root = make_bare_source("root-app");
+        git(
+            &root,
+            &[
+                "remote",
+                "add",
+                "origin",
+                "git@github.com:acme/root-app.git",
+            ],
+        );
+        git(
+            &root,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                child_src.to_str().unwrap(),
+                "libs/sub-a",
+            ],
+        );
+        git(
+            &root,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                non_gh_src.to_str().unwrap(),
+                "libs/local-only",
+            ],
+        );
+        git(&root, &["commit", "-am", "add submodules"]);
+        git(
+            &root,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "update",
+                "--init",
+                "--recursive",
+            ],
+        );
+
+        // Configure GitHub origin remotes inside the initialized submodules
+        git(
+            &root.join("libs/sub-a"),
+            &[
+                "remote",
+                "set-url",
+                "origin",
+                "https://github.com/acme/sub-a.git",
+            ],
+        );
+        git(
+            &root.join("libs/sub-a/nested/sub-b"),
+            &[
+                "remote",
+                "set-url",
+                "origin",
+                "ssh://git@github.com/acme/sub-b.git",
+            ],
+        );
+        git(
+            &root.join("libs/local-only"),
+            &[
+                "remote",
+                "set-url",
+                "origin",
+                "https://gitlab.example.com/acme/local-only.git",
+            ],
+        );
+
+        // Create a deterministic mock `gh` CLI script
+        let mock_gh = base.join("mock-gh.sh");
+        let script = r##"#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" == "--version" ]]; then
+  echo "gh version 2.45.0 (2025-07-18)"
+  exit 0
+fi
+if [[ "${1:-}" == "auth" && "${2:-}" == "status" ]]; then
+  echo "github.com"
+  echo "  ✓ Logged in to github.com account octocat (keyring)"
+  exit 0
+fi
+if [[ "${1:-}" == "api" && "${2:-}" == "graphql" ]]; then
+  owner=""
+  name=""
+  for arg in "$@"; do
+    case "$arg" in
+      owner=*) owner="${arg#owner=}" ;;
+      name=*) name="${arg#name=}" ;;
+    esac
+  done
+  cat <<EOF
+{
+  "data": {
+    "repository": {
+      "nameWithOwner": "${owner}/${name}",
+      "url": "https://github.com/${owner}/${name}",
+      "description": "Mock repo ${name}",
+      "visibility": "PUBLIC",
+      "isPrivate": false,
+      "isArchived": false,
+      "isFork": false,
+      "stargazerCount": 42,
+      "forkCount": 7,
+      "watchers": { "totalCount": 5 },
+      "pushedAt": "2026-12-19T10:00:00Z",
+      "updatedAt": "2026-12-19T10:00:00Z",
+      "primaryLanguage": { "name": "Rust", "color": "#dea584" },
+      "licenseInfo": { "spdxId": "MIT", "name": "MIT License" },
+      "defaultBranchRef": { "name": "main", "target": { "oid": "1234567890abcdef" } },
+      "openPullRequests": {
+        "totalCount": 3,
+        "nodes": [
+          {
+            "number": 12,
+            "title": "Add feature in ${name}",
+            "url": "https://github.com/${owner}/${name}/pull/12",
+            "isDraft": false,
+            "headRefName": "feat/demo",
+            "reviewDecision": "APPROVED",
+            "updatedAt": "2026-12-19T09:00:00Z",
+            "author": { "login": "octocat" }
+          }
+        ]
+      },
+      "openIssues": {
+        "totalCount": 5,
+        "nodes": [
+          {
+            "number": 9,
+            "title": "Bug in ${name}",
+            "url": "https://github.com/${owner}/${name}/issues/9",
+            "updatedAt": "2026-12-18T08:00:00Z",
+            "author": { "login": "alice" },
+            "labels": { "nodes": [{ "name": "bug", "color": "d73a4a" }] }
+          }
+        ]
+      },
+      "latestRelease": {
+        "tagName": "v1.2.0",
+        "name": "Release 1.2.0",
+        "url": "https://github.com/${owner}/${name}/releases/tag/v1.2.0",
+        "publishedAt": "2026-12-01T00:00:00Z",
+        "createdAt": "2026-12-01T00:00:00Z",
+        "isPrerelease": false,
+        "isDraft": false,
+        "targetCommitish": "main"
+      },
+      "releases": { "totalCount": 4, "nodes": [] },
+      "tags": { "nodes": [{ "name": "v1.2.0" }] }
+    }
+  }
+}
+EOF
+  exit 0
+fi
+if [[ "${1:-}" == "api" && "${2:-}" == *"/actions/workflows"* ]]; then
+  cat <<'EOF'
+{
+  "workflows": [
+    { "id": 10, "name": "CI", "path": ".github/workflows/ci.yml", "state": "active" }
+  ]
+}
+EOF
+  exit 0
+fi
+if [[ "${1:-}" == "api" && "${2:-}" == *"/actions/runs"* ]]; then
+  cat <<'EOF'
+{
+  "workflow_runs": [
+    {
+      "id": 500,
+      "workflow_id": 10,
+      "run_number": 88,
+      "status": "completed",
+      "conclusion": "success",
+      "event": "push",
+      "head_branch": "main",
+      "head_sha": "abcdef1234567890",
+      "display_title": "Build and test",
+      "updated_at": "2026-12-19T11:00:00Z",
+      "html_url": "https://github.com/acme/repo/actions/runs/500"
+    }
+  ]
+}
+EOF
+  exit 0
+fi
+if [[ "${1:-}" == "api" && "${2:-}" == *"/compare/"* ]]; then
+  cat <<'EOF'
+{
+  "ahead_by": 14,
+  "behind_by": 0,
+  "status": "ahead",
+  "html_url": "https://github.com/acme/repo/compare/v1.2.0...main"
+}
+EOF
+  exit 0
+fi
+echo "unexpected mock-gh args: $*" >&2
+exit 1
+"##;
+        std::fs::write(&mock_gh, script).unwrap();
+        let mut perms = std::fs::metadata(&mock_gh).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&mock_gh, perms).unwrap();
+
+        std::env::set_var("GIT_SCOPE_GH_BIN", &mock_gh);
+
+        let server = ScopeServer::bind(root.clone(), "127.0.0.1", 0, None, 100)
+            .await
+            .expect("bind server");
+        let addr = server.addr();
+        let otp = server.otp().to_owned();
+        let handle = tokio::spawn(async move {
+            let _ = server.serve().await;
+        });
+
+        let cookie = authenticate_with_otp(addr, &otp).await;
+
+        // 1. Health reports github: true
+        let (status, _, health_body) = http_request(
+            addr,
+            &format!(
+                "GET /api/health HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        let health: Value = serde_json::from_str(&health_body).unwrap();
+        assert_eq!(health["github"], json!(true));
+
+        // 2. GET /api/github returns root + nested submodules
+        let (status, _, gh_body) = http_request(
+            addr,
+            &format!(
+                "GET /api/github HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(status, 200, "GET /api/github failed: {gh_body}");
+        let snap: Value = serde_json::from_str(&gh_body).unwrap();
+        assert_eq!(snap["ghAvailable"], json!(true));
+        assert_eq!(snap["ghAuthenticated"], json!(true));
+        assert_eq!(snap["ghAccount"], json!("octocat"));
+        assert_eq!(snap["fromCache"], json!(false));
+        assert_eq!(snap["totalRepos"], json!(4));
+        assert_eq!(snap["githubRepos"], json!(3));
+
+        let repos = snap["repos"].as_array().unwrap();
+        let root_entry = repos.iter().find(|r| r["id"] == ".").unwrap();
+        assert_eq!(root_entry["github"]["slug"], json!("acme/root-app"));
+        assert_eq!(root_entry["data"]["primaryBranch"], json!("main"));
+        assert_eq!(root_entry["data"]["openPrCount"], json!(3));
+        assert_eq!(root_entry["data"]["openIssueCount"], json!(5));
+        assert_eq!(root_entry["data"]["latestRelease"]["tagName"], json!("v1.2.0"));
+        assert_eq!(root_entry["data"]["commitsSinceRelease"], json!(14));
+        assert_eq!(root_entry["data"]["ciSummary"], json!("passing"));
+        assert_eq!(root_entry["data"]["workflows"][0]["name"], json!("CI"));
+        assert_eq!(root_entry["data"]["workflows"][0]["conclusion"], json!("success"));
+
+        let sub_a = repos.iter().find(|r| r["path"] == "libs/sub-a").unwrap();
+        assert_eq!(sub_a["github"]["slug"], json!("acme/sub-a"));
+        assert_eq!(sub_a["data"]["openPrCount"], json!(3));
+
+        let sub_b = repos
+            .iter()
+            .find(|r| r["path"] == "libs/sub-a/nested/sub-b")
+            .unwrap();
+        assert_eq!(sub_b["github"]["slug"], json!("acme/sub-b"));
+        assert_eq!(sub_b["data"]["commitsSinceRelease"], json!(14));
+
+        let non_gh = repos.iter().find(|r| r["path"] == "libs/local-only").unwrap();
+        assert!(non_gh.get("github").is_none());
+
+        // 3. Second GET hits cache
+        let (status, _, cached_body) = http_request(
+            addr,
+            &format!(
+                "GET /api/github HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        let cached: Value = serde_json::from_str(&cached_body).unwrap();
+        assert_eq!(cached["fromCache"], json!(true));
+
+        // 4. POST /api/github/refresh refreshes single target
+        let refresh_payload = json!({ "target": "libs/sub-a" }).to_string();
+        let (status, _, refreshed_body) = http_request(
+            addr,
+            &format!(
+                "POST /api/github/refresh HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                refresh_payload.len(),
+                refresh_payload
+            ),
+        )
+        .await;
+        assert_eq!(status, 200, "refresh failed: {refreshed_body}");
+        let refreshed: Value = serde_json::from_str(&refreshed_body).unwrap();
+        assert_eq!(refreshed["fromCache"], json!(false));
+
+        std::env::remove_var("GIT_SCOPE_GH_BIN");
+        handle.abort();
+        let _ = std::fs::remove_dir_all(&base);
+    });
+}

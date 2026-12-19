@@ -5,6 +5,7 @@ import {
   GitCommitHorizontal,
   GitCompareArrows,
   GitFork,
+  GitPullRequest,
   Search,
   TerminalSquare,
   FlaskConical,
@@ -94,6 +95,7 @@ import { Chat } from "./Chat";
 import { Config } from "./Config";
 import { Remotes } from "./Remotes";
 import { Submodules } from "./SubmodulesTab";
+import { GitHub } from "./GitHub";
 import { Watchers } from "./Watchers";
 import {
   GITSCOPE_THEME_CONFIG_KEY,
@@ -128,6 +130,7 @@ const navigation = [
   ["Working files", FileCode2],
   ["Remotes", Globe],
   ["Submodules", Boxes],
+  ...(isServerMode ? ([["GitHub", GitPullRequest]] as const) : []),
   ["Terminal", TerminalSquare],
   ...(isServerMode
     ? ([
@@ -3257,6 +3260,32 @@ function App() {
                     onRefreshRepo={async () => {
                       await run("refresh");
                     }}
+                    onSwitchRepo={
+                      isServerMode
+                        ? async (repoPath: string) => {
+                            const next = await rpc<Snapshot>(
+                              "switchRepo",
+                              repoPath,
+                            );
+                            setSnapshot(next);
+                            setWorkspaces(await rpc<WorkspaceSummary[]>("list"));
+                            setBranchDiffActive(false);
+                            setUnchangedFile(null);
+                            select(next.head);
+                            rpc<ReviewData>("listReviews")
+                              .then(setReviewData)
+                              .catch(() => {});
+                          }
+                        : undefined
+                    }
+                    onToast={setToast}
+                  />
+                )}
+                {view === "GitHub" && (
+                  <GitHub
+                    key={`${s.id}:${s.repoPath || ""}`}
+                    snapshot={s}
+                    isServerMode={isServerMode}
                     onSwitchRepo={
                       isServerMode
                         ? async (repoPath: string) => {

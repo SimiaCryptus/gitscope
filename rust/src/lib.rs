@@ -1,6 +1,7 @@
 pub mod scope;
 pub mod scope_chat;
 pub mod scope_config;
+pub mod scope_github;
 pub mod scope_publish;
 pub mod scope_watchers;
 

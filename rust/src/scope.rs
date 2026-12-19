@@ -23,6 +23,7 @@ use crate::scope_chat::{
 use crate::scope_config::{
     ScopeConfigManager, SetConfigRequest, SetProviderConfigRequest, UnsetConfigRequest,
 };
+use crate::scope_github::{RefreshGitHubRequest, ScopeGitHubManager};
 use crate::scope_publish::{run_publish_cli, PublishArgs};
 use crate::scope_watchers::{RestartWatcherRequest, ScopeWatcherManager, StartWatcherRequest};
 use crate::{emit_cost_report, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
@@ -3946,6 +3947,7 @@ pub struct ScopeServer {
     config: Arc<ScopeConfigManager>,
     chat: Arc<ChatSessionManager>,
     watchers: Arc<ScopeWatcherManager>,
+    github: Arc<ScopeGitHubManager>,
     assets_dir: Option<PathBuf>,
 }
 
@@ -3970,6 +3972,7 @@ impl ScopeServer {
         let config = Arc::new(ScopeConfigManager::new(toplevel.clone()));
         let chat = Arc::new(ChatSessionManager::new(toplevel, Arc::clone(&config)));
         let watchers = Arc::new(ScopeWatcherManager::new(Arc::clone(&repo)));
+        let github = Arc::new(ScopeGitHubManager::new(Arc::clone(&repo)));
         Ok(Self {
             listener,
             addr,
@@ -3979,6 +3982,7 @@ impl ScopeServer {
             config,
             chat,
             watchers,
+            github,
             assets_dir,
         })
     }
@@ -4032,6 +4036,10 @@ impl ScopeServer {
         &self.watchers
     }
 
+    pub fn github(&self) -> &ScopeGitHubManager {
+        &self.github
+    }
+
     pub fn has_ui_assets(&self) -> bool {
         if let Some(ref dir) = self.assets_dir {
             return dir.join("index.html").is_file();
@@ -4051,10 +4059,13 @@ impl ScopeServer {
             let config = Arc::clone(&self.config);
             let chat = Arc::clone(&self.chat);
             let watchers = Arc::clone(&self.watchers);
+            let github = Arc::clone(&self.github);
             let assets_dir = self.assets_dir.clone();
             tokio::spawn(async move {
-                let _ =
-                    handle_connection(stream, auth, repo, config, chat, watchers, assets_dir).await;
+                let _ = handle_connection(
+                    stream, auth, repo, config, chat, watchers, github, assets_dir,
+                )
+                .await;
             });
         }
     }
@@ -4067,6 +4078,7 @@ async fn handle_connection(
     config: Arc<ScopeConfigManager>,
     chat: Arc<ChatSessionManager>,
     watchers: Arc<ScopeWatcherManager>,
+    github: Arc<ScopeGitHubManager>,
     assets_dir: Option<PathBuf>,
 ) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream);
@@ -4406,6 +4418,7 @@ async fn handle_connection(
             "chat": true,
             "config": true,
             "watchers": true,
+            "github": true,
         });
         let bytes = serde_json::to_vec(&payload).unwrap_or_default();
         return write_http_response(
@@ -4425,6 +4438,10 @@ async fn handle_connection(
 
     if path == "/api/watchers" || path.starts_with("/api/watchers/") {
         return handle_watchers_api(stream, &method, &path, &raw_target, &body, watchers).await;
+    }
+
+    if path == "/api/github" || path.starts_with("/api/github/") {
+        return handle_github_api(stream, &method, &path, &raw_target, &body, github).await;
     }
 
     if path.starts_with("/api/chat") {
@@ -4689,6 +4706,91 @@ async fn handle_config_api(
         404,
         "Not Found",
         &json!({ "error": "Not Found" }),
+        head_only,
+    )
+    .await
+}
+
+async fn handle_github_api(
+    stream: &mut TcpStream,
+    method: &str,
+    path: &str,
+    raw_target: &str,
+    body: &[u8],
+    github: Arc<ScopeGitHubManager>,
+) -> std::io::Result<()> {
+    let head_only = method == "HEAD";
+
+    if path == "/api/github" && (method == "GET" || head_only) {
+        let force_refresh = raw_target
+            .split_once('?')
+            .map(|(_, q)| q)
+            .unwrap_or("")
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .any(|(k, v)| k == "refresh" && matches!(v, "1" | "true" | "yes"));
+        let mgr = Arc::clone(&github);
+        let result = tokio::task::spawn_blocking(move || mgr.snapshot(force_refresh))
+            .await
+            .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+        return match result {
+            Ok(snap) => write_json_response(stream, 200, "OK", &snap, head_only).await,
+            Err(msg) => {
+                write_json_response(
+                    stream,
+                    500,
+                    "Internal Server Error",
+                    &json!({ "error": msg }),
+                    head_only,
+                )
+                .await
+            }
+        };
+    }
+
+    if path == "/api/github/refresh" && method == "POST" {
+        let req: RefreshGitHubRequest = if body.is_empty() {
+            RefreshGitHubRequest::default()
+        } else {
+            match serde_json::from_slice(body) {
+                Ok(r) => r,
+                Err(e) => {
+                    return write_json_response(
+                        stream,
+                        400,
+                        "Bad Request",
+                        &json!({ "error": format!("Invalid JSON body: {e}") }),
+                        false,
+                    )
+                    .await;
+                }
+            }
+        };
+        let mgr = Arc::clone(&github);
+        let result =
+            tokio::task::spawn_blocking(move || mgr.refresh(req.target.as_deref()))
+                .await
+                .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+        return match result {
+            Ok(snap) => write_json_response(stream, 200, "OK", &snap, false).await,
+            Err(msg) => {
+                write_json_response(
+                    stream,
+                    500,
+                    "Internal Server Error",
+                    &json!({ "error": msg }),
+                    false,
+                )
+                .await
+            }
+        };
+    }
+
+    write_json_response(
+        stream,
+        404,
+        "Not Found",
+        &json!({ "error": format!("Unknown GitHub API endpoint: {method} {path}") }),
         head_only,
     )
     .await
