@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5175",
-    "dev:server": "VITE_GITSCOPE_MODE=server vite --host 127.0.0.1 --port 5175",
+    "dev:server": "vite --mode server --host 127.0.0.1 --port 5175",
     "build": "tsc --noEmit && vite build",
-    "build:server": "tsc --noEmit && VITE_GITSCOPE_MODE=server vite build",
+    "build:server": "tsc --noEmit && vite build --mode server",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings=0 src scripts",
     "lint:fix": "eslint --fix src scripts",

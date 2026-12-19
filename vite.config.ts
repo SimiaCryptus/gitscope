@@ -4,14 +4,22 @@ import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-const isServerMode = process.env.VITE_GITSCOPE_MODE === "server";
-const base = process.env.VITE_BASE_PATH || "/";
-const outDir = process.env.VITE_OUT_DIR || (isServerMode ? "dist-server" : "dist");
-const apiOrigin = process.env.VITE_API_ORIGIN || "http://127.0.0.1:7878";
+export default defineConfig(({ mode }) => {
+  const isServerMode =
+    process.env.VITE_GITSCOPE_MODE === "server" || mode === "server";
+  const base = process.env.VITE_BASE_PATH || "/";
+  const outDir =
+    process.env.VITE_OUT_DIR || (isServerMode ? "dist-server" : "dist");
+  const apiOrigin = process.env.VITE_API_ORIGIN || "http://127.0.0.1:7878";
 
-export default defineConfig({
-  base,
-  define: { global: "globalThis" },
+  return {
+    base,
+    define: {
+      global: "globalThis",
+      ...(isServerMode
+        ? { "import.meta.env.VITE_GITSCOPE_MODE": JSON.stringify("server") }
+        : {}),
+    },
   resolve: {
     alias: {
       buffer: "buffer/",
@@ -95,21 +103,22 @@ export default defineConfig({
     outDir,
     chunkSizeWarningLimit: 1800,
   },
-  server: {
-    proxy: {
-      ...(isServerMode
-        ? {
-            "/api": {
-              target: apiOrigin,
-              changeOrigin: true,
-            },
-          }
-        : {}),
-      "/git/github.com/SimiaCryptus": {
-        target: "https://github.com",
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/git\/github\.com/, ""),
+    server: {
+      proxy: {
+        ...(isServerMode
+          ? {
+              "/api": {
+                target: apiOrigin,
+                changeOrigin: true,
+              },
+            }
+          : {}),
+        "/git/github.com/SimiaCryptus": {
+          target: "https://github.com",
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/git\/github\.com/, ""),
+        },
       },
     },
-  },
+  };
 });
