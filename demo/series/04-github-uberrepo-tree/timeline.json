@@ -1,0 +1,557 @@
+{
+  "schemaVersion": 1,
+  "slug": "04-github-uberrepo-tree",
+  "title": "Episode 4 — GitHub Uberrepo Tree & Submodule Telemetry",
+  "projectName": "GitScope",
+  "generatedAt": "2026-12-19T21:03:20.826Z",
+  "clockOriginEpochMs": 1797714120990,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 74200,
+    "rawVideoDurationMs": 73680
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 24,
+      "endMs": 2539,
+      "durationMs": 2515,
+      "label": "GitHub Uberrepo Tree"
+    },
+    "gameplay": {
+      "startMs": 2539,
+      "endMs": 69634,
+      "durationMs": 67095,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 69634,
+      "endMs": 73527,
+      "durationMs": 3893,
+      "label": "Explore GitScope · Visual Git Workspace"
+    },
+    "sections": [
+      {
+        "title": "Episode 4: Recursive GitHub tree across uberrepo and nested submodules via gh",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 73731,
+        "durationMs": 73818
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "GitHub Uberrepo Tree",
+      "startMs": 24,
+      "endMs": 2539,
+      "box": {
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.7,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
+      },
+      "data": {
+        "badge": "Episode 4",
+        "title": "GitHub Uberrepo Tree",
+        "subtitle": "Inspect PRs, issues, releases, commits since release, and Actions across nested submodules via gh.",
+        "commands": [
+          "git scope",
+          "GitHub",
+          "gh api"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2515
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 3358,
+      "endMs": 12478,
+      "durationMs": 9120,
+      "data": {
+        "cueIndex": 1,
+        "text": "In embedded server mode, GitScope integrates directly with the GitHub CLI to inspect both the uberrepo and every nested submodule recursively.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "click",
+      "label": "Toggle navigation",
+      "startMs": 4372,
+      "endMs": 4791,
+      "point": {
+        "x": 133.6,
+        "y": 28.5,
+        "normX": 0.0928,
+        "normY": 0.0285
+      },
+      "box": {
+        "x": 24,
+        "y": 7.3,
+        "width": 219.1,
+        "height": 42.5,
+        "normX": 0.0167,
+        "normY": 0.0073,
+        "normWidth": 0.1522,
+        "normHeight": 0.0425
+      },
+      "target": {
+        "tag": "button",
+        "className": "brand-trigger",
+        "ariaLabel": "Toggle navigation",
+        "text": "gitscope History"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 3358
+      },
+      "id": 3,
+      "durationMs": 419
+    },
+    {
+      "kind": "click",
+      "label": "GitHub",
+      "startMs": 5733,
+      "endMs": 6227,
+      "point": {
+        "x": 140,
+        "y": 327.3,
+        "normX": 0.0972,
+        "normY": 0.3273
+      },
+      "box": {
+        "x": 35,
+        "y": 308.3,
+        "width": 210,
+        "height": 38,
+        "normX": 0.0243,
+        "normY": 0.3083,
+        "normWidth": 0.1458,
+        "normHeight": 0.038
+      },
+      "target": {
+        "tag": "button",
+        "text": "GitHub"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 4791
+      },
+      "id": 4,
+      "durationMs": 494
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 23822,
+      "endMs": 35982,
+      "durationMs": 12160,
+      "data": {
+        "cueIndex": 2,
+        "text": "The repository tree mirrors the uberrepo hierarchy, showing primary branches, open pull requests, issues, latest releases, commits since release, and GitHub Actions health at a glance.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 5
+    },
+    {
+      "kind": "marker",
+      "label": "github-tree",
+      "startMs": 36468,
+      "endMs": 36468,
+      "id": 6,
+      "durationMs": 0
+    },
+    {
+      "kind": "screenshot",
+      "label": "github-uberrepo-tree",
+      "startMs": 36503,
+      "endMs": 37143,
+      "data": {
+        "slug": "github-uberrepo-tree",
+        "narrative": "Recursive GitHub repository tree mirroring the cognotik-sites uberrepo structure.",
+        "imageRelPath": "screenshots/01-github-uberrepo-tree.webp",
+        "index": 1
+      },
+      "id": 7,
+      "durationMs": 640
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 37144,
+      "endMs": 44504,
+      "durationMs": 7360,
+      "data": {
+        "cueIndex": 3,
+        "text": "Collapse branches to summarize nested submodule counts, or expand the full hierarchy to browse every repository.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 8
+    },
+    {
+      "kind": "click",
+      "label": "click",
+      "startMs": 38117,
+      "endMs": 38708,
+      "point": {
+        "x": 557.3,
+        "y": 272.8,
+        "normX": 0.387,
+        "normY": 0.2728
+      },
+      "box": {
+        "x": 550.8,
+        "y": 266.3,
+        "width": 13,
+        "height": 13,
+        "normX": 0.3825,
+        "normY": 0.2663,
+        "normWidth": 0.009,
+        "normHeight": 0.013
+      },
+      "target": {
+        "tag": "button",
+        "className": "icon-btn"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 37209
+      },
+      "id": 9,
+      "durationMs": 591
+    },
+    {
+      "kind": "marker",
+      "label": "github-tree-collapsed",
+      "startMs": 44969,
+      "endMs": 44969,
+      "id": 10,
+      "durationMs": 0
+    },
+    {
+      "kind": "screenshot",
+      "label": "github-tree-collapsed",
+      "startMs": 44981,
+      "endMs": 45560,
+      "data": {
+        "slug": "github-tree-collapsed",
+        "narrative": "Collapsed uberrepo tree showing nested submodule counts per branch.",
+        "imageRelPath": "screenshots/02-github-tree-collapsed.webp",
+        "index": 2
+      },
+      "id": 11,
+      "durationMs": 579
+    },
+    {
+      "kind": "click",
+      "label": "click",
+      "startMs": 46287,
+      "endMs": 46815,
+      "point": {
+        "x": 542.3,
+        "y": 272.8,
+        "normX": 0.3766,
+        "normY": 0.2728
+      },
+      "box": {
+        "x": 535.8,
+        "y": 266.3,
+        "width": 13,
+        "height": 13,
+        "normX": 0.3721,
+        "normY": 0.2663,
+        "normWidth": 0.009,
+        "normHeight": 0.013
+      },
+      "target": {
+        "tag": "button",
+        "className": "icon-btn"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 45572
+      },
+      "id": 12,
+      "durationMs": 528
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 46815,
+      "endMs": 57375,
+      "durationMs": 10560,
+      "data": {
+        "cueIndex": 4,
+        "text": "Filter the tree to jump directly to a nested submodule such as gitscope, then inspect its release delta, Actions workflow runs, and open pull requests in the detail panel.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 13
+    },
+    {
+      "kind": "click",
+      "label": "click",
+      "startMs": 47682,
+      "endMs": 47959,
+      "point": {
+        "x": 246.8,
+        "y": 272.8,
+        "normX": 0.1714,
+        "normY": 0.2728
+      },
+      "box": {
+        "x": 65,
+        "y": 253.8,
+        "width": 363.7,
+        "height": 38,
+        "normX": 0.0451,
+        "normY": 0.2537,
+        "normWidth": 0.2525,
+        "normHeight": 0.038
+      },
+      "target": {
+        "tag": "input"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 46871
+      },
+      "id": 14,
+      "durationMs": 277
+    },
+    {
+      "kind": "type",
+      "label": "fill",
+      "startMs": 47959,
+      "endMs": 48363,
+      "point": {
+        "x": 246.8,
+        "y": 272.8,
+        "normX": 0.1714,
+        "normY": 0.2728
+      },
+      "box": {
+        "x": 65,
+        "y": 253.8,
+        "width": 363.7,
+        "height": 38,
+        "normX": 0.0451,
+        "normY": 0.2537,
+        "normWidth": 0.2525,
+        "normHeight": 0.038
+      },
+      "target": {
+        "tag": "input"
+      },
+      "data": {
+        "text": "gitscope"
+      },
+      "id": 15,
+      "durationMs": 404
+    },
+    {
+      "kind": "click",
+      "label": "gitscope dirty Failing SimiaCryptus/gitscope main 0 0",
+      "startMs": 49036,
+      "endMs": 49562,
+      "point": {
+        "x": 340.4,
+        "y": 607.5,
+        "normX": 0.2364,
+        "normY": 0.6075
+      },
+      "box": {
+        "x": 113,
+        "y": 569,
+        "width": 454.8,
+        "height": 77,
+        "normX": 0.0785,
+        "normY": 0.569,
+        "normWidth": 0.3158,
+        "normHeight": 0.077
+      },
+      "target": {
+        "tag": "div",
+        "className": "gh-repo-row",
+        "role": "button",
+        "text": "gitscope dirty Failing SimiaCryptus/gitscope main 0 0"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 48375
+      },
+      "id": 16,
+      "durationMs": 526
+    },
+    {
+      "kind": "marker",
+      "label": "github-submodule-inspector",
+      "startMs": 57843,
+      "endMs": 57843,
+      "id": 17,
+      "durationMs": 0
+    },
+    {
+      "kind": "screenshot",
+      "label": "github-submodule-inspector",
+      "startMs": 57858,
+      "endMs": 58425,
+      "data": {
+        "slug": "github-submodule-inspector",
+        "narrative": "Filtered uberrepo tree preserving ancestor path with live GitHub inspector for gitscope.",
+        "imageRelPath": "screenshots/03-github-submodule-inspector.webp",
+        "index": 3
+      },
+      "id": 18,
+      "durationMs": 567
+    },
+    {
+      "kind": "click",
+      "label": "click",
+      "startMs": 59140,
+      "endMs": 59338,
+      "point": {
+        "x": 246.8,
+        "y": 272.8,
+        "normX": 0.1714,
+        "normY": 0.2728
+      },
+      "box": {
+        "x": 65,
+        "y": 253.8,
+        "width": 363.7,
+        "height": 38,
+        "normX": 0.0451,
+        "normY": 0.2537,
+        "normWidth": 0.2525,
+        "normHeight": 0.038
+      },
+      "target": {
+        "tag": "input"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 58443
+      },
+      "id": 19,
+      "durationMs": 198
+    },
+    {
+      "kind": "type",
+      "label": "fill",
+      "startMs": 59338,
+      "endMs": 59714,
+      "point": {
+        "x": 246.8,
+        "y": 272.8,
+        "normX": 0.1714,
+        "normY": 0.2728
+      },
+      "box": {
+        "x": 65,
+        "y": 253.8,
+        "width": 363.7,
+        "height": 38,
+        "normX": 0.0451,
+        "normY": 0.2537,
+        "normWidth": 0.2525,
+        "normHeight": 0.038
+      },
+      "target": {
+        "tag": "input"
+      },
+      "data": {
+        "text": ""
+      },
+      "id": 20,
+      "durationMs": 376
+    },
+    {
+      "kind": "marker",
+      "label": "github-actions-and-prs",
+      "startMs": 60372,
+      "endMs": 60372,
+      "id": 21,
+      "durationMs": 0
+    },
+    {
+      "kind": "screenshot",
+      "label": "github-actions-and-prs",
+      "startMs": 60403,
+      "endMs": 61043,
+      "data": {
+        "slug": "github-actions-and-prs",
+        "narrative": "GitHub Actions workflow runs, open pull requests, and open issues in the inspector.",
+        "imageRelPath": "screenshots/04-github-actions-and-prs.webp",
+        "index": 4
+      },
+      "id": 22,
+      "durationMs": 640
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 61043,
+      "endMs": 69123,
+      "durationMs": 8080,
+      "data": {
+        "cueIndex": 5,
+        "text": "Every repository card links straight to GitHub and lets you switch your GitScope workspace into any initialized submodule with a single click.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 23
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore GitScope · Visual Git Workspace",
+      "startMs": 69634,
+      "endMs": 73527,
+      "box": {
+        "x": 168.4,
+        "y": 234.1,
+        "width": 1103.2,
+        "height": 567.8,
+        "normX": 0.1169,
+        "normY": 0.2341,
+        "normWidth": 0.7661,
+        "normHeight": 0.5678
+      },
+      "data": {
+        "heading": "Explore GitScope · Visual Git Workspace",
+        "repoUrl": "https://gitscope.cognotik.com/",
+        "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/gitscope/main/install.sh | sh",
+        "theme": "highContrast",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 24,
+      "durationMs": 3893
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+WEBVTT
+
+1
+00:00:03.358 --> 00:00:12.478
+In embedded server mode, GitScope integrates directly with the GitHub CLI to inspect both the uberrepo and every nested submodule recursively.
+
+2
+00:00:23.822 --> 00:00:35.982
+The repository tree mirrors the uberrepo hierarchy, showing primary branches, open pull requests, issues, latest releases, commits since release, and GitHub Actions health at a glance.
+
+3
+00:00:37.144 --> 00:00:44.504
+Collapse branches to summarize nested submodule counts, or expand the full hierarchy to browse every repository.
+
+4
+00:00:46.815 --> 00:00:57.375
+Filter the tree to jump directly to a nested submodule such as gitscope, then inspect its release delta, Actions workflow runs, and open pull requests in the detail panel.
+
+5
+00:01:01.043 --> 00:01:09.123
+Every repository card links straight to GitHub and lets you switch your GitScope workspace into any initialized submodule with a single click.
+

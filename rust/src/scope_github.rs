@@ -69,7 +69,7 @@ query($owner: String!, $name: String!) {
       createdAt
       isPrerelease
       isDraft
-      targetCommitish
+      tagCommit { oid }
     }
     releases(first: 1, orderBy: {field: CREATED_AT, direction: DESC}) {
       totalCount
@@ -81,7 +81,7 @@ query($owner: String!, $name: String!) {
         createdAt
         isPrerelease
         isDraft
-        targetCommitish
+        tagCommit { oid }
       }
     }
     tags: refs(refPrefix: "refs/tags/", first: 1, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) {
@@ -604,7 +604,11 @@ fn parse_release_value(v: &Value) -> Option<GitHubReleaseDto> {
             .or_else(|| v.get("draft"))
             .and_then(|x| x.as_bool())
             .unwrap_or(false),
-        target_commitish: json_str(v, "targetCommitish")
+        target_commitish: v
+            .pointer("/tagCommit/oid")
+            .and_then(|x| x.as_str())
+            .map(ToOwned::to_owned)
+            .or_else(|| json_str(v, "targetCommitish"))
             .or_else(|| json_str(v, "target_commitish")),
     })
 }

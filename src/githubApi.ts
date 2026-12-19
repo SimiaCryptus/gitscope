@@ -208,3 +208,257 @@ export function summarizeGitHubTotals(repos: GitHubRepoEntry[]): {
     unreleasedRepos,
   };
 }
+
+export type GitHubTreeNode =
+  | {
+      kind: "repo";
+      key: string;
+      label: string;
+      entry: GitHubRepoEntry;
+      matchesFilter: boolean;
+      children: GitHubTreeNode[];
+      descendantRepoCount: number;
+      descendantFailingCount: number;
+    }
+  | {
+      kind: "folder";
+      key: string;
+      label: string;
+      fullPath: string;
+      children: GitHubTreeNode[];
+      descendantRepoCount: number;
+      descendantFailingCount: number;
+    };
+
+interface MutableFolder {
+  name: string;
+  fullPath: string;
+  folders: Map<string, MutableFolder>;
+  repos: GitHubTreeNode[];
+}
+
+function compactFolder(
+  folder: MutableFolder,
+  keyPrefix: string,
+): GitHubTreeNode {
+  let label = folder.name;
+  let fullPath = folder.fullPath;
+  let cur = folder;
+
+  while (cur.repos.length === 0 && cur.folders.size === 1) {
+    const onlyChild = [...cur.folders.values()][0];
+    label = `${label}/${onlyChild.name}`;
+    fullPath = onlyChild.fullPath;
+    cur = onlyChild;
+  }
+
+  const folderChildren = [...cur.folders.values()]
+    .sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+    )
+    .map((child) => compactFolder(child, keyPrefix));
+
+  const repoChildren = [...cur.repos].sort((a, b) =>
+    a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
+  );
+
+  const children = [...folderChildren, ...repoChildren];
+  const descendantRepoCount = children.reduce(
+    (sum, c) =>
+      sum + c.descendantRepoCount + (c.kind === "repo" ? 1 : 0),
+    0,
+  );
+  const descendantFailingCount = children.reduce(
+    (sum, c) =>
+      sum +
+      c.descendantFailingCount +
+      (c.kind === "repo" && c.entry.data?.ciSummary === "failing" ? 1 : 0),
+    0,
+  );
+
+  return {
+    kind: "folder",
+    key: `dir:${keyPrefix}:${fullPath}`,
+    label,
+    fullPath,
+    children,
+    descendantRepoCount,
+    descendantFailingCount,
+  };
+}
+
+function groupDirectSubmodules(
+  parentKey: string,
+  parentPath: string | undefined,
+  childNodes: Array<{ relPath: string; node: GitHubTreeNode }>,
+): GitHubTreeNode[] {
+  const rootFolders = new Map<string, MutableFolder>();
+  const directRepos: GitHubTreeNode[] = [];
+
+  for (const { relPath, node } of childNodes) {
+    const segments = relPath.split("/").filter(Boolean);
+    if (segments.length <= 1) {
+      directRepos.push(node);
+      continue;
+    }
+
+    const dirSegments = segments.slice(0, -1);
+    let currentMap = rootFolders;
+    let prefix = parentPath || "";
+    let targetFolder: MutableFolder | null = null;
+
+    for (const seg of dirSegments) {
+      prefix = prefix ? `${prefix}/${seg}` : seg;
+      let existing = currentMap.get(seg);
+      if (!existing) {
+        existing = {
+          name: seg,
+          fullPath: prefix,
+          folders: new Map(),
+          repos: [],
+        };
+        currentMap.set(seg, existing);
+      }
+      targetFolder = existing;
+      currentMap = existing.folders;
+    }
+
+    if (targetFolder) {
+      targetFolder.repos.push(node);
+    } else {
+      directRepos.push(node);
+    }
+  }
+
+  const folderNodes = [...rootFolders.values()]
+    .sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+    )
+    .map((f) => compactFolder(f, parentKey));
+
+  directRepos.sort((a, b) =>
+    a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
+  );
+
+  return [...folderNodes, ...directRepos];
+}
+
+export function buildGitHubRepoTree(
+  repos: GitHubRepoEntry[],
+  options?: { onlyGitHub?: boolean; search?: string },
+): GitHubTreeNode[] {
+  if (!repos.length) return [];
+
+  const onlyGitHub = options?.onlyGitHub ?? false;
+  const query = (options?.search ?? "").trim().toLowerCase();
+
+  const matchesEntry = (r: GitHubRepoEntry): boolean => {
+    if (onlyGitHub && !r.github) return false;
+    if (!query) return true;
+    const hay = [
+      r.name,
+      r.path,
+      r.originUrl || "",
+      r.github?.slug || "",
+      r.data?.primaryBranch || "",
+      r.data?.latestRelease?.tagName || "",
+      r.data?.ciSummary || "",
+    ]
+      .join(" ")
+      .toLowerCase();
+    return hay.includes(query);
+  };
+
+  const rootEntry = repos.find((r) => r.isRoot) || null;
+  const childrenByParent = new Map<string, GitHubRepoEntry[]>();
+
+  for (const r of repos) {
+    if (r.isRoot) continue;
+    const parentKey = r.parentPath || ".";
+    const list = childrenByParent.get(parentKey) || [];
+    list.push(r);
+    childrenByParent.set(parentKey, list);
+  }
+
+  const buildRepoNode = (entry: GitHubRepoEntry): GitHubTreeNode | null => {
+    const rawChildren = childrenByParent.get(entry.id) || [];
+    const builtChildren: Array<{ relPath: string; node: GitHubTreeNode }> = [];
+
+    for (const child of rawChildren) {
+      const childNode = buildRepoNode(child);
+      if (!childNode) continue;
+      let relPath = child.path;
+      if (!entry.isRoot && relPath.startsWith(`${entry.path}/`)) {
+        relPath = relPath.slice(entry.path.length + 1);
+      }
+      builtChildren.push({ relPath, node: childNode });
+    }
+
+    const groupedChildren = groupDirectSubmodules(
+      entry.id,
+      entry.isRoot ? undefined : entry.path,
+      builtChildren,
+    );
+
+    const selfMatches = matchesEntry(entry);
+    if (!selfMatches && groupedChildren.length === 0) {
+      return null;
+    }
+
+    const descendantRepoCount = groupedChildren.reduce(
+      (sum, c) =>
+        sum + c.descendantRepoCount + (c.kind === "repo" ? 1 : 0),
+      0,
+    );
+    const descendantFailingCount = groupedChildren.reduce(
+      (sum, c) =>
+        sum +
+        c.descendantFailingCount +
+        (c.kind === "repo" && c.entry.data?.ciSummary === "failing" ? 1 : 0),
+      0,
+    );
+
+    const segments = entry.path.split("/").filter(Boolean);
+    const label = entry.isRoot
+      ? entry.name
+      : segments[segments.length - 1] || entry.name;
+
+    return {
+      kind: "repo",
+      key: entry.id,
+      label,
+      entry,
+      matchesFilter: selfMatches,
+      children: groupedChildren,
+      descendantRepoCount,
+      descendantFailingCount,
+    };
+  };
+
+  if (rootEntry) {
+    const rootNode = buildRepoNode(rootEntry);
+    return rootNode ? [rootNode] : [];
+  }
+
+  // Fallback if no root entry is present
+  const topEntries = childrenByParent.get(".") || [];
+  const built: Array<{ relPath: string; node: GitHubTreeNode }> = [];
+  for (const child of topEntries) {
+    const node = buildRepoNode(child);
+    if (node) built.push({ relPath: child.path, node });
+  }
+  return groupDirectSubmodules(".", undefined, built);
+}
+
+export function collectExpandableTreeKeys(
+  nodes: GitHubTreeNode[],
+  out: string[] = [],
+): string[] {
+  for (const node of nodes) {
+    if (node.children.length > 0) {
+      out.push(node.key);
+      collectExpandableTreeKeys(node.children, out);
+    }
+  }
+  return out;
+}

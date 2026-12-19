@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "projectName": "GitScope",
-  "generatedAt": "2026-12-19T19:34:14.858Z",
+  "generatedAt": "2026-12-19T21:03:21.045Z",
   "episodes": [
     {
       "slug": "01-cli-launch-and-history",
@@ -38,6 +38,20 @@
       "durationSec": 35.16,
       "provider": "elevenlabs",
       "cueCount": 3,
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "04-github-uberrepo-tree",
+      "title": "Episode 4 — GitHub Uberrepo Tree & Submodule Telemetry",
+      "duration": "74.2s",
+      "durationSec": 74.2,
+      "provider": "elevenlabs",
+      "cueCount": 5,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,

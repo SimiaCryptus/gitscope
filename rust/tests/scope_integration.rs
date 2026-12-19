@@ -1463,7 +1463,7 @@ if [[ "${1:-}" == "api" && "${2:-}" == "graphql" ]]; then
         "createdAt": "2026-12-01T00:00:00Z",
         "isPrerelease": false,
         "isDraft": false,
-        "targetCommitish": "main"
+        "tagCommit": { "oid": "1234567890abcdef" }
       },
       "releases": { "totalCount": 4, "nodes": [] },
       "tags": { "nodes": [{ "name": "v1.2.0" }] }

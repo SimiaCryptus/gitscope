@@ -25,6 +25,8 @@ export {
 export const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
 export const TOKENS_CSS_PATH = path.join(REPO_ROOT, "src", "tokens.css");
 export const DIST_SERVER_DIR = path.join(REPO_ROOT, "dist-server");
+export const UBERREPO_DIR =
+  process.env.DEMO_GITHUB_REPO || "/home/andrew/code/cognotik-sites";
 
 export function resolveGitScopeBinDir(): string {
   const releaseDir = path.join(REPO_ROOT, "target", "release");
@@ -182,27 +184,33 @@ export interface RunningGitScope {
   stop: () => Promise<void>;
 }
 
-/** Start `git-scope` directly in the background for web-UI-focused episodes. */
-export async function startGitScopeBackground(): Promise<RunningGitScope> {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), "cognotik-gitscope-"));
-  const repoDir = path.join(tempRoot, "atlas-repo");
-  mkdirSync(repoDir, { recursive: true });
-  seedSampleWorkspaceRepo(repoDir);
+/** Start `git-scope` against an existing local repository without mutating or deleting it. */
+export async function startGitScopeForRepo(
+  repoDir: string,
+  options?: { limit?: number; env?: NodeJS.ProcessEnv },
+): Promise<RunningGitScope> {
+  if (!existsSync(repoDir)) {
+    throw new Error(`Repository directory does not exist: ${repoDir}`);
+  }
 
   const binPath = path.join(resolveGitScopeBinDir(), "git-scope");
   const args = ["-C", repoDir, "--host", "127.0.0.1", "--port", "0", "--no-open"];
+  if (options?.limit && options.limit > 0) {
+    args.push("--limit", String(options.limit));
+  }
   if (existsSync(path.join(DIST_SERVER_DIR, "index.html"))) {
     args.push("--assets-dir", DIST_SERVER_DIR);
   }
   const child: ChildProcess = spawn(binPath, args, {
     stdio: ["ignore", "pipe", "pipe"],
+    env: options?.env ? { ...process.env, ...options.env } : process.env,
   });
 
   const url = await new Promise<string>((resolve, reject) => {
     let buffer = "";
     const timer = setTimeout(
       () => reject(new Error(`Timed out waiting for git-scope URL. Output:\n${buffer}`)),
-      15_000,
+      20_000,
     );
     const onData = (chunk: Buffer) => {
       buffer += chunk.toString("utf8");
@@ -229,6 +237,22 @@ export async function startGitScopeBackground(): Promise<RunningGitScope> {
         await new Promise((r) => setTimeout(r, 200));
         if (!child.killed) child.kill("SIGKILL");
       }
+    },
+  };
+}
+
+/** Start `git-scope` directly in the background for web-UI-focused episodes. */
+export async function startGitScopeBackground(): Promise<RunningGitScope> {
+  const tempRoot = mkdtempSync(path.join(os.tmpdir(), "cognotik-gitscope-"));
+  const repoDir = path.join(tempRoot, "atlas-repo");
+  mkdirSync(repoDir, { recursive: true });
+  seedSampleWorkspaceRepo(repoDir);
+
+  const running = await startGitScopeForRepo(repoDir);
+  return {
+    ...running,
+    stop: async () => {
+      await running.stop();
       rmSync(tempRoot, { recursive: true, force: true });
     },
   };

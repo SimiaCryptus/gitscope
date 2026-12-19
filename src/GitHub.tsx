@@ -5,13 +5,18 @@ import {
   Archive,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   CircleDot,
   Clock,
   Columns2,
-  CornerDownRight,
   ExternalLink,
   Eye,
+  Folder,
   FolderGit2,
+  FolderOpen,
   GitBranch,
   GitCommitHorizontal,
   GitFork,
@@ -36,12 +41,15 @@ import {
   type LayoutNode,
 } from "./DockWorkspace";
 import {
+  buildGitHubRepoTree,
+  collectExpandableTreeKeys,
   fetchGitHubSnapshot,
   refreshGitHubRepo,
   summarizeGitHubTotals,
   type GitHubCiSummary,
   type GitHubRepoEntry,
   type GitHubSnapshot,
+  type GitHubTreeNode,
   type GitHubWorkflowStatus,
 } from "./githubApi";
 import type { Snapshot } from "./types";
@@ -206,6 +214,9 @@ export function GitHub({
   const [search, setSearch] = useState("");
   const [onlyGitHub, setOnlyGitHub] = useState(true);
   const [selectedId, setSelectedId] = useState<string>(".");
+  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const loadGitHub = useCallback(
     async (forceRefresh = false) => {
@@ -263,34 +274,247 @@ export function GitHub({
   const repos = ghSnap?.repos || [];
   const totals = useMemo(() => summarizeGitHubTotals(repos), [repos]);
 
-  const filteredRepos = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return repos.filter((r) => {
-      if (onlyGitHub && !r.github) return false;
-      if (!q) return true;
-      const hay = [
-        r.name,
-        r.path,
-        r.originUrl || "",
-        r.github?.slug || "",
-        r.data?.primaryBranch || "",
-        r.data?.latestRelease?.tagName || "",
-        r.data?.ciSummary || "",
-      ]
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
+  const repoTree = useMemo(
+    () => buildGitHubRepoTree(repos, { onlyGitHub, search }),
+    [repos, onlyGitHub, search],
+  );
+
+  const expandableKeys = useMemo(
+    () => collectExpandableTreeKeys(repoTree),
+    [repoTree],
+  );
+
+  const toggleTreeKey = useCallback((key: string) => {
+    setCollapsedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
     });
-  }, [repos, onlyGitHub, search]);
+  }, []);
+
+  const expandAll = useCallback(() => {
+    setCollapsedKeys(new Set());
+  }, []);
+
+  const collapseAll = useCallback(() => {
+    // Collapse all non-root expandable nodes (keep root open if it's the only top node)
+    const keysToCollapse = expandableKeys.filter((k) => k !== ".");
+    if (keysToCollapse.length === 0) {
+      setCollapsedKeys(new Set(expandableKeys));
+    } else {
+      setCollapsedKeys(new Set(keysToCollapse));
+    }
+  }, [expandableKeys]);
 
   const selected = useMemo(() => {
     if (!repos.length) return null;
-    return (
-      repos.find((r) => r.id === selectedId) ||
-      filteredRepos[0] ||
-      repos[0]
-    );
-  }, [repos, filteredRepos, selectedId]);
+    return repos.find((r) => r.id === selectedId) || repos[0];
+  }, [repos, selectedId]);
+
+  const searchActive = search.trim().length > 0;
+
+  const renderTreeNodes = (nodes: GitHubTreeNode[], depth = 0) =>
+    nodes.map((node) => {
+      const hasChildren = node.children.length > 0;
+      const isExpanded =
+        hasChildren && (searchActive || !collapsedKeys.has(node.key));
+
+      if (node.kind === "folder") {
+        return (
+          <div className="gh-tree-group" key={node.key}>
+            <div
+              role="button"
+              tabIndex={0}
+              className="gh-tree-folder-row"
+              aria-expanded={isExpanded}
+              title={node.fullPath}
+              onClick={() => toggleTreeKey(node.key)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  toggleTreeKey(node.key);
+                }
+              }}
+            >
+              <span className="gh-tree-chevron">
+                {isExpanded ? (
+                  <ChevronDown size={13} />
+                ) : (
+                  <ChevronRight size={13} />
+                )}
+              </span>
+              {isExpanded ? (
+                <FolderOpen size={13} className="gh-folder-icon" />
+              ) : (
+                <Folder size={13} className="gh-folder-icon" />
+              )}
+              <span className="gh-folder-name">{node.label}</span>
+              <span className="gh-folder-count" title="Repositories in this folder">
+                {node.descendantRepoCount}
+              </span>
+              {!isExpanded && node.descendantFailingCount > 0 && (
+                <span
+                  className="gh-ci-badge failing"
+                  title={`${node.descendantFailingCount} failing`}
+                >
+                  <XCircle size={10} />
+                  <span>{node.descendantFailingCount}</span>
+                </span>
+              )}
+            </div>
+            {isExpanded && (
+              <div className="gh-tree-children">
+                {renderTreeNodes(node.children, depth + 1)}
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      const entry = node.entry;
+      const isSelected = selected?.id === entry.id;
+      const d = entry.data;
+
+      return (
+        <div className="gh-tree-group" key={node.key}>
+          <div
+            role="button"
+            tabIndex={0}
+            className={`gh-repo-row ${isSelected ? "active" : ""} ${!entry.github ? "non-gh" : ""} ${!node.matchesFilter ? "ancestor-only" : ""}`}
+            onClick={() => setSelectedId(entry.id)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setSelectedId(entry.id);
+              }
+            }}
+          >
+            <div className="gh-repo-row-top">
+              <div className="gh-repo-row-title">
+                {hasChildren ? (
+                  <button
+                    type="button"
+                    className="gh-tree-chevron-btn"
+                    aria-expanded={isExpanded}
+                    aria-label={isExpanded ? "Collapse" : "Expand"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleTreeKey(node.key);
+                    }}
+                  >
+                    {isExpanded ? (
+                      <ChevronDown size={13} />
+                    ) : (
+                      <ChevronRight size={13} />
+                    )}
+                  </button>
+                ) : (
+                  <span className="gh-tree-chevron-spacer" />
+                )}
+                <FolderGit2 size={13} className="gh-root-icon" />
+                <span className="gh-repo-name" title={entry.path}>
+                  {node.label}
+                </span>
+                {entry.isRoot && <span className="gh-badge root">root</span>}
+                {!isExpanded && node.descendantRepoCount > 0 && (
+                  <span
+                    className="gh-badge muted"
+                    title={`${node.descendantRepoCount} nested submodule${node.descendantRepoCount === 1 ? "" : "s"}`}
+                  >
+                    +{node.descendantRepoCount}
+                  </span>
+                )}
+                {!entry.initialized && (
+                  <span className="gh-badge muted">uninit</span>
+                )}
+                {entry.dirty && <span className="gh-badge warn">dirty</span>}
+              </div>
+              {d ? (
+                <span
+                  className={`gh-ci-badge ${d.ciSummary}`}
+                  title={`GitHub Actions: ${ciSummaryLabel(d.ciSummary)}`}
+                >
+                  {ciSummaryIcon(d.ciSummary, 11)}
+                  <span>{ciSummaryLabel(d.ciSummary)}</span>
+                </span>
+              ) : entry.error ? (
+                <span className="gh-ci-badge failing" title={entry.error}>
+                  <AlertCircle size={11} />
+                  <span>Error</span>
+                </span>
+              ) : !entry.github ? (
+                <span className="gh-badge muted">non-GitHub</span>
+              ) : null}
+            </div>
+
+            <div className="gh-repo-row-body">
+              <div className="gh-repo-row-sub">
+                <span className="gh-repo-slug">
+                  {entry.github?.slug || entry.originUrl || "No origin remote"}
+                </span>
+              </div>
+
+              {d && (
+                <div className="gh-repo-row-metrics">
+                  {d.primaryBranch && (
+                    <span className="gh-mini-pill" title="Primary branch">
+                      <GitBranch size={10} />
+                      {d.primaryBranch}
+                    </span>
+                  )}
+                  <span
+                    className={`gh-mini-pill ${d.openPrCount > 0 ? "accent" : ""}`}
+                    title="Open pull requests"
+                  >
+                    <GitPullRequest size={10} />
+                    {d.openPrCount}
+                  </span>
+                  <span className="gh-mini-pill" title="Open issues">
+                    <CircleDot size={10} />
+                    {d.openIssueCount}
+                  </span>
+                  {d.latestRelease ? (
+                    <span className="gh-mini-pill" title="Latest release">
+                      <Tag size={10} />
+                      {d.latestRelease.tagName}
+                      {typeof d.commitsSinceRelease === "number" && (
+                        <span
+                          className={`gh-since-delta ${d.commitsSinceRelease > 0 ? "ahead" : ""}`}
+                        >
+                          +{d.commitsSinceRelease}
+                        </span>
+                      )}
+                    </span>
+                  ) : d.latestTag ? (
+                    <span
+                      className="gh-mini-pill muted"
+                      title="Latest tag (no GitHub release)"
+                    >
+                      <Tag size={10} />
+                      {d.latestTag}
+                      {typeof d.commitsSinceRelease === "number" && (
+                        <span
+                          className={`gh-since-delta ${d.commitsSinceRelease > 0 ? "ahead" : ""}`}
+                        >
+                          +{d.commitsSinceRelease}
+                        </span>
+                      )}
+                    </span>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {hasChildren && isExpanded && (
+            <div className="gh-tree-children">
+              {renderTreeNodes(node.children, depth + 1)}
+            </div>
+          )}
+        </div>
+      );
+    });
 
   if (!isServerMode) {
     return (
@@ -439,6 +663,26 @@ export function GitHub({
             />
             <span>GitHub only</span>
           </label>
+          {expandableKeys.length > 0 && (
+            <div className="gh-tree-controls">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={expandAll}
+                title="Expand all tree nodes"
+              >
+                <ChevronsUpDown size={13} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={collapseAll}
+                title="Collapse tree nodes"
+              >
+                <ChevronsDownUp size={13} />
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="gh-repo-list">
@@ -447,7 +691,7 @@ export function GitHub({
               <LoaderCircle size={18} className="spin" />
               <span>Querying GitHub via gh CLI…</span>
             </div>
-          ) : filteredRepos.length === 0 ? (
+          ) : repoTree.length === 0 ? (
             <div className="gh-empty-list">
               <Globe size={20} />
               <p>
@@ -465,111 +709,9 @@ export function GitHub({
               )}
             </div>
           ) : (
-            filteredRepos.map((entry) => {
-              const isSelected = selected?.id === entry.id;
-              const d = entry.data;
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  className={`gh-repo-row ${isSelected ? "active" : ""} ${!entry.github ? "non-gh" : ""}`}
-                  style={{
-                    paddingLeft: `${10 + Math.min(entry.depth, 5) * 16}px`,
-                  }}
-                  onClick={() => setSelectedId(entry.id)}
-                >
-                  <div className="gh-repo-row-top">
-                    <div className="gh-repo-row-title">
-                      {entry.depth > 0 ? (
-                        <CornerDownRight size={12} className="gh-tree-icon" />
-                      ) : (
-                        <FolderGit2 size={13} className="gh-root-icon" />
-                      )}
-                      <span className="gh-repo-name">{entry.name}</span>
-                      {entry.isRoot && <span className="gh-badge root">root</span>}
-                      {!entry.initialized && (
-                        <span className="gh-badge muted">uninit</span>
-                      )}
-                      {entry.dirty && (
-                        <span className="gh-badge warn">dirty</span>
-                      )}
-                    </div>
-                    {d ? (
-                      <span
-                        className={`gh-ci-badge ${d.ciSummary}`}
-                        title={`GitHub Actions: ${ciSummaryLabel(d.ciSummary)}`}
-                      >
-                        {ciSummaryIcon(d.ciSummary, 11)}
-                        <span>{ciSummaryLabel(d.ciSummary)}</span>
-                      </span>
-                    ) : entry.error ? (
-                      <span className="gh-ci-badge failing" title={entry.error}>
-                        <AlertCircle size={11} />
-                        <span>Error</span>
-                      </span>
-                    ) : !entry.github ? (
-                      <span className="gh-badge muted">non-GitHub</span>
-                    ) : null}
-                  </div>
-
-                  <div className="gh-repo-row-sub">
-                    <span className="gh-repo-slug">
-                      {entry.github?.slug || entry.originUrl || "No origin remote"}
-                    </span>
-                    {!entry.isRoot && (
-                      <span className="gh-repo-path">{entry.path}</span>
-                    )}
-                  </div>
-
-                  {d && (
-                    <div className="gh-repo-row-metrics">
-                      {d.primaryBranch && (
-                        <span className="gh-mini-pill" title="Primary branch">
-                          <GitBranch size={10} />
-                          {d.primaryBranch}
-                        </span>
-                      )}
-                      <span
-                        className={`gh-mini-pill ${d.openPrCount > 0 ? "accent" : ""}`}
-                        title="Open pull requests"
-                      >
-                        <GitPullRequest size={10} />
-                        {d.openPrCount}
-                      </span>
-                      <span className="gh-mini-pill" title="Open issues">
-                        <CircleDot size={10} />
-                        {d.openIssueCount}
-                      </span>
-                      {d.latestRelease ? (
-                        <span className="gh-mini-pill" title="Latest release">
-                          <Tag size={10} />
-                          {d.latestRelease.tagName}
-                          {typeof d.commitsSinceRelease === "number" && (
-                            <span
-                              className={`gh-since-delta ${d.commitsSinceRelease > 0 ? "ahead" : ""}`}
-                            >
-                              +{d.commitsSinceRelease}
-                            </span>
-                          )}
-                        </span>
-                      ) : d.latestTag ? (
-                        <span className="gh-mini-pill muted" title="Latest tag (no GitHub release)">
-                          <Tag size={10} />
-                          {d.latestTag}
-                          {typeof d.commitsSinceRelease === "number" && (
-                            <span
-                              className={`gh-since-delta ${d.commitsSinceRelease > 0 ? "ahead" : ""}`}
-                            >
-                              +{d.commitsSinceRelease}
-                            </span>
-                          )}
-                        </span>
-                      ) : null}
-                    </div>
-                  )}
-                </button>
-              );
-            })
+            <div className="gh-tree-root" role="tree">
+              {renderTreeNodes(repoTree, 0)}
+            </div>
           )}
         </div>
       </div>
