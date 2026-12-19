@@ -93,7 +93,7 @@ import { Changes, Terminal } from "./Panels";
 import { Chat } from "./Chat";
 import { Config } from "./Config";
 import { Remotes } from "./Remotes";
-import { Submodules } from "./Submodules";
+import { Submodules } from "./SubmodulesTab";
 import { Watchers } from "./Watchers";
 import {
   GITSCOPE_THEME_CONFIG_KEY,
