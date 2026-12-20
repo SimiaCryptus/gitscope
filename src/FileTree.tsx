@@ -1,41 +1,35 @@
-import { useState, useMemo, useEffect, type ReactNode } from "react";
-import {
-  ChevronDown,
-  ChevronRight,
-  FileCode2,
-  Folder,
-  FolderOpen,
-} from "lucide-react";
+import { useState, useMemo, useEffect, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, FileCode2, Folder, FolderOpen } from 'lucide-react';
 
 export type FileTreeNode =
-  | { kind: "dir"; name: string; path: string; children: FileTreeNode[] }
-  | { kind: "file"; name: string; path: string };
+  | { kind: 'dir'; name: string; path: string; children: FileTreeNode[] }
+  | { kind: 'file'; name: string; path: string };
 
 export function buildFileTree(files: string[]): FileTreeNode[] {
   type DirMap = Map<
     string,
-    { kind: "dir"; name: string; path: string; map: DirMap; files: FileTreeNode[] }
+    { kind: 'dir'; name: string; path: string; map: DirMap; files: FileTreeNode[] }
   >;
   const rootMap: DirMap = new Map();
   const rootFiles: FileTreeNode[] = [];
 
   for (const fullPath of files) {
-    const parts = fullPath.split("/").filter(Boolean);
+    const parts = fullPath.split('/').filter(Boolean);
     if (!parts.length) continue;
     let currentMap = rootMap;
     let currentFiles = rootFiles;
-    let prefix = "";
+    let prefix = '';
 
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
       prefix = prefix ? `${prefix}/${part}` : part;
       if (i === parts.length - 1) {
-        currentFiles.push({ kind: "file", name: part, path: fullPath });
+        currentFiles.push({ kind: 'file', name: part, path: fullPath });
       } else {
         let dir = currentMap.get(part);
         if (!dir) {
           dir = {
-            kind: "dir",
+            kind: 'dir',
             name: part,
             path: prefix,
             map: new Map(),
@@ -51,15 +45,15 @@ export function buildFileTree(files: string[]): FileTreeNode[] {
 
   const toSortedNodes = (map: DirMap, fileNodes: FileTreeNode[]): FileTreeNode[] => {
     const dirs: FileTreeNode[] = [...map.values()]
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
       .map((d) => ({
-        kind: "dir",
+        kind: 'dir',
         name: d.name,
         path: d.path,
         children: toSortedNodes(d.map, d.files),
       }));
     const sortedFiles = [...fileNodes].sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
     );
     return [...dirs, ...sortedFiles];
   };
@@ -67,12 +61,9 @@ export function buildFileTree(files: string[]): FileTreeNode[] {
   return toSortedNodes(rootMap, rootFiles);
 }
 
-export function collectAllDirPaths(
-  nodes: FileTreeNode[],
-  out: string[] = [],
-): string[] {
+export function collectAllDirPaths(nodes: FileTreeNode[], out: string[] = []): string[] {
   for (const node of nodes) {
-    if (node.kind === "dir") {
+    if (node.kind === 'dir') {
       out.push(node.path);
       collectAllDirPaths(node.children, out);
     }
@@ -81,10 +72,10 @@ export function collectAllDirPaths(
 }
 
 export function ancestorDirs(filePath: string): string[] {
-  const parts = filePath.split("/").filter(Boolean);
+  const parts = filePath.split('/').filter(Boolean);
   const dirs: string[] = [];
   for (let i = 0; i < parts.length - 1; i++) {
-    dirs.push(parts.slice(0, i + 1).join("/"));
+    dirs.push(parts.slice(0, i + 1).join('/'));
   }
   return dirs;
 }
@@ -100,14 +91,8 @@ export function ChangedFilesTree<T extends { path: string }>({
   onSelect: (item: T) => void;
   renderMeta?: (item: T) => ReactNode;
 }) {
-  const itemByPath = useMemo(
-    () => new Map(items.map((item) => [item.path, item])),
-    [items],
-  );
-  const tree = useMemo(
-    () => buildFileTree(items.map((i) => i.path)),
-    [items],
-  );
+  const itemByPath = useMemo(() => new Map(items.map((item) => [item.path, item])), [items]);
+  const tree = useMemo(() => buildFileTree(items.map((i) => i.path)), [items]);
   const allDirs = useMemo(() => collectAllDirPaths(tree), [tree]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(allDirs));
 
@@ -136,7 +121,7 @@ export function ChangedFilesTree<T extends { path: string }>({
 
   const renderNodes = (nodes: FileTreeNode[], depth = 0): ReactNode =>
     nodes.map((node) => {
-      if (node.kind === "dir") {
+      if (node.kind === 'dir') {
         const isOpen = expanded.has(node.path);
         return (
           <div className="tree-group" key={node.path}>
@@ -156,11 +141,7 @@ export function ChangedFilesTree<T extends { path: string }>({
               )}
               <span className="tree-name">{node.name}</span>
             </button>
-            {isOpen && (
-              <div className="tree-children">
-                {renderNodes(node.children, depth + 1)}
-              </div>
-            )}
+            {isOpen && <div className="tree-children">{renderNodes(node.children, depth + 1)}</div>}
           </div>
         );
       }
@@ -169,9 +150,7 @@ export function ChangedFilesTree<T extends { path: string }>({
       return (
         <div
           key={node.path}
-          className={
-            "changed-tree-row " + (node.path === activePath ? "active" : "")
-          }
+          className={'changed-tree-row ' + (node.path === activePath ? 'active' : '')}
           style={{ paddingLeft: 20 + depth * 14 }}
         >
           <button
@@ -183,9 +162,7 @@ export function ChangedFilesTree<T extends { path: string }>({
             <FileCode2 size={13} />
             <span className="tree-name">{node.name}</span>
           </button>
-          {renderMeta && (
-            <span className="changed-tree-meta">{renderMeta(item)}</span>
-          )}
+          {renderMeta && <span className="changed-tree-meta">{renderMeta(item)}</span>}
         </div>
       );
     });

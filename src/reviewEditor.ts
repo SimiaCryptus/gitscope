@@ -1,6 +1,6 @@
-import * as monaco from "monaco-editor/editor/editor.api";
-import { formatReviewSpan } from "./review";
-import type { ReviewComment, ReviewCommentSide } from "./types";
+import * as monaco from 'monaco-editor/editor/editor.api';
+import { formatReviewSpan } from './review';
+import type { ReviewComment, ReviewCommentSide } from './types';
 
 export type ReviewSelectionDraft = {
   startLine: number;
@@ -16,13 +16,8 @@ export type ReviewEditorProps = {
   comments?: ReviewComment[];
   originalComments?: ReviewComment[];
   modifiedComments?: ReviewComment[];
-  onAddComment?: (
-    draft: ReviewSelectionDraft & { body: string },
-  ) => Promise<void> | void;
-  onUpdateComment?: (
-    comment: ReviewComment,
-    body: string,
-  ) => Promise<void> | void;
+  onAddComment?: (draft: ReviewSelectionDraft & { body: string }) => Promise<void> | void;
+  onUpdateComment?: (comment: ReviewComment, body: string) => Promise<void> | void;
   onDeleteComment?: (comment: ReviewComment) => Promise<void> | void;
 };
 
@@ -32,10 +27,7 @@ type ZoneRecord = {
   card: HTMLDivElement;
 };
 
-function clampRange(
-  model: monaco.editor.ITextModel,
-  c: ReviewComment,
-): monaco.Range {
+function clampRange(model: monaco.editor.ITextModel, c: ReviewComment): monaco.Range {
   const maxLine = Math.max(1, model.getLineCount());
   const startLine = Math.min(Math.max(1, c.startLine), maxLine);
   const endLine = Math.min(Math.max(startLine, c.endLine), maxLine);
@@ -67,7 +59,7 @@ export class ReviewCommentsLayer {
     this.decorations = editor.createDecorationsCollection();
     this.ensureOverlay();
     this.layoutSub = editor.onDidLayoutChange(() => this.syncCardGeometry());
-    if (typeof ResizeObserver !== "undefined") {
+    if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.syncZoneHeights());
     }
   }
@@ -76,11 +68,9 @@ export class ReviewCommentsLayer {
     if (this.overlay && this.overlay.isConnected) return this.overlay;
     const domNode = this.editor.getDomNode();
     if (!domNode) return null;
-    const host =
-      (domNode.querySelector(".overflow-guard") as HTMLElement | null) ||
-      domNode;
-    const overlay = document.createElement("div");
-    overlay.className = "review-zones-overlay";
+    const host = (domNode.querySelector('.overflow-guard') as HTMLElement | null) || domNode;
+    const overlay = document.createElement('div');
+    overlay.className = 'review-zones-overlay';
     host.appendChild(overlay);
     this.overlay = overlay;
     return overlay;
@@ -130,7 +120,7 @@ export class ReviewCommentsLayer {
       });
     }
     if (this.overlay) {
-      this.overlay.innerHTML = "";
+      this.overlay.innerHTML = '';
     }
   }
 
@@ -140,7 +130,7 @@ export class ReviewCommentsLayer {
       activeSession: string | null;
       onUpdate?: (comment: ReviewComment, body: string) => Promise<void> | void;
       onDelete?: (comment: ReviewComment) => Promise<void> | void;
-    },
+    }
   ) {
     if (this.disposed) return;
     const model = this.editor.getModel();
@@ -158,8 +148,8 @@ export class ReviewCommentsLayer {
       decos.push({
         range,
         options: {
-          inlineClassName: "review-span-highlight",
-          linesDecorationsClassName: "review-line-marker",
+          inlineClassName: 'review-span-highlight',
+          linesDecorationsClassName: 'review-line-marker',
           hoverMessage: {
             value: `**Review \`${c.session}\`** (${formatReviewSpan(c)}) — ${c.author}\n\n${c.body}`,
           },
@@ -183,14 +173,14 @@ export class ReviewCommentsLayer {
     this.editor.changeViewZones((accessor) => {
       for (const afterLineNumber of sortedLines) {
         const group = grouped.get(afterLineNumber)!;
-        const card = document.createElement("div");
-        card.className = "review-inline-thread";
+        const card = document.createElement('div');
+        card.className = 'review-inline-thread';
         card.dataset.reviewLine = String(afterLineNumber);
         card.style.left = `${left}px`;
         card.style.width = `${width}px`;
-        card.style.visibility = "hidden";
+        card.style.visibility = 'hidden';
         // Prevent Monaco from stealing mouse events when interacting with comment cards
-        card.addEventListener("mousedown", (ev) => ev.stopPropagation());
+        card.addEventListener('mousedown', (ev) => ev.stopPropagation());
 
         for (const comment of group) {
           const item = this.buildCommentItem(comment, model, opts);
@@ -200,11 +190,11 @@ export class ReviewCommentsLayer {
         overlay.appendChild(card);
         const heightInPx = Math.max(
           52,
-          Math.ceil(card.getBoundingClientRect().height || card.offsetHeight || 64) + 10,
+          Math.ceil(card.getBoundingClientRect().height || card.offsetHeight || 64) + 10
         );
 
-        const domNode = document.createElement("div");
-        domNode.className = "review-zone-spacer";
+        const domNode = document.createElement('div');
+        domNode.className = 'review-zone-spacer';
 
         const zone: monaco.editor.IViewZone = {
           afterLineNumber,
@@ -212,7 +202,7 @@ export class ReviewCommentsLayer {
           domNode,
           onDomNodeTop: (top) => {
             card.style.top = `${top + 4}px`;
-            card.style.visibility = "visible";
+            card.style.visibility = 'visible';
           },
         };
         const id = accessor.addZone(zone);
@@ -229,29 +219,29 @@ export class ReviewCommentsLayer {
       activeSession: string | null;
       onUpdate?: (comment: ReviewComment, body: string) => Promise<void> | void;
       onDelete?: (comment: ReviewComment) => Promise<void> | void;
-    },
+    }
   ): HTMLDivElement {
-    const item = document.createElement("div");
-    item.className = "review-inline-comment";
+    const item = document.createElement('div');
+    item.className = 'review-inline-comment';
     item.dataset.reviewCommentId = comment.id;
 
-    const header = document.createElement("div");
-    header.className = "review-inline-header";
+    const header = document.createElement('div');
+    header.className = 'review-inline-header';
 
-    const meta = document.createElement("div");
-    meta.className = "review-inline-meta";
+    const meta = document.createElement('div');
+    meta.className = 'review-inline-meta';
 
-    const sessionBadge = document.createElement("span");
-    sessionBadge.className = "review-inline-session";
+    const sessionBadge = document.createElement('span');
+    sessionBadge.className = 'review-inline-session';
     sessionBadge.textContent = comment.session;
     meta.appendChild(sessionBadge);
 
-    const spanBtn = document.createElement("button");
-    spanBtn.type = "button";
-    spanBtn.className = "review-inline-span";
+    const spanBtn = document.createElement('button');
+    spanBtn.type = 'button';
+    spanBtn.className = 'review-inline-span';
     spanBtn.textContent = formatReviewSpan(comment);
-    spanBtn.title = "Highlight commented span";
-    spanBtn.addEventListener("click", () => {
+    spanBtn.title = 'Highlight commented span';
+    spanBtn.addEventListener('click', () => {
       const range = clampRange(model, comment);
       this.editor.revealRangeInCenter(range);
       this.editor.setSelection(range);
@@ -259,58 +249,57 @@ export class ReviewCommentsLayer {
     });
     meta.appendChild(spanBtn);
 
-    const authorEl = document.createElement("span");
-    authorEl.className = "review-inline-author";
+    const authorEl = document.createElement('span');
+    authorEl.className = 'review-inline-author';
     authorEl.textContent = comment.author;
     meta.appendChild(authorEl);
 
     header.appendChild(meta);
 
-    const bodyEl = document.createElement("div");
-    bodyEl.className = "review-inline-body";
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'review-inline-body';
     bodyEl.textContent = comment.body;
 
-    const canEdit =
-      Boolean(opts.activeSession) && comment.session === opts.activeSession;
+    const canEdit = Boolean(opts.activeSession) && comment.session === opts.activeSession;
 
     if (canEdit && (opts.onUpdate || opts.onDelete)) {
-      const actions = document.createElement("div");
-      actions.className = "review-inline-actions";
+      const actions = document.createElement('div');
+      actions.className = 'review-inline-actions';
 
       if (opts.onUpdate) {
-        const editBtn = document.createElement("button");
-        editBtn.type = "button";
-        editBtn.className = "review-inline-action";
-        editBtn.textContent = "Edit";
-        editBtn.addEventListener("click", () => {
-          if (item.querySelector(".review-inline-edit-form")) return;
-          bodyEl.style.display = "none";
-          const form = document.createElement("form");
-          form.className = "review-inline-edit-form";
-          const textarea = document.createElement("textarea");
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'review-inline-action';
+        editBtn.textContent = 'Edit';
+        editBtn.addEventListener('click', () => {
+          if (item.querySelector('.review-inline-edit-form')) return;
+          bodyEl.style.display = 'none';
+          const form = document.createElement('form');
+          form.className = 'review-inline-edit-form';
+          const textarea = document.createElement('textarea');
           textarea.value = comment.body;
           textarea.rows = 2;
-          textarea.setAttribute("aria-label", "Edit review comment");
-          const row = document.createElement("div");
-          row.className = "review-inline-edit-actions";
-          const saveBtn = document.createElement("button");
-          saveBtn.type = "submit";
-          saveBtn.className = "primary small";
-          saveBtn.textContent = "Save";
-          const cancelBtn = document.createElement("button");
-          cancelBtn.type = "button";
-          cancelBtn.className = "secondary small";
-          cancelBtn.textContent = "Cancel";
-          cancelBtn.addEventListener("click", () => {
+          textarea.setAttribute('aria-label', 'Edit review comment');
+          const row = document.createElement('div');
+          row.className = 'review-inline-edit-actions';
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'submit';
+          saveBtn.className = 'primary small';
+          saveBtn.textContent = 'Save';
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'secondary small';
+          cancelBtn.textContent = 'Cancel';
+          cancelBtn.addEventListener('click', () => {
             form.remove();
-            bodyEl.style.display = "";
+            bodyEl.style.display = '';
             this.syncZoneHeights();
           });
           row.appendChild(saveBtn);
           row.appendChild(cancelBtn);
           form.appendChild(textarea);
           form.appendChild(row);
-          form.addEventListener("submit", async (e) => {
+          form.addEventListener('submit', async (e) => {
             e.preventDefault();
             const next = textarea.value.trim();
             if (!next) return;
@@ -329,11 +318,11 @@ export class ReviewCommentsLayer {
       }
 
       if (opts.onDelete) {
-        const delBtn = document.createElement("button");
-        delBtn.type = "button";
-        delBtn.className = "review-inline-action danger";
-        delBtn.textContent = "Delete";
-        delBtn.addEventListener("click", async () => {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'review-inline-action danger';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', async () => {
           delBtn.disabled = true;
           try {
             await opts.onDelete?.(comment);
@@ -365,7 +354,7 @@ export class ReviewCommentsLayer {
 export function extractSelectionDraft(
   editor: monaco.editor.IStandaloneCodeEditor,
   side: ReviewCommentSide,
-  allowCurrentLine = false,
+  allowCurrentLine = false
 ): ReviewSelectionDraft | null {
   const model = editor.getModel();
   const sel = editor.getSelection();
@@ -388,7 +377,7 @@ export function extractSelectionDraft(
     sel.startLineNumber,
     sel.startColumn,
     sel.endLineNumber,
-    sel.endColumn,
+    sel.endColumn
   );
   const selectedText = model.getValueInRange(range);
   return {

@@ -1,63 +1,57 @@
-import {
-  forwardRef,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-} from "react";
-import * as monaco from "monaco-editor/editor/editor.api";
-import "monaco-editor/languages/features/json/register";
-import "monaco-editor/languages/definitions/typescript/register";
-import "monaco-editor/languages/definitions/javascript/register";
-import "monaco-editor/languages/definitions/yaml/register";
-import "monaco-editor/languages/definitions/css/register";
-import "monaco-editor/languages/definitions/scss/register";
-import "monaco-editor/languages/definitions/less/register";
-import "monaco-editor/languages/definitions/html/register";
-import "monaco-editor/languages/definitions/xml/register";
-import "monaco-editor/languages/definitions/markdown/register";
-import "monaco-editor/languages/definitions/mdx/register";
-import "monaco-editor/languages/definitions/shell/register";
-import "monaco-editor/languages/definitions/python/register";
-import "monaco-editor/languages/definitions/rust/register";
-import "monaco-editor/languages/definitions/go/register";
-import "monaco-editor/languages/definitions/java/register";
-import "monaco-editor/languages/definitions/kotlin/register";
-import "monaco-editor/languages/definitions/cpp/register";
-import "monaco-editor/languages/definitions/csharp/register";
-import "monaco-editor/languages/definitions/ruby/register";
-import "monaco-editor/languages/definitions/php/register";
-import "monaco-editor/languages/definitions/sql/register";
-import "monaco-editor/languages/definitions/dockerfile/register";
-import "monaco-editor/languages/definitions/hcl/register";
-import "monaco-editor/languages/definitions/ini/register";
-import "monaco-editor/languages/definitions/powershell/register";
-import "monaco-editor/languages/definitions/bat/register";
-import "monaco-editor/languages/definitions/graphql/register";
-import "monaco-editor/languages/definitions/protobuf/register";
-import "monaco-editor/languages/definitions/lua/register";
-import "monaco-editor/languages/definitions/perl/register";
-import "monaco-editor/languages/definitions/swift/register";
-import "monaco-editor/languages/definitions/scala/register";
-import "monaco-editor/languages/definitions/r/register";
-import "monaco-editor/languages/definitions/dart/register";
-import EditorWorker from "monaco-editor/editor/editor.worker?worker";
-import JsonWorker from "monaco-editor/languages/features/json/json.worker?worker";
-import { MessageSquarePlus, X } from "lucide-react";
-import { detectLanguage } from "./language";
-import { formatReviewSpan } from "./review";
-import type { BlameLine } from "./types";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import * as monaco from 'monaco-editor/editor/editor.api';
+import 'monaco-editor/languages/features/json/register';
+import 'monaco-editor/languages/definitions/typescript/register';
+import 'monaco-editor/languages/definitions/javascript/register';
+import 'monaco-editor/languages/definitions/yaml/register';
+import 'monaco-editor/languages/definitions/css/register';
+import 'monaco-editor/languages/definitions/scss/register';
+import 'monaco-editor/languages/definitions/less/register';
+import 'monaco-editor/languages/definitions/html/register';
+import 'monaco-editor/languages/definitions/xml/register';
+import 'monaco-editor/languages/definitions/markdown/register';
+import 'monaco-editor/languages/definitions/mdx/register';
+import 'monaco-editor/languages/definitions/shell/register';
+import 'monaco-editor/languages/definitions/python/register';
+import 'monaco-editor/languages/definitions/rust/register';
+import 'monaco-editor/languages/definitions/go/register';
+import 'monaco-editor/languages/definitions/java/register';
+import 'monaco-editor/languages/definitions/kotlin/register';
+import 'monaco-editor/languages/definitions/cpp/register';
+import 'monaco-editor/languages/definitions/csharp/register';
+import 'monaco-editor/languages/definitions/ruby/register';
+import 'monaco-editor/languages/definitions/php/register';
+import 'monaco-editor/languages/definitions/sql/register';
+import 'monaco-editor/languages/definitions/dockerfile/register';
+import 'monaco-editor/languages/definitions/hcl/register';
+import 'monaco-editor/languages/definitions/ini/register';
+import 'monaco-editor/languages/definitions/powershell/register';
+import 'monaco-editor/languages/definitions/bat/register';
+import 'monaco-editor/languages/definitions/graphql/register';
+import 'monaco-editor/languages/definitions/protobuf/register';
+import 'monaco-editor/languages/definitions/lua/register';
+import 'monaco-editor/languages/definitions/perl/register';
+import 'monaco-editor/languages/definitions/swift/register';
+import 'monaco-editor/languages/definitions/scala/register';
+import 'monaco-editor/languages/definitions/r/register';
+import 'monaco-editor/languages/definitions/dart/register';
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
+import JsonWorker from 'monaco-editor/languages/features/json/json.worker?worker';
+import { MessageSquarePlus, X } from 'lucide-react';
+import { detectLanguage } from './language';
+import { formatReviewSpan } from './review';
+import type { BlameLine } from './types';
 import {
   extractSelectionDraft,
   ReviewCommentsLayer,
   type ReviewEditorProps,
   type ReviewSelectionDraft,
-} from "./reviewEditor";
-import { getMonacoTheme, subscribeTheme } from "./theme";
+} from './reviewEditor';
+import { getMonacoTheme, subscribeTheme } from './theme';
 
 (self as any).MonacoEnvironment = {
   getWorker(_moduleId: string, label: string) {
-    if (label === "json") return new JsonWorker();
+    if (label === 'json') return new JsonWorker();
     return new EditorWorker();
   },
 };
@@ -88,18 +82,14 @@ export interface DiffHandle {
 }
 
 function formatBlameDate(unixSeconds: number): string {
-  if (!unixSeconds) return "";
+  if (!unixSeconds) return '';
   const d = new Date(unixSeconds * 1000);
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-function blameAgeColor(
-  line: BlameLine,
-  minTime: number,
-  maxTime: number,
-): string {
-  if (line.uncommitted || !line.oid) return "var(--color-warning)";
-  if (maxTime <= minTime) return "var(--color-brand)";
+function blameAgeColor(line: BlameLine, minTime: number, maxTime: number): string {
+  if (line.uncommitted || !line.oid) return 'var(--color-warning)';
+  if (maxTime <= minTime) return 'var(--color-brand)';
   const ratio = Math.max(0, Math.min(1, (line.time - minTime) / (maxTime - minTime)));
   // Interpolate hue from slate-blue (215) for older commits to green (105) for newer commits
   const hue = Math.round(215 - ratio * 110);
@@ -145,9 +135,7 @@ function BlameGutter({
   }, [editor, lines]);
 
   const scrollTop = editor ? editor.getScrollTop() : 0;
-  const lineHeight = editor
-    ? editor.getOption(monaco.editor.EditorOption.lineHeight) || 18
-    : 18;
+  const lineHeight = editor ? editor.getOption(monaco.editor.EditorOption.lineHeight) || 18 : 18;
 
   let minTime = Infinity;
   let maxTime = 0;
@@ -160,11 +148,7 @@ function BlameGutter({
   if (!Number.isFinite(minTime)) minTime = 0;
 
   return (
-    <div
-      className="blame-gutter"
-      role="region"
-      aria-label="Git blame annotations"
-    >
+    <div className="blame-gutter" role="region" aria-label="Git blame annotations">
       {loading && !lines.length ? (
         <div className="blame-gutter-loading">Loading blame…</div>
       ) : !lines.length ? (
@@ -176,25 +160,23 @@ function BlameGutter({
             !prev ||
             prev.oid !== item.oid ||
             Boolean(prev.uncommitted) !== Boolean(item.uncommitted);
-          const top = editor
-            ? editor.getTopForLineNumber(item.line) - scrollTop
-            : idx * lineHeight;
+          const top = editor ? editor.getTopForLineNumber(item.line) - scrollTop : idx * lineHeight;
           const color = blameAgeColor(item, minTime, maxTime);
           const tooltip = item.uncommitted
-            ? "Not Committed Yet — Uncommitted local change"
+            ? 'Not Committed Yet — Uncommitted local change'
             : `${item.oid.slice(0, 7)} · ${item.author} · ${
-                item.time ? new Date(item.time * 1000).toLocaleString() : ""
+                item.time ? new Date(item.time * 1000).toLocaleString() : ''
               }\n${item.message}`;
           return (
             <div
               key={item.line}
               className={
-                "blame-gutter-row" +
-                (isGroupStart ? " group-start" : " group-cont") +
-                (item.uncommitted ? " uncommitted" : "")
+                'blame-gutter-row' +
+                (isGroupStart ? ' group-start' : ' group-cont') +
+                (item.uncommitted ? ' uncommitted' : '')
               }
               data-blame-line={item.line}
-              data-blame-oid={item.uncommitted ? "uncommitted" : item.oid}
+              data-blame-oid={item.uncommitted ? 'uncommitted' : item.oid}
               style={{
                 top: `${top}px`,
                 height: `${lineHeight}px`,
@@ -221,9 +203,7 @@ function BlameGutter({
                   )}
                   <span className="blame-author">{item.author}</span>
                   {item.time > 0 && (
-                    <span className="blame-date">
-                      {formatBlameDate(item.time)}
-                    </span>
+                    <span className="blame-date">{formatBlameDate(item.time)}</span>
                   )}
                 </>
               )}
@@ -252,26 +232,22 @@ function ReviewComposerBar({
   onCancelComposer: () => void;
   onSubmitComment: (draft: ReviewSelectionDraft, body: string) => Promise<void>;
 }) {
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setBody("");
+    setBody('');
   }, [composerDraft]);
 
   if (composerDraft) {
-    const snippet = (composerDraft.selectedText || "")
-      .split(/\r?\n/)
-      .slice(0, 2)
-      .join("\n")
-      .trim();
+    const snippet = (composerDraft.selectedText || '').split(/\r?\n/).slice(0, 2).join('\n').trim();
     const submit = async () => {
       const trimmed = body.trim();
       if (!trimmed || saving) return;
       setSaving(true);
       try {
         await onSubmitComment(composerDraft, trimmed);
-        setBody("");
+        setBody('');
       } finally {
         setSaving(false);
       }
@@ -288,7 +264,7 @@ function ReviewComposerBar({
           <span className="review-inline-session">{activeSession}</span>
           <span className="review-composer-span">
             {formatReviewSpan(composerDraft)}
-            {isDiff ? ` · ${composerDraft.side}` : ""}
+            {isDiff ? ` · ${composerDraft.side}` : ''}
           </span>
           <button
             type="button"
@@ -308,22 +284,18 @@ function ReviewComposerBar({
           value={body}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Escape") {
+            if (e.key === 'Escape') {
               e.preventDefault();
               onCancelComposer();
-            } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
               e.preventDefault();
               void submit();
             }
           }}
         />
         <div className="review-composer-actions">
-          <button
-            type="submit"
-            className="primary small"
-            disabled={saving || !body.trim()}
-          >
-            {saving ? "Saving…" : "Save comment"}
+          <button type="submit" className="primary small" disabled={saving || !body.trim()}>
+            {saving ? 'Saving…' : 'Save comment'}
           </button>
           <button
             type="button"
@@ -344,7 +316,7 @@ function ReviewComposerBar({
     <div className="review-selection-bar" role="region" aria-label="Review selection">
       <span className="review-selection-info">
         Selected <code>{formatReviewSpan(selectionDraft)}</code>
-        {isDiff ? ` (${selectionDraft.side})` : ""}
+        {isDiff ? ` (${selectionDraft.side})` : ''}
       </span>
       <button
         type="button"
@@ -361,9 +333,9 @@ function ReviewComposerBar({
 export function Code({
   value,
   onChange,
-  path = "",
+  path = '',
   readOnly = false,
-  height = "360px",
+  height = '360px',
   review,
   blame,
   focusRange,
@@ -384,13 +356,12 @@ export function Code({
     reviewRef = useRef(review);
   callback.current = onChange;
   reviewRef.current = review;
-  const [editorInstance, setEditorInstance] =
-    useState<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const [editorInstance, setEditorInstance] = useState<monaco.editor.IStandaloneCodeEditor | null>(
+    null
+  );
 
-  const [selectionDraft, setSelectionDraft] =
-    useState<ReviewSelectionDraft | null>(null);
-  const [composerDraft, setComposerDraft] =
-    useState<ReviewSelectionDraft | null>(null);
+  const [selectionDraft, setSelectionDraft] = useState<ReviewSelectionDraft | null>(null);
+  const [composerDraft, setComposerDraft] = useState<ReviewSelectionDraft | null>(null);
 
   useEffect(() => {
     setSelectionDraft(null);
@@ -417,7 +388,7 @@ export function Code({
       fontSize: 12,
       scrollBeyondLastLine: false,
       automaticLayout: true,
-      wordWrap: "on",
+      wordWrap: 'on',
       padding: { top: 14 },
     });
     editor.current = e;
@@ -425,30 +396,26 @@ export function Code({
     const layer = new ReviewCommentsLayer(e);
     layerRef.current = layer;
 
-    const subscription = e.onDidChangeModelContent(() =>
-      callback.current?.(e.getValue()),
-    );
+    const subscription = e.onDidChangeModelContent(() => callback.current?.(e.getValue()));
     const selSub = e.onDidChangeCursorSelection(() => {
       if (!reviewRef.current?.activeSession) {
         setSelectionDraft(null);
         return;
       }
-      setSelectionDraft(extractSelectionDraft(e, "modified", false));
+      setSelectionDraft(extractSelectionDraft(e, 'modified', false));
     });
     const actionSub = e.addAction({
-      id: "gitscope.addReviewComment",
-      label: "Add Review Comment",
-      keybindings: [
-        monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyM,
-      ],
-      contextMenuGroupId: "navigation",
+      id: 'gitscope.addReviewComment',
+      label: 'Add Review Comment',
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyM],
+      contextMenuGroupId: 'navigation',
       contextMenuOrder: 1.5,
       run: (ed) => {
         if (!reviewRef.current?.activeSession) return;
         const draft = extractSelectionDraft(
           ed as monaco.editor.IStandaloneCodeEditor,
-          "modified",
-          true,
+          'modified',
+          true
         );
         if (draft) setComposerDraft(draft);
       },
@@ -501,15 +468,9 @@ export function Code({
     if (!model) return;
     const maxLine = model.getLineCount();
     const startLine = Math.max(1, Math.min(maxLine, focusRange.startLine));
-    const endLine = Math.max(
-      startLine,
-      Math.min(maxLine, focusRange.endLine ?? startLine),
-    );
+    const endLine = Math.max(startLine, Math.min(maxLine, focusRange.endLine ?? startLine));
     const startCol = Math.max(1, focusRange.startColumn ?? 1);
-    const endCol = Math.max(
-      startCol,
-      focusRange.endColumn ?? model.getLineMaxColumn(endLine),
-    );
+    const endCol = Math.max(startCol, focusRange.endColumn ?? model.getLineMaxColumn(endLine));
     const range = new monaco.Range(startLine, startCol, endLine, endCol);
     const raf = requestAnimationFrame(() => {
       ed.revealRangeInCenter(range, monaco.editor.ScrollType.Smooth);
@@ -575,7 +536,7 @@ export function Code({
         <div
           ref={host}
           className="editor-review-host"
-          aria-label={readOnly ? "Read-only code" : "Code editor"}
+          aria-label={readOnly ? 'Read-only code' : 'Code editor'}
         />
       </div>
     </div>
@@ -592,10 +553,7 @@ export const Diff = forwardRef<
     onChangesUpdate?: (info: { count: number; current: number }) => void;
     review?: ReviewEditorProps;
   }
->(function Diff(
-  { before, after, path, height = 370, onChangesUpdate, review },
-  ref,
-) {
+>(function Diff({ before, after, path, height = 370, onChangesUpdate, review }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
   const origLayerRef = useRef<ReviewCommentsLayer | null>(null);
@@ -607,10 +565,8 @@ export const Diff = forwardRef<
   onUpdateRef.current = onChangesUpdate;
   reviewRef.current = review;
 
-  const [selectionDraft, setSelectionDraft] =
-    useState<ReviewSelectionDraft | null>(null);
-  const [composerDraft, setComposerDraft] =
-    useState<ReviewSelectionDraft | null>(null);
+  const [selectionDraft, setSelectionDraft] = useState<ReviewSelectionDraft | null>(null);
+  const [composerDraft, setComposerDraft] = useState<ReviewSelectionDraft | null>(null);
 
   useEffect(() => {
     setSelectionDraft(null);
@@ -691,11 +647,11 @@ export const Diff = forwardRef<
         setSelectionDraft(null);
         return;
       }
-      const d = extractSelectionDraft(origEd, "original", false);
+      const d = extractSelectionDraft(origEd, 'original', false);
       if (d) {
         setSelectionDraft(d);
       } else {
-        setSelectionDraft((prev) => (prev?.side === "original" ? null : prev));
+        setSelectionDraft((prev) => (prev?.side === 'original' ? null : prev));
       }
     });
     const modSelSub = modEd.onDidChangeCursorSelection(() => {
@@ -703,38 +659,34 @@ export const Diff = forwardRef<
         setSelectionDraft(null);
         return;
       }
-      const d = extractSelectionDraft(modEd, "modified", false);
+      const d = extractSelectionDraft(modEd, 'modified', false);
       if (d) {
         setSelectionDraft(d);
       } else {
-        setSelectionDraft((prev) => (prev?.side === "modified" ? null : prev));
+        setSelectionDraft((prev) => (prev?.side === 'modified' ? null : prev));
       }
     });
     const origActionSub = origEd.addAction({
-      id: "gitscope.addReviewComment.original",
-      label: "Add Review Comment",
-      keybindings: [
-        monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyM,
-      ],
-      contextMenuGroupId: "navigation",
+      id: 'gitscope.addReviewComment.original',
+      label: 'Add Review Comment',
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyM],
+      contextMenuGroupId: 'navigation',
       contextMenuOrder: 1.5,
       run: () => {
         if (!reviewRef.current?.activeSession) return;
-        const draft = extractSelectionDraft(origEd, "original", true);
+        const draft = extractSelectionDraft(origEd, 'original', true);
         if (draft) setComposerDraft(draft);
       },
     });
     const modActionSub = modEd.addAction({
-      id: "gitscope.addReviewComment.modified",
-      label: "Add Review Comment",
-      keybindings: [
-        monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyM,
-      ],
-      contextMenuGroupId: "navigation",
+      id: 'gitscope.addReviewComment.modified',
+      label: 'Add Review Comment',
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyM],
+      contextMenuGroupId: 'navigation',
       contextMenuOrder: 1.5,
       run: () => {
         if (!reviewRef.current?.activeSession) return;
-        const draft = extractSelectionDraft(modEd, "modified", true);
+        const draft = extractSelectionDraft(modEd, 'modified', true);
         if (draft) setComposerDraft(draft);
       },
     });
@@ -819,7 +771,7 @@ export const Diff = forwardRef<
   return (
     <div
       className="editor-review-shell"
-      style={{ height: typeof height === "number" ? `${height}px` : height }}
+      style={{ height: typeof height === 'number' ? `${height}px` : height }}
     >
       {review?.activeSession && (
         <ReviewComposerBar
@@ -832,11 +784,7 @@ export const Diff = forwardRef<
           onSubmitComment={handleSubmit}
         />
       )}
-      <div
-        ref={host}
-        className="editor-review-host"
-        aria-label={"Diff for " + path}
-      />
+      <div ref={host} className="editor-review-host" aria-label={'Diff for ' + path} />
     </div>
   );
 });

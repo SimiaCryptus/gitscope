@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -17,55 +17,55 @@ import {
   Sparkles,
   Trash2,
   Webhook,
-} from "lucide-react";
-import { Code } from "./Editor";
+} from 'lucide-react';
+import { Code } from './Editor';
 import {
   DockWorkspace,
   type DockLayoutPreset,
   type DockPanelConfig,
   type LayoutNode,
-} from "./DockWorkspace";
+} from './DockWorkspace';
 import {
   HOOK_CATEGORIES,
   STANDARD_HOOK_MAP,
   validateHookName,
   type HookCategory,
-} from "./hooksCatalog";
-import { rpc } from "./store";
-import type { GitHookInfo, GitHooksSnapshot, Snapshot } from "./types";
+} from './hooksCatalog';
+import { rpc } from './store';
+import type { GitHookInfo, GitHooksSnapshot, Snapshot } from './types';
 
 function createDefaultHooksLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "hk-root-row",
-    direction: "row",
+    type: 'split',
+    id: 'hk-root-row',
+    direction: 'row',
     ratio: 0.34,
-    a: { type: "panel", id: "hook-list" },
-    b: { type: "panel", id: "hook-editor" },
+    a: { type: 'panel', id: 'hook-list' },
+    b: { type: 'panel', id: 'hook-editor' },
   };
 }
 
 function createStackedHooksLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "hk-stack-col",
-    direction: "column",
+    type: 'split',
+    id: 'hk-stack-col',
+    direction: 'column',
     ratio: 0.42,
-    a: { type: "panel", id: "hook-list" },
-    b: { type: "panel", id: "hook-editor" },
+    a: { type: 'panel', id: 'hook-list' },
+    b: { type: 'panel', id: 'hook-editor' },
   };
 }
 
 const hooksPresets: DockLayoutPreset[] = [
   {
-    label: "Default",
-    title: "Side-by-side hooks list and editor",
+    label: 'Default',
+    title: 'Side-by-side hooks list and editor',
     icon: <Columns2 size={13} />,
     layout: createDefaultHooksLayout,
   },
   {
-    label: "Stacked",
-    title: "Stacked hooks list and editor",
+    label: 'Stacked',
+    title: 'Stacked hooks list and editor',
     icon: <Rows2 size={13} />,
     layout: createStackedHooksLayout,
   },
@@ -80,33 +80,33 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
   const [hooksSnap, setHooksSnap] = useState<GitHooksSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
 
-  const [category, setCategory] = useState<HookCategory | "all">("all");
+  const [category, setCategory] = useState<HookCategory | 'all'>('all');
   const [onlyConfigured, setOnlyConfigured] = useState(false);
-  const [search, setSearch] = useState("");
-  const [selectedName, setSelectedName] = useState("pre-commit");
+  const [search, setSearch] = useState('');
+  const [selectedName, setSelectedName] = useState('pre-commit');
 
   // Editor draft state
-  const [draftContent, setDraftContent] = useState("");
+  const [draftContent, setDraftContent] = useState('');
   const [draftEnabled, setDraftEnabled] = useState(true);
   const [creatingNew, setCreatingNew] = useState(false);
 
   // core.hooksPath editor
-  const [hooksPathInput, setHooksPathInput] = useState("");
+  const [hooksPathInput, setHooksPathInput] = useState('');
   const [editingPath, setEditingPath] = useState(false);
 
   // Custom hook creation
   const [showCustomForm, setShowCustomForm] = useState(false);
-  const [customHookName, setCustomHookName] = useState("");
+  const [customHookName, setCustomHookName] = useState('');
 
   async function loadHooks() {
     setLoading(true);
-    setError("");
+    setError('');
     try {
-      const data = await rpc<GitHooksSnapshot>("listHooks");
+      const data = await rpc<GitHooksSnapshot>('listHooks');
       setHooksSnap(data);
-      setHooksPathInput(data.configuredHooksPath || "");
+      setHooksPathInput(data.configuredHooksPath || '');
     } catch (e: any) {
       setError(e?.message || String(e));
     } finally {
@@ -128,7 +128,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
   // Sync draft when selected hook changes or snapshot refreshes
   useEffect(() => {
     if (!selectedHook) {
-      setDraftContent("");
+      setDraftContent('');
       setDraftEnabled(true);
       setCreatingNew(false);
       return;
@@ -138,68 +138,52 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
       setDraftEnabled(selectedHook.enabled);
       setCreatingNew(false);
     } else {
-      setDraftContent("");
+      setDraftContent('');
       setDraftEnabled(true);
       setCreatingNew(false);
     }
-  }, [
-    selectedHook?.name,
-    selectedHook?.exists,
-    selectedHook?.content,
-    selectedHook?.enabled,
-  ]);
+  }, [selectedHook?.name, selectedHook?.exists, selectedHook?.content, selectedHook?.enabled]);
 
   const filteredHooks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return hooks.filter((h) => {
       if (onlyConfigured && !h.exists) return false;
       const doc = STANDARD_HOOK_MAP.get(h.name);
-      const hookCat: HookCategory = doc ? doc.category : "custom";
-      if (category !== "all" && hookCat !== category) return false;
+      const hookCat: HookCategory = doc ? doc.category : 'custom';
+      if (category !== 'all' && hookCat !== category) return false;
       if (q) {
-        const hay = `${h.name} ${doc?.summary || ""} ${doc?.description || ""}`.toLowerCase();
+        const hay = `${h.name} ${doc?.summary || ''} ${doc?.description || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [hooks, category, onlyConfigured, search]);
 
-  const activeCount = useMemo(
-    () => hooks.filter((h) => h.exists && h.enabled).length,
-    [hooks],
-  );
-  const configuredCount = useMemo(
-    () => hooks.filter((h) => h.exists).length,
-    [hooks],
-  );
+  const activeCount = useMemo(() => hooks.filter((h) => h.exists && h.enabled).length, [hooks]);
+  const configuredCount = useMemo(() => hooks.filter((h) => h.exists).length, [hooks]);
 
-  const selectedDoc = selectedHook
-    ? STANDARD_HOOK_MAP.get(selectedHook.name)
-    : undefined;
+  const selectedDoc = selectedHook ? STANDARD_HOOK_MAP.get(selectedHook.name) : undefined;
   const isDirty = Boolean(
     selectedHook &&
-      (creatingNew ||
-        (selectedHook.exists &&
-          (draftContent !== selectedHook.content ||
-            draftEnabled !== selectedHook.enabled))),
+    (creatingNew ||
+      (selectedHook.exists &&
+        (draftContent !== selectedHook.content || draftEnabled !== selectedHook.enabled)))
   );
 
   async function handleSaveHook() {
     if (!selectedHook) return;
     setBusy(true);
-    setError("");
+    setError('');
     try {
       const updated = await rpc<GitHooksSnapshot>(
-        "saveHook",
+        'saveHook',
         selectedHook.name,
         draftContent,
-        draftEnabled,
+        draftEnabled
       );
       setHooksSnap(updated);
       setCreatingNew(false);
-      onToast?.(
-        `Saved hook "${selectedHook.name}" (${draftEnabled ? "enabled" : "disabled"}).`,
-      );
+      onToast?.(`Saved hook "${selectedHook.name}" (${draftEnabled ? 'enabled' : 'disabled'}).`);
     } catch (e: any) {
       setError(e?.message || String(e));
     } finally {
@@ -209,17 +193,11 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
 
   async function handleToggleHook(hook: GitHookInfo, nextEnabled: boolean) {
     setBusy(true);
-    setError("");
+    setError('');
     try {
-      const updated = await rpc<GitHooksSnapshot>(
-        "toggleHook",
-        hook.name,
-        nextEnabled,
-      );
+      const updated = await rpc<GitHooksSnapshot>('toggleHook', hook.name, nextEnabled);
       setHooksSnap(updated);
-      onToast?.(
-        `${nextEnabled ? "Enabled" : "Disabled"} hook "${hook.name}".`,
-      );
+      onToast?.(`${nextEnabled ? 'Enabled' : 'Disabled'} hook "${hook.name}".`);
     } catch (e: any) {
       setError(e?.message || String(e));
     } finally {
@@ -228,13 +206,13 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
   }
 
   async function handleDeleteHook(hook: GitHookInfo) {
-    if (!confirm(`Delete hook "${hook.name}" from ${hooksSnap?.hooksPath || ".git/hooks"}?`)) {
+    if (!confirm(`Delete hook "${hook.name}" from ${hooksSnap?.hooksPath || '.git/hooks'}?`)) {
       return;
     }
     setBusy(true);
-    setError("");
+    setError('');
     try {
-      const updated = await rpc<GitHooksSnapshot>("deleteHook", hook.name);
+      const updated = await rpc<GitHooksSnapshot>('deleteHook', hook.name);
       setHooksSnap(updated);
       setCreatingNew(false);
       onToast?.(`Deleted hook "${hook.name}".`);
@@ -247,16 +225,16 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
 
   async function handleSaveHooksPath(nextPath: string | null) {
     setBusy(true);
-    setError("");
+    setError('');
     try {
-      const updated = await rpc<GitHooksSnapshot>("setHooksPath", nextPath);
+      const updated = await rpc<GitHooksSnapshot>('setHooksPath', nextPath);
       setHooksSnap(updated);
-      setHooksPathInput(updated.configuredHooksPath || "");
+      setHooksPathInput(updated.configuredHooksPath || '');
       setEditingPath(false);
       onToast?.(
         updated.isCustomPath
           ? `Set core.hooksPath to "${updated.hooksPath}".`
-          : "Reset core.hooksPath to default (.git/hooks).",
+          : 'Reset core.hooksPath to default (.git/hooks).'
       );
     } catch (e: any) {
       setError(e?.message || String(e));
@@ -267,7 +245,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
 
   async function handleCreateCustomHook(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
+    setError('');
     let validName: string;
     try {
       validName = validateHookName(customHookName);
@@ -278,15 +256,10 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
     setBusy(true);
     try {
       const starter = `#!/usr/bin/env bash\nset -euo pipefail\n\n# Custom hook: ${validName}\n`;
-      const updated = await rpc<GitHooksSnapshot>(
-        "saveHook",
-        validName,
-        starter,
-        true,
-      );
+      const updated = await rpc<GitHooksSnapshot>('saveHook', validName, starter, true);
       setHooksSnap(updated);
       setSelectedName(validName);
-      setCustomHookName("");
+      setCustomHookName('');
       setShowCustomForm(false);
       onToast?.(`Created custom hook "${validName}".`);
     } catch (err: any) {
@@ -298,8 +271,8 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
 
   const panels: DockPanelConfig[] = [
     {
-      id: "hook-list",
-      title: "Git Hooks",
+      id: 'hook-list',
+      title: 'Git Hooks',
       icon: <Webhook size={15} />,
       headerExtra: (
         <div className="hooks-header-extra">
@@ -333,21 +306,17 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
             <div className="hooks-path-row">
               <FolderCog size={14} />
               <span className="muted">Directory:</span>
-              <code className="hooks-path-code">
-                {hooksSnap?.hooksPath || ".git/hooks"}
-              </code>
-              {hooksSnap?.isCustomPath && (
-                <span className="pill accent">core.hooksPath</span>
-              )}
+              <code className="hooks-path-code">{hooksSnap?.hooksPath || '.git/hooks'}</code>
+              {hooksSnap?.isCustomPath && <span className="pill accent">core.hooksPath</span>}
               <button
                 type="button"
                 className="secondary small hooks-path-edit-btn"
                 onClick={() => {
                   setEditingPath((v) => !v);
-                  setHooksPathInput(hooksSnap?.configuredHooksPath || "");
+                  setHooksPathInput(hooksSnap?.configuredHooksPath || '');
                 }}
               >
-                {editingPath ? "Cancel" : "Configure"}
+                {editingPath ? 'Cancel' : 'Configure'}
               </button>
             </div>
             {editingPath && (
@@ -366,11 +335,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
                   onChange={(e) => setHooksPathInput(e.target.value)}
                   disabled={busy}
                 />
-                <button
-                  type="submit"
-                  className="primary small"
-                  disabled={busy}
-                >
+                <button type="submit" className="primary small" disabled={busy}>
                   Save path
                 </button>
                 {hooksSnap?.isCustomPath && (
@@ -388,10 +353,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
           </div>
 
           {showCustomForm && (
-            <form
-              className="hooks-custom-form"
-              onSubmit={(e) => void handleCreateCustomHook(e)}
-            >
+            <form className="hooks-custom-form" onSubmit={(e) => void handleCreateCustomHook(e)}>
               <input
                 type="text"
                 aria-label="Custom hook name"
@@ -444,9 +406,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
               <button
                 key={cat.id}
                 type="button"
-                className={
-                  "review-commit-chip " + (category === cat.id ? "active" : "")
-                }
+                className={'review-commit-chip ' + (category === cat.id ? 'active' : '')}
                 onClick={() => setCategory(cat.id)}
               >
                 {cat.label}
@@ -462,9 +422,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
                 <span>Loading Git hooks…</span>
               </div>
             ) : filteredHooks.length === 0 ? (
-              <div className="hooks-empty muted">
-                No hooks match the current filter.
-              </div>
+              <div className="hooks-empty muted">No hooks match the current filter.</div>
             ) : (
               filteredHooks.map((hook) => {
                 const doc = STANDARD_HOOK_MAP.get(hook.name);
@@ -474,12 +432,10 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
                     key={hook.name}
                     role="button"
                     tabIndex={0}
-                    className={
-                      "hooks-item-card " + (isSelected ? "selected" : "")
-                    }
+                    className={'hooks-item-card ' + (isSelected ? 'selected' : '')}
                     onClick={() => setSelectedName(hook.name)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
+                      if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         setSelectedName(hook.name);
                       }
@@ -491,35 +447,25 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
                         {hook.exists ? (
                           <span
                             className={
-                              "hooks-status-pill " +
-                              (hook.enabled ? "enabled" : "disabled")
+                              'hooks-status-pill ' + (hook.enabled ? 'enabled' : 'disabled')
                             }
                           >
-                            {hook.enabled ? "Enabled" : "Disabled"}
+                            {hook.enabled ? 'Enabled' : 'Disabled'}
                           </span>
                         ) : hook.hasSample ? (
-                          <span className="hooks-status-pill sample">
-                            Sample
-                          </span>
+                          <span className="hooks-status-pill sample">Sample</span>
                         ) : (
-                          <span className="hooks-status-pill unset">
-                            Not set
-                          </span>
+                          <span className="hooks-status-pill unset">Not set</span>
                         )}
                         {hook.exists && (
                           <button
                             type="button"
                             className={
-                              "dock-ctrl-btn hooks-quick-toggle " +
-                              (hook.enabled ? "is-on" : "")
+                              'dock-ctrl-btn hooks-quick-toggle ' + (hook.enabled ? 'is-on' : '')
                             }
-                            title={
-                              hook.enabled ? "Disable hook" : "Enable hook"
-                            }
+                            title={hook.enabled ? 'Disable hook' : 'Enable hook'}
                             aria-label={
-                              hook.enabled
-                                ? `Disable ${hook.name}`
-                                : `Enable ${hook.name}`
+                              hook.enabled ? `Disable ${hook.name}` : `Enable ${hook.name}`
                             }
                             disabled={busy}
                             onClick={(e) => {
@@ -533,7 +479,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
                       </div>
                     </div>
                     <p className="hooks-item-summary muted">
-                      {doc?.summary || "Custom repository hook script"}
+                      {doc?.summary || 'Custom repository hook script'}
                     </p>
                   </div>
                 );
@@ -544,8 +490,8 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
       ),
     },
     {
-      id: "hook-editor",
-      title: selectedHook ? `Hook · ${selectedHook.name}` : "Hook Editor",
+      id: 'hook-editor',
+      title: selectedHook ? `Hook · ${selectedHook.name}` : 'Hook Editor',
       icon: <FileCode2 size={15} />,
       headerExtra: selectedHook ? (
         <div className="hooks-header-extra">
@@ -554,15 +500,13 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
             <>
               <button
                 type="button"
-                className={
-                  "secondary small " + (draftEnabled ? "active-filter-btn" : "")
-                }
+                className={'secondary small ' + (draftEnabled ? 'active-filter-btn' : '')}
                 disabled={busy}
                 onClick={() => setDraftEnabled((v) => !v)}
                 title="Toggle whether this hook is executable / active"
               >
                 <Power size={12} />
-                {draftEnabled ? "Enabled" : "Disabled"}
+                {draftEnabled ? 'Enabled' : 'Disabled'}
               </button>
               <button
                 type="button"
@@ -570,11 +514,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
                 disabled={busy || !isDirty}
                 onClick={() => void handleSaveHook()}
               >
-                {busy ? (
-                  <LoaderCircle size={12} className="spin" />
-                ) : (
-                  <Save size={12} />
-                )}
+                {busy ? <LoaderCircle size={12} className="spin" /> : <Save size={12} />}
                 Save
               </button>
               {isDirty && (
@@ -621,12 +561,11 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
             <div className="hooks-doc-text">
               <p>
                 {selectedDoc?.description ||
-                  "Custom Git hook script stored in the configured hooks directory."}
+                  'Custom Git hook script stored in the configured hooks directory.'}
               </p>
               {selectedDoc?.argsHint && (
                 <div className="hooks-doc-args">
-                  <span className="muted">Arguments:</span>{" "}
-                  <code>{selectedDoc.argsHint}</code>
+                  <span className="muted">Arguments:</span> <code>{selectedDoc.argsHint}</code>
                 </div>
               )}
             </div>
@@ -657,7 +596,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
                   Create this hook from a starter shell template
                   {selectedHook.hasSample
                     ? " or initialize it from the repository's existing .sample script"
-                    : ""}
+                    : ''}
                   .
                 </p>
                 <div className="hooks-unconfigured-actions">
@@ -667,7 +606,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
                     onClick={() => {
                       setDraftContent(
                         selectedDoc?.template ||
-                          `#!/usr/bin/env bash\nset -euo pipefail\n\n# ${selectedHook.name} hook\n`,
+                          `#!/usr/bin/env bash\nset -euo pipefail\n\n# ${selectedHook.name} hook\n`
                       );
                       setDraftEnabled(true);
                       setCreatingNew(true);
@@ -681,7 +620,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
                       type="button"
                       className="secondary"
                       onClick={() => {
-                        setDraftContent(selectedHook.sampleContent || "");
+                        setDraftContent(selectedHook.sampleContent || '');
                         setDraftEnabled(true);
                         setCreatingNew(true);
                       }}
@@ -696,8 +635,7 @@ export function Hooks({ snapshot, onToast }: HooksProps) {
                 <div className="hooks-sample-preview">
                   <div className="hooks-sample-preview-head">
                     <span>
-                      <Check size={12} /> Existing{" "}
-                      <code>{selectedHook.name}.sample</code> preview
+                      <Check size={12} /> Existing <code>{selectedHook.name}.sample</code> preview
                     </span>
                   </div>
                   <div className="hooks-sample-preview-code">

@@ -1,94 +1,89 @@
-import { useState } from "react";
-import { ArrowUpRight, Check, Copy, TerminalSquare } from "lucide-react";
-import {
-  buildDiagnosticsReport,
-  getLogHistory,
-  getLogLevel,
-  type LogLevel,
-} from "./logger";
-import { isServerMode, updateLogLevel } from "./store";
-import type { Snapshot } from "./types";
+import { useState } from 'react';
+import { ArrowUpRight, Check, Copy, TerminalSquare } from 'lucide-react';
+import { buildDiagnosticsReport, getLogHistory, getLogLevel, type LogLevel } from './logger';
+import { isServerMode, updateLogLevel } from './store';
+import type { Snapshot } from './types';
 
 const RUNTIME_LIBRARIES = [
   {
-    name: "React & React DOM",
-    pkg: "react",
-    version: "19.0",
-    url: "https://react.dev",
-    role: "Component UI framework",
+    name: 'React & React DOM',
+    pkg: 'react',
+    version: '19.0',
+    url: 'https://react.dev',
+    role: 'Component UI framework',
   },
   {
-    name: "Zustand",
-    pkg: "zustand",
-    version: "5.0",
-    url: "https://zustand.docs.pmnd.rs",
-    role: "Lightweight state management",
+    name: 'Zustand',
+    pkg: 'zustand',
+    version: '5.0',
+    url: 'https://zustand.docs.pmnd.rs',
+    role: 'Lightweight state management',
   },
   {
-    name: "isomorphic-git",
-    pkg: "isomorphic-git",
-    version: "1.37",
-    url: "https://isomorphic-git.org",
-    role: "Pure JavaScript Git implementation",
+    name: 'isomorphic-git',
+    pkg: 'isomorphic-git',
+    version: '1.37',
+    url: 'https://isomorphic-git.org',
+    role: 'Pure JavaScript Git implementation',
   },
   {
-    name: "LightningFS",
-    pkg: "@isomorphic-git/lightning-fs",
-    version: "4.6",
-    url: "https://github.com/isomorphic-git/lightning-fs",
-    role: "IndexedDB-backed virtual filesystem",
+    name: 'LightningFS',
+    pkg: '@isomorphic-git/lightning-fs',
+    version: '4.6',
+    url: 'https://github.com/isomorphic-git/lightning-fs',
+    role: 'IndexedDB-backed virtual filesystem',
   },
   {
-    name: "Monaco Editor",
-    pkg: "monaco-editor",
-    version: "0.57",
-    url: "https://microsoft.github.io/monaco-editor/",
-    role: "Code editor and side-by-side diff viewer",
+    name: 'Monaco Editor',
+    pkg: 'monaco-editor',
+    version: '0.57',
+    url: 'https://microsoft.github.io/monaco-editor/',
+    role: 'Code editor and side-by-side diff viewer',
   },
   {
-    name: "D3",
-    pkg: "d3",
-    version: "7.9",
-    url: "https://d3js.org",
-    role: "Commit DAG graph layout & rendering",
+    name: 'D3',
+    pkg: 'd3',
+    version: '7.9',
+    url: 'https://d3js.org',
+    role: 'Commit DAG graph layout & rendering',
   },
   {
-    name: "node-diff3",
-    pkg: "node-diff3",
-    version: "3.2",
-    url: "https://github.com/bhousel/node-diff3",
-    role: "Three-way text merge engine",
+    name: 'node-diff3',
+    pkg: 'node-diff3',
+    version: '3.2',
+    url: 'https://github.com/bhousel/node-diff3',
+    role: 'Three-way text merge engine',
   },
   {
-    name: "fflate",
-    pkg: "fflate",
-    version: "0.8",
-    url: "https://github.com/101arrowz/fflate",
-    role: "Fast ZIP backup import & export",
+    name: 'fflate',
+    pkg: 'fflate',
+    version: '0.8',
+    url: 'https://github.com/101arrowz/fflate',
+    role: 'Fast ZIP backup import & export',
   },
   {
-    name: "Lucide React",
-    pkg: "lucide-react",
-    version: "0.468",
-    url: "https://lucide.dev",
-    role: "Open-source icon set",
+    name: 'Lucide React',
+    pkg: 'lucide-react',
+    version: '0.468',
+    url: 'https://lucide.dev',
+    role: 'Open-source icon set',
   },
   {
-    name: "buffer",
-    pkg: "buffer",
-    version: "6.0",
-    url: "https://github.com/feross/buffer",
-    role: "Node.js Buffer polyfill for browsers",
+    name: 'buffer',
+    pkg: 'buffer',
+    version: '6.0',
+    url: 'https://github.com/feross/buffer',
+    role: 'Node.js Buffer polyfill for browsers',
   },
 ] as const;
 
 const TOOLCHAIN_LIBRARIES = [
-  "Vite 8",
-  "vite-plugin-pwa",
-  "Tailwind CSS 4",
-  "TypeScript 5.9",
-  "Vitest",
-  "Playwright",
+  'Vite 8',
+  'vite-plugin-pwa',
+  'Tailwind CSS 4',
+  'TypeScript 5.9',
+  'Vitest',
+  'Playwright',
 ] as const;
 
 export function AboutModal({
@@ -129,13 +124,13 @@ export function AboutModal({
       ?.writeText(report)
       .then(() => {
         setCopied(true);
-        onCopySuccess?.("Diagnostics copied to clipboard.");
+        onCopySuccess?.('Diagnostics copied to clipboard.');
         setTimeout(() => setCopied(false), 3000);
       })
       .catch(() => {
         // Fallback: log report to console if clipboard is unavailable
-        console.info("[GitScope:diagnostics]\n" + report);
-        onCopySuccess?.("Clipboard unavailable — diagnostics written to console.");
+        console.info('[GitScope:diagnostics]\n' + report);
+        onCopySuccess?.('Clipboard unavailable — diagnostics written to console.');
       });
   }
 
@@ -144,14 +139,13 @@ export function AboutModal({
       <span className="eyebrow">ABOUT GITSCOPE</span>
       <h2>GitScope v1.0</h2>
       <p>
-        {isServerMode || snapshot?.backend === "server"
-          ? "Running in embedded local server mode via git scope with native Git acceleration and automatic repository context."
-          : "A local-first visual Git workspace running real Git objects in your browser, with interactive commit graphs, dockable history panels, local folder access, and remote cloning."}
+        {isServerMode || snapshot?.backend === 'server'
+          ? 'Running in embedded local server mode via git scope with native Git acceleration and automatic repository context.'
+          : 'A local-first visual Git workspace running real Git objects in your browser, with interactive commit graphs, dockable history panels, local folder access, and remote cloning.'}
       </p>
       <p className="toolchain-note">
-        <b>Privacy &amp; Local-First:</b> Runs 100% locally in your browser (or
-        your local <code>git scope</code> server); no repository files are
-        uploaded to Cognotik servers.
+        <b>Privacy &amp; Local-First:</b> Runs 100% locally in your browser (or your local{' '}
+        <code>git scope</code> server); no repository files are uploaded to Cognotik servers.
       </p>
 
       <section className="about-section">
@@ -159,14 +153,10 @@ export function AboutModal({
         <dl className="about-links">
           <dt>Cognotik Portal</dt>
           <dd>
-            <a
-              href="https://tools.cognotik.com"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <a href="https://tools.cognotik.com" target="_blank" rel="noopener noreferrer">
               tools.cognotik.com <ArrowUpRight size={12} />
             </a>
-            {" · "}
+            {' · '}
             <a
               href="https://tools.cognotik.com/companion/git-tools/"
               target="_blank"
@@ -177,14 +167,10 @@ export function AboutModal({
           </dd>
           <dt>Demo &amp; Docs</dt>
           <dd>
-            <a
-              href="https://git.cognotik.com/#demos"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <a href="https://git.cognotik.com/#demos" target="_blank" rel="noopener noreferrer">
               Narrated Demo Series <ArrowUpRight size={12} />
             </a>
-            {" · "}
+            {' · '}
             <a
               href="https://github.com/SimiaCryptus/git-untangle/tree/main/docs"
               target="_blank"
@@ -202,7 +188,7 @@ export function AboutModal({
             >
               SimiaCryptus/git-untangle <ArrowUpRight size={12} />
             </a>
-            {" · "}
+            {' · '}
             <a
               href="https://github.com/SimiaCryptus/gitscope"
               target="_blank"
@@ -231,13 +217,11 @@ export function AboutModal({
               rel="noopener noreferrer"
             >
               github.com/aadi90392/gitscope <ArrowUpRight size={12} />
-            </a>{" "}
+            </a>{' '}
             — originally built by <b>Aditya Upadhyay</b>
           </dd>
           <dt>License</dt>
-          <dd>
-            MIT License (GitScope) · MIT OR Apache-2.0 (git-untangle)
-          </dd>
+          <dd>MIT License (GitScope) · MIT OR Apache-2.0 (git-untangle)</dd>
         </dl>
       </section>
 
@@ -255,7 +239,7 @@ export function AboutModal({
           ))}
         </ul>
         <p className="toolchain-note">
-          Built &amp; verified with: {TOOLCHAIN_LIBRARIES.join(" · ")}
+          Built &amp; verified with: {TOOLCHAIN_LIBRARIES.join(' · ')}
         </p>
       </section>
 
@@ -279,20 +263,14 @@ export function AboutModal({
               <option value="silent">silent</option>
             </select>
           </label>
-          <button
-            type="button"
-            className="secondary"
-            onClick={copyDiagnostics}
-          >
+          <button type="button" className="secondary" onClick={copyDiagnostics}>
             {copied ? <Check size={14} /> : <Copy size={14} />}
-            {copied
-              ? "Copied diagnostics"
-              : `Copy diagnostics (${logCount} logs)`}
+            {copied ? 'Copied diagnostics' : `Copy diagnostics (${logCount} logs)`}
           </button>
         </div>
         <p className="toolchain-note">
-          Tip: append <code>?debug=1</code> or <code>?log=debug</code> to the
-          URL to start with verbose logging enabled.
+          Tip: append <code>?debug=1</code> or <code>?log=debug</code> to the URL to start with
+          verbose logging enabled.
         </p>
       </section>
     </div>

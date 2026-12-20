@@ -1,61 +1,89 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-default-theme="system">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Episode 1 — CLI Launch &amp; Commit History</title>
-  <meta name="demo-duration" content="35.0s" />
-  <meta name="demo-tts-provider" content="elevenlabs" />
-  <meta name="demo-cue-count" content="3" />
-  <meta name="demo-timeline" content="timeline.json" />
-  <link rel="stylesheet" href="../../themes.css" />
-  <link rel="stylesheet" href="../../demo.css" />
-</head>
-<body>
-  <header class="site-header">
-    <div class="site-header-inner">
-      <div class="site-header-top">
-        <nav class="breadcrumbs"><a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a></nav>
-        
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Episode 1 — CLI Launch &amp; Commit History</title>
+    <meta name="demo-duration" content="35.0s" />
+    <meta name="demo-tts-provider" content="elevenlabs" />
+    <meta name="demo-cue-count" content="3" />
+    <meta name="demo-timeline" content="timeline.json" />
+    <link rel="stylesheet" href="../../themes.css" />
+    <link rel="stylesheet" href="../../demo.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <nav class="breadcrumbs">
+            <a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a>
+          </nav>
+        </div>
+        <h1>Episode 1 — CLI Launch &amp; Commit History</h1>
+        <ul class="meta-list">
+          <li><strong>Generated:</strong> 2026-12-19T19:32:17.447Z</li>
+          <li><strong>Tests:</strong> 1/1 passed</li>
+          <li><strong>Screenshots:</strong> 3</li>
+          <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
+          <li>
+            <strong>Video:</strong> <a href="video.mp4">video.mp4</a> (35.0s, 3 cues via
+            <code>elevenlabs</code>)
+          </li>
+          <li>
+            <strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a>
+          </li>
+        </ul>
       </div>
-      <h1>Episode 1 — CLI Launch &amp; Commit History</h1>
-      <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-19T19:32:17.447Z</li>
-        <li><strong>Tests:</strong> 1/1 passed</li>
-        <li><strong>Screenshots:</strong> 3</li>
-        <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
-        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (35.0s, 3 cues via <code>elevenlabs</code>)</li>
-        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
-      </ul>
-    </div>
-  </header>
-  <main>
-    <section class="video-section">
-      <h2>Narrated Video</h2>
-      <video class="video-player" controls preload="metadata" src="video.mp4">
-        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
-      </video>
-      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
-    </section>
-    <section class="report-section">
-      <h2>1. Episode 1: Launch git-scope from ttyd and explore commit history <span class="status-badge passed">PASS (34.6s)</span></h2>
+    </header>
+    <main>
+      <section class="video-section">
+        <h2>Narrated Video</h2>
+        <video class="video-player" controls preload="metadata" src="video.mp4">
+          <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+        </video>
+        <p class="video-links">
+          Download: <a href="video.mp4">video.mp4</a> · Subtitles:
+          <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a>
+        </p>
+      </section>
+      <section class="report-section">
+        <h2>
+          1. Episode 1: Launch git-scope from ttyd and explore commit history
+          <span class="status-badge passed">PASS (34.6s)</span>
+        </h2>
         <div class="command-block">
-          <div class="command-label">Executed command: <code>git-scope --port 0 --no-open</code></div>
+          <div class="command-label">
+            Executed command: <code>git-scope --port 0 --no-open</code>
+          </div>
         </div>
         <figure class="screenshot-card">
           <figcaption>Launching the embedded git-scope HTTP server from the terminal.</figcaption>
-          <img src="screenshots/01-cli-launch-banner.webp" alt="Launching the embedded git-scope HTTP server from the terminal." loading="lazy" />
+          <img
+            src="screenshots/01-cli-launch-banner.webp"
+            alt="Launching the embedded git-scope HTTP server from the terminal."
+            loading="lazy"
+          />
         </figure>
         <figure class="screenshot-card">
-          <figcaption>GitScope History workspace with D3 commit DAG and Monaco diff viewer.</figcaption>
-          <img src="screenshots/02-history-overview.webp" alt="GitScope History workspace with D3 commit DAG and Monaco diff viewer." loading="lazy" />
+          <figcaption>
+            GitScope History workspace with D3 commit DAG and Monaco diff viewer.
+          </figcaption>
+          <img
+            src="screenshots/02-history-overview.webp"
+            alt="GitScope History workspace with D3 commit DAG and Monaco diff viewer."
+            loading="lazy"
+          />
         </figure>
         <figure class="screenshot-card">
           <figcaption>Inspecting commit metadata and attached QA Git notes.</figcaption>
-          <img src="screenshots/03-commit-notes.webp" alt="Inspecting commit metadata and attached QA Git notes." loading="lazy" />
+          <img
+            src="screenshots/03-commit-notes.webp"
+            alt="Inspecting commit metadata and attached QA Git notes."
+            loading="lazy"
+          />
         </figure>
-    </section>
-  </main>
-  <footer class="site-footer">Generated by <code>GitScope</code> Playwright demo suite.</footer>
-</body>
+      </section>
+    </main>
+    <footer class="site-footer">Generated by <code>GitScope</code> Playwright demo suite.</footer>
+  </body>
 </html>

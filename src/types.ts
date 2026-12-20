@@ -1,5 +1,5 @@
-export type WorkspaceBackendKind = "idb" | "local-fs" | "http-fs" | "server";
-export type HttpRepoLayout = "git-only" | "full";
+export type WorkspaceBackendKind = 'idb' | 'local-fs' | 'http-fs' | 'server';
+export type HttpRepoLayout = 'git-only' | 'full';
 export type HttpMountInfo = {
   url: string;
   layout: HttpRepoLayout;
@@ -7,7 +7,7 @@ export type HttpMountInfo = {
 };
 export type HttpDirEntry = {
   name: string;
-  type: "file" | "dir";
+  type: 'file' | 'dir';
   size?: number;
   mtimeMs?: number;
 };
@@ -73,7 +73,7 @@ export type WorkspaceSummary = {
   name: string;
   backend: WorkspaceBackendKind;
   lab: boolean;
-  permissionMode?: "read" | "readwrite";
+  permissionMode?: 'read' | 'readwrite';
   remote?: RemoteInfo;
   httpMount?: HttpMountInfo;
   repoPath?: string;
@@ -102,7 +102,7 @@ export type Snapshot = {
   id: string;
   name: string;
   backend: WorkspaceBackendKind;
-  permissionMode?: "read" | "readwrite";
+  permissionMode?: 'read' | 'readwrite';
   remote?: RemoteInfo;
   httpMount?: HttpMountInfo;
   repoPath?: string;
@@ -136,7 +136,7 @@ export type BranchComparison = {
   behindOids: string[];
   commits: Commit[];
 };
-export type ReviewCommentSide = "original" | "modified";
+export type ReviewCommentSide = 'original' | 'modified';
 export type ReviewComment = {
   id: string;
   session: string;
@@ -168,7 +168,7 @@ export type ReviewData = {
   sessions: ReviewSessionSummary[];
   comments: ReviewComment[];
 };
-export type RecollectCommentStatus = "unchanged" | "relocated" | "dropped";
+export type RecollectCommentStatus = 'unchanged' | 'relocated' | 'dropped';
 export type RecollectCommentOutcome = {
   commentId: string;
   path: string;
@@ -239,12 +239,7 @@ export type GitRemotesSnapshot = {
   remotes: GitRemoteDetail[];
 };
 export type SubmoduleStatusKind =
-  | "clean"
-  | "uninitialized"
-  | "modified"
-  | "dirty"
-  | "missing-gitlink"
-  | "untracked-gitlink";
+  'clean' | 'uninitialized' | 'modified' | 'dirty' | 'missing-gitlink' | 'untracked-gitlink';
 export type SubmoduleAncestorInfo = {
   name: string;
   repoPath: string;

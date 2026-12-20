@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -29,13 +29,13 @@ import {
   Trash2,
   X,
   Zap,
-} from "lucide-react";
+} from 'lucide-react';
 import {
   DockWorkspace,
   type DockLayoutPreset,
   type DockPanelConfig,
   type LayoutNode,
-} from "./DockWorkspace";
+} from './DockWorkspace';
 import {
   deleteWatcher,
   fetchWatcherLogs,
@@ -48,49 +48,49 @@ import {
   type WatcherEntry,
   type WatcherLogsResponse,
   type WatchersSnapshot,
-} from "./watchersApi";
-import type { Snapshot } from "./types";
+} from './watchersApi';
+import type { Snapshot } from './types';
 
 function createDefaultWatchersLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "watch-root-row",
-    direction: "row",
+    type: 'split',
+    id: 'watch-root-row',
+    direction: 'row',
     ratio: 0.36,
-    a: { type: "panel", id: "watchers-list" },
-    b: { type: "panel", id: "watchers-detail" },
+    a: { type: 'panel', id: 'watchers-list' },
+    b: { type: 'panel', id: 'watchers-detail' },
   };
 }
 
 function createStackedWatchersLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "watch-stack-col",
-    direction: "column",
+    type: 'split',
+    id: 'watch-stack-col',
+    direction: 'column',
     ratio: 0.4,
-    a: { type: "panel", id: "watchers-list" },
-    b: { type: "panel", id: "watchers-detail" },
+    a: { type: 'panel', id: 'watchers-list' },
+    b: { type: 'panel', id: 'watchers-detail' },
   };
 }
 
 const watchersPresets: DockLayoutPreset[] = [
   {
-    label: "Default",
-    title: "Side-by-side watchers list and inspector",
+    label: 'Default',
+    title: 'Side-by-side watchers list and inspector',
     icon: <Columns2 size={13} />,
     layout: createDefaultWatchersLayout,
   },
   {
-    label: "Stacked",
-    title: "Stacked watchers list and inspector",
+    label: 'Stacked',
+    title: 'Stacked watchers list and inspector',
     icon: <Rows2 size={13} />,
     layout: createStackedWatchersLayout,
   },
 ];
 
 function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "KiB", "MiB", "GiB"];
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KiB', 'MiB', 'GiB'];
   let value = bytes;
   let idx = 0;
   while (value >= 1024 && idx < units.length - 1) {
@@ -101,9 +101,9 @@ function formatBytes(bytes: number): string {
 }
 
 function formatRelativeTime(unixSeconds?: number): string {
-  if (!unixSeconds || unixSeconds <= 0) return "—";
+  if (!unixSeconds || unixSeconds <= 0) return '—';
   const diff = Math.max(0, Math.floor(Date.now() / 1000) - unixSeconds);
-  if (diff < 5) return "just now";
+  if (diff < 5) return 'just now';
   if (diff < 60) return `${diff}s ago`;
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
@@ -111,7 +111,7 @@ function formatRelativeTime(unixSeconds?: number): string {
 }
 
 function formatAbsoluteTime(unixSeconds?: number): string {
-  if (!unixSeconds || unixSeconds <= 0) return "—";
+  if (!unixSeconds || unixSeconds <= 0) return '—';
   try {
     return new Date(unixSeconds * 1000).toLocaleString();
   } catch {
@@ -120,8 +120,8 @@ function formatAbsoluteTime(unixSeconds?: number): string {
 }
 
 function defaultWatchBranchName(currentBranch: string): string {
-  const clean = (currentBranch || "main").trim();
-  if (!clean || clean === "HEAD") return "fs-watch";
+  const clean = (currentBranch || 'main').trim();
+  if (!clean || clean === 'HEAD') return 'fs-watch';
   return `${clean}-watch`;
 }
 
@@ -136,14 +136,14 @@ function parseExcludePatterns(raw: string): string[] {
 const ANSI_ESCAPE_RE = /\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)/g;
 
 function stripAnsi(line: string): string {
-  return line.includes("\x1b") ? line.replace(ANSI_ESCAPE_RE, "") : line;
+  return line.includes('\x1b') ? line.replace(ANSI_ESCAPE_RE, '') : line;
 }
 
 const TRACING_LINE_RE =
   /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s+(ERROR|WARN|INFO|DEBUG|TRACE)\s+(.*)$/;
 
 function renderLogBody(body: string) {
-  const parts: Array<{ type: "text" | "kv"; text: string; key?: string; value?: string }> = [];
+  const parts: Array<{ type: 'text' | 'kv'; text: string; key?: string; value?: string }> = [];
   const kvRe = /(^|\s)([a-zA-Z_][\w.-]*)=("[^"]*"|\S+)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -151,16 +151,16 @@ function renderLogBody(body: string) {
     const lead = match[1];
     const start = match.index + lead.length;
     if (start > lastIndex) {
-      parts.push({ type: "text", text: body.slice(lastIndex, start) });
+      parts.push({ type: 'text', text: body.slice(lastIndex, start) });
     }
-    parts.push({ type: "kv", text: match[0], key: match[2], value: match[3] });
+    parts.push({ type: 'kv', text: match[0], key: match[2], value: match[3] });
     lastIndex = kvRe.lastIndex;
   }
   if (lastIndex < body.length) {
-    parts.push({ type: "text", text: body.slice(lastIndex) });
+    parts.push({ type: 'text', text: body.slice(lastIndex) });
   }
   return parts.map((part, idx) =>
-    part.type === "kv" ? (
+    part.type === 'kv' ? (
       <span key={idx} className="watcher-log-field">
         <span className="watcher-log-key">{part.key}</span>
         <span className="watcher-log-eq">=</span>
@@ -170,7 +170,7 @@ function renderLogBody(body: string) {
       <span key={idx} className="watcher-log-msg">
         {part.text}
       </span>
-    ),
+    )
   );
 }
 
@@ -180,7 +180,7 @@ function renderLogLine(rawLine: string, index: number) {
   if (!m) {
     return (
       <div key={index} className="watcher-log-line">
-        {clean || "\u00a0"}
+        {clean || '\u00a0'}
       </div>
     );
   }
@@ -188,9 +188,8 @@ function renderLogLine(rawLine: string, index: number) {
   const levelClass = level.toLowerCase();
   return (
     <div key={index} className={`watcher-log-line level-${levelClass}`}>
-      <span className="watcher-log-ts">{ts}</span>{" "}
-      <span className={`watcher-log-level level-${levelClass}`}>{level}</span>{" "}
-      {renderLogBody(rest)}
+      <span className="watcher-log-ts">{ts}</span>{' '}
+      <span className={`watcher-log-level level-${levelClass}`}>{level}</span> {renderLogBody(rest)}
     </div>
   );
 }
@@ -213,8 +212,8 @@ export function Watchers({
   const [data, setData] = useState<WatchersSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
   const [currentRepoOnly, setCurrentRepoOnly] = useState(false);
   const [runningOnly, setRunningOnly] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -225,19 +224,17 @@ export function Watchers({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Create form state
-  const [targetScope, setTargetScope] = useState<"local" | "remote">("local");
-  const [remoteName, setRemoteName] = useState("");
-  const [watchBranch, setWatchBranch] = useState(() =>
-    defaultWatchBranchName(snapshot.branch),
-  );
+  const [targetScope, setTargetScope] = useState<'local' | 'remote'>('local');
+  const [remoteName, setRemoteName] = useState('');
+  const [watchBranch, setWatchBranch] = useState(() => defaultWatchBranchName(snapshot.branch));
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [debounce, setDebounce] = useState("5s");
-  const [maxWait, setMaxWait] = useState("60s");
-  const [minInterval, setMinInterval] = useState("1s");
-  const [maxFileSize, setMaxFileSize] = useState("5M");
-  const [excludesText, setExcludesText] = useState("");
+  const [debounce, setDebounce] = useState('5s');
+  const [maxWait, setMaxWait] = useState('60s');
+  const [minInterval, setMinInterval] = useState('1s');
+  const [maxFileSize, setMaxFileSize] = useState('5M');
+  const [excludesText, setExcludesText] = useState('');
   const [forcePush, setForcePush] = useState(false);
-  const [formError, setFormError] = useState("");
+  const [formError, setFormError] = useState('');
 
   // Logs state
   const [logs, setLogs] = useState<WatcherLogsResponse | null>(null);
@@ -252,12 +249,12 @@ export function Watchers({
         await navigator.clipboard.writeText(text);
         setCopiedKey(key);
         setTimeout(() => setCopiedKey((k) => (k === key ? null : k)), 1500);
-        onToast?.("Copied to clipboard");
+        onToast?.('Copied to clipboard');
       } catch {
-        onToast?.("Failed to copy to clipboard");
+        onToast?.('Failed to copy to clipboard');
       }
     },
-    [onToast],
+    [onToast]
   );
 
   const refresh = useCallback(
@@ -270,14 +267,14 @@ export function Watchers({
       try {
         const snap = await fetchWatchersSnapshot();
         setData(snap);
-        setError("");
+        setError('');
         setSelectedId((prev) => {
           if (prev && snap.watchers.some((w) => w.id === prev)) return prev;
           return snap.watchers[0]?.id ?? null;
         });
         setRemoteName((prev) => {
           if (prev && snap.remotes.includes(prev)) return prev;
-          return snap.remotes[0] ?? "";
+          return snap.remotes[0] ?? '';
         });
       } catch (e: any) {
         setError(e?.message || String(e));
@@ -285,7 +282,7 @@ export function Watchers({
         if (!silent) setLoading(false);
       }
     },
-    [isServerMode],
+    [isServerMode]
   );
 
   useEffect(() => {
@@ -329,20 +326,17 @@ export function Watchers({
     return data.watchers.find((w) => w.id === selectedId) ?? null;
   }, [data, selectedId]);
 
-  const loadLogs = useCallback(
-    async (id: string, lines: number, silent = false) => {
-      if (!silent) setLogsLoading(true);
-      try {
-        const res = await fetchWatcherLogs(id, lines);
-        setLogs(res);
-      } catch {
-        // Keep previous logs if transient error
-      } finally {
-        if (!silent) setLogsLoading(false);
-      }
-    },
-    [],
-  );
+  const loadLogs = useCallback(async (id: string, lines: number, silent = false) => {
+    if (!silent) setLogsLoading(true);
+    try {
+      const res = await fetchWatcherLogs(id, lines);
+      setLogs(res);
+    } catch {
+      // Keep previous logs if transient error
+    } finally {
+      if (!silent) setLogsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!selectedWatcher || showCreateForm) {
@@ -361,7 +355,14 @@ export function Watchers({
       loadLogs(selectedWatcher.id, logLineLimit, true);
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [selectedWatcher?.id, selectedWatcher?.running, autoTail, showCreateForm, logLineLimit, loadLogs]);
+  }, [
+    selectedWatcher?.id,
+    selectedWatcher?.running,
+    autoTail,
+    showCreateForm,
+    logLineLimit,
+    loadLogs,
+  ]);
 
   useEffect(() => {
     if (autoTail && logPreRef.current) {
@@ -371,37 +372,36 @@ export function Watchers({
 
   const runningCount = useMemo(
     () => (data?.watchers ?? []).filter((w) => w.running).length,
-    [data],
+    [data]
   );
   const currentRepoRunningCount = useMemo(
-    () =>
-      (data?.watchers ?? []).filter((w) => w.isCurrentRepo && w.running).length,
-    [data],
+    () => (data?.watchers ?? []).filter((w) => w.isCurrentRepo && w.running).length,
+    [data]
   );
 
   const cliPreview = useMemo(() => {
-    const parts = ["git watch"];
-    if (debounce.trim() && debounce.trim() !== "5s") {
-      parts.push("--debounce", debounce.trim());
+    const parts = ['git watch'];
+    if (debounce.trim() && debounce.trim() !== '5s') {
+      parts.push('--debounce', debounce.trim());
     }
-    if (maxWait.trim() && maxWait.trim() !== "60s") {
-      parts.push("--max-wait", maxWait.trim());
+    if (maxWait.trim() && maxWait.trim() !== '60s') {
+      parts.push('--max-wait', maxWait.trim());
     }
-    if (minInterval.trim() && minInterval.trim() !== "1s") {
-      parts.push("--min-interval", minInterval.trim());
+    if (minInterval.trim() && minInterval.trim() !== '1s') {
+      parts.push('--min-interval', minInterval.trim());
     }
-    if (maxFileSize.trim() && maxFileSize.trim() !== "5M") {
-      parts.push("--max-file-size", maxFileSize.trim());
+    if (maxFileSize.trim() && maxFileSize.trim() !== '5M') {
+      parts.push('--max-file-size', maxFileSize.trim());
     }
     for (const pat of parseExcludePatterns(excludesText)) {
-      parts.push("--exclude", `'${pat}'`);
+      parts.push('--exclude', `'${pat}'`);
     }
-    if (forcePush) parts.push("--force");
-    if (targetScope === "remote" && remoteName.trim()) {
+    if (forcePush) parts.push('--force');
+    if (targetScope === 'remote' && remoteName.trim()) {
       parts.push(remoteName.trim());
     }
-    parts.push(watchBranch.trim() || "<watch-branch>");
-    return parts.join(" ");
+    parts.push(watchBranch.trim() || '<watch-branch>');
+    return parts.join(' ');
   }, [
     debounce,
     maxWait,
@@ -417,27 +417,27 @@ export function Watchers({
   const handleStart = async () => {
     const branch = watchBranch.trim();
     if (!branch) {
-      setFormError("Watch branch name is required.");
+      setFormError('Watch branch name is required.');
       return;
     }
     const activeBranch = data?.currentBranch || snapshot.branch;
-    if (targetScope === "local" && branch === activeBranch) {
+    if (targetScope === 'local' && branch === activeBranch) {
       setFormError(
-        `Local watch branch cannot be the same as the currently checked-out branch (${activeBranch}).`,
+        `Local watch branch cannot be the same as the currently checked-out branch (${activeBranch}).`
       );
       return;
     }
-    if (targetScope === "remote" && !remoteName.trim()) {
-      setFormError("Select a Git remote to push to.");
+    if (targetScope === 'remote' && !remoteName.trim()) {
+      setFormError('Select a Git remote to push to.');
       return;
     }
 
-    setFormError("");
-    setBusyAction("start");
+    setFormError('');
+    setBusyAction('start');
     try {
       const res = await startWatcher({
         watchBranch: branch,
-        remoteName: targetScope === "remote" ? remoteName.trim() : undefined,
+        remoteName: targetScope === 'remote' ? remoteName.trim() : undefined,
         debounce: debounce.trim() || undefined,
         maxWait: maxWait.trim() || undefined,
         minInterval: minInterval.trim() || undefined,
@@ -450,9 +450,7 @@ export function Watchers({
       // Select the newly started watcher
       const created = res.snapshot.watchers.find(
         (w) =>
-          w.isCurrentRepo &&
-          w.watchBranch === branch &&
-          w.isRemote === (targetScope === "remote"),
+          w.isCurrentRepo && w.watchBranch === branch && w.isRemote === (targetScope === 'remote')
       );
       if (created) setSelectedId(created.id);
       onToast?.(res.message);
@@ -531,9 +529,7 @@ export function Watchers({
       const res = await deleteWatcher(w.id);
       setData(res.snapshot);
       setConfirmDeleteId(null);
-      setSelectedId((prev) =>
-        prev === w.id ? (res.snapshot.watchers[0]?.id ?? null) : prev,
-      );
+      setSelectedId((prev) => (prev === w.id ? (res.snapshot.watchers[0]?.id ?? null) : prev));
       onToast?.(res.message);
     } catch (e: any) {
       onToast?.(`Delete failed: ${e?.message || e}`);
@@ -542,9 +538,7 @@ export function Watchers({
     }
   };
 
-  const binariesReady = Boolean(
-    data?.supported && data?.watcherBin && data?.gitWatchBin,
-  );
+  const binariesReady = Boolean(data?.supported && data?.watcherBin && data?.gitWatchBin);
 
   if (!isServerMode) {
     return (
@@ -552,17 +546,16 @@ export function Watchers({
         <Eye size={32} />
         <h2>Filesystem Watchers require `git scope`</h2>
         <p>
-          `git-fs-watcher` runs as a local Linux daemon that hardlink-mirrors
-          your working tree into a separate Git repository and auto-commits
-          changes. Launch <code>git scope</code> from your terminal to manage
-          watchers.
+          `git-fs-watcher` runs as a local Linux daemon that hardlink-mirrors your working tree into
+          a separate Git repository and auto-commits changes. Launch <code>git scope</code> from
+          your terminal to manage watchers.
         </p>
       </div>
     );
   }
 
   const listPanel: DockPanelConfig = {
-    id: "watchers-list",
+    id: 'watchers-list',
     title: `Watchers (${runningCount} active)`,
     icon: <Radio size={14} />,
     headerExtra: (
@@ -585,20 +578,20 @@ export function Watchers({
           disabled={loading}
           title="Refresh watchers"
         >
-          <RefreshCw size={13} className={loading ? "spin" : ""} />
+          <RefreshCw size={13} className={loading ? 'spin' : ''} />
         </button>
         <button
           type="button"
           className="btn primary sm"
           onClick={() => {
             setShowCreateForm(true);
-            setFormError("");
+            setFormError('');
           }}
           disabled={!binariesReady}
           title={
             binariesReady
-              ? "Start a new git-fs-watcher daemon for this repository"
-              : "git-fs-watcher / git-watch binaries not available"
+              ? 'Start a new git-fs-watcher daemon for this repository'
+              : 'git-fs-watcher / git-watch binaries not available'
           }
         >
           <Plus size={13} /> New
@@ -620,7 +613,7 @@ export function Watchers({
               <button
                 type="button"
                 className="watchers-clear-btn"
-                onClick={() => setQuery("")}
+                onClick={() => setQuery('')}
                 aria-label="Clear search"
               >
                 <X size={12} />
@@ -630,14 +623,14 @@ export function Watchers({
           <div className="watchers-filter-row">
             <button
               type="button"
-              className={`watchers-chip ${currentRepoOnly ? "active" : ""}`}
+              className={`watchers-chip ${currentRepoOnly ? 'active' : ''}`}
               onClick={() => setCurrentRepoOnly((v) => !v)}
             >
               <FolderGit2 size={12} /> This repo
             </button>
             <button
               type="button"
-              className={`watchers-chip ${runningOnly ? "active" : ""}`}
+              className={`watchers-chip ${runningOnly ? 'active' : ''}`}
               onClick={() => setRunningOnly((v) => !v)}
             >
               <Activity size={12} /> Running ({runningCount})
@@ -658,8 +651,8 @@ export function Watchers({
             <div>
               <strong>Linux required</strong>
               <p>
-                <code>git-fs-watcher</code> relies on Linux <code>inotify</code>{" "}
-                and POSIX hardlinks.
+                <code>git-fs-watcher</code> relies on Linux <code>inotify</code> and POSIX
+                hardlinks.
               </p>
             </div>
           </div>
@@ -671,15 +664,10 @@ export function Watchers({
             <div>
               <strong>Watcher binaries not found on PATH</strong>
               <p>
-                Missing{" "}
-                {!data.watcherBin && <code>git-fs-watcher</code>}
-                {!data.watcherBin && !data.gitWatchBin && " and "}
-                {!data.gitWatchBin && <code>git-watch</code>}. Run{" "}
-                <code>./install.sh --local</code> or{" "}
-                <code>
-                  cargo install --path git-fs-watcher/crates/git-fs-watcher-cli
-                </code>
-                .
+                Missing {!data.watcherBin && <code>git-fs-watcher</code>}
+                {!data.watcherBin && !data.gitWatchBin && ' and '}
+                {!data.gitWatchBin && <code>git-watch</code>}. Run <code>./install.sh --local</code>{' '}
+                or <code>cargo install --path git-fs-watcher/crates/git-fs-watcher-cli</code>.
               </p>
             </div>
           </div>
@@ -695,14 +683,12 @@ export function Watchers({
             <div className="watchers-empty-list">
               <Eye size={22} />
               <strong>
-                {data?.watchers.length
-                  ? "No watchers match filters"
-                  : "No watchers yet"}
+                {data?.watchers.length ? 'No watchers match filters' : 'No watchers yet'}
               </strong>
               <p>
                 {data?.watchers.length
-                  ? "Clear filters or start a new watcher."
-                  : "Start a background watcher to continuously hardlink-mirror and auto-commit working tree edits."}
+                  ? 'Clear filters or start a new watcher.'
+                  : 'Start a background watcher to continuously hardlink-mirror and auto-commit working tree edits.'}
               </p>
               {binariesReady && !data?.watchers.length && (
                 <button
@@ -710,7 +696,7 @@ export function Watchers({
                   className="btn primary sm"
                   onClick={() => {
                     setShowCreateForm(true);
-                    setFormError("");
+                    setFormError('');
                   }}
                 >
                   <Plus size={13} /> Start Watcher
@@ -724,7 +710,7 @@ export function Watchers({
                 <button
                   key={w.id}
                   type="button"
-                  className={`watcher-item ${active ? "active" : ""} ${w.running ? "is-running" : "is-stopped"}`}
+                  className={`watcher-item ${active ? 'active' : ''} ${w.running ? 'is-running' : 'is-stopped'}`}
                   onClick={() => {
                     setSelectedId(w.id);
                     setShowCreateForm(false);
@@ -733,35 +719,27 @@ export function Watchers({
                 >
                   <div className="watcher-item-top">
                     <span
-                      className={`watcher-status-dot ${w.running ? "running" : "stopped"}`}
-                      title={w.running ? `Running (PID ${w.pid})` : "Stopped"}
+                      className={`watcher-status-dot ${w.running ? 'running' : 'stopped'}`}
+                      title={w.running ? `Running (PID ${w.pid})` : 'Stopped'}
                     />
                     <span className="watcher-item-branches">
-                      <span className="watcher-branch-name">
-                        {w.sourceBranch}
-                      </span>
+                      <span className="watcher-branch-name">{w.sourceBranch}</span>
                       <ArrowRight size={11} />
-                      <span className="watcher-branch-target">
-                        {w.watchBranch}
-                      </span>
+                      <span className="watcher-branch-target">{w.watchBranch}</span>
                     </span>
-                    <span
-                      className={`watcher-scope-pill ${w.isRemote ? "remote" : "local"}`}
-                    >
-                      {w.isRemote ? `remote:${w.remoteName || "url"}` : "local"}
+                    <span className={`watcher-scope-pill ${w.isRemote ? 'remote' : 'local'}`}>
+                      {w.isRemote ? `remote:${w.remoteName || 'url'}` : 'local'}
                     </span>
                   </div>
                   <div className="watcher-item-meta">
                     <span className="watcher-repo-label" title={w.repoRoot}>
                       <FolderGit2 size={11} />
                       {w.repoName}
-                      {w.isCurrentRepo && (
-                        <span className="watcher-current-tag">this repo</span>
-                      )}
+                      {w.isCurrentRepo && <span className="watcher-current-tag">this repo</span>}
                     </span>
                     <span className="watcher-item-stats">
-                      {w.running && w.pid ? `PID ${w.pid}` : "Stopped"} ·{" "}
-                      {w.mirror.commitCount} commits
+                      {w.running && w.pid ? `PID ${w.pid}` : 'Stopped'} · {w.mirror.commitCount}{' '}
+                      commits
                     </span>
                   </div>
                 </button>
@@ -785,19 +763,15 @@ export function Watchers({
   };
 
   const detailPanel: DockPanelConfig = {
-    id: "watchers-detail",
+    id: 'watchers-detail',
     title: showCreateForm
-      ? "Start New Watcher"
+      ? 'Start New Watcher'
       : selectedWatcher
         ? `Watcher: ${selectedWatcher.watchBranch}`
-        : "Watcher Inspector",
+        : 'Watcher Inspector',
     icon: showCreateForm ? <Plus size={14} /> : <Eye size={14} />,
     headerExtra: showCreateForm ? (
-      <button
-        type="button"
-        className="btn ghost sm"
-        onClick={() => setShowCreateForm(false)}
-      >
+      <button type="button" className="btn ghost sm" onClick={() => setShowCreateForm(false)}>
         <X size={13} /> Cancel
       </button>
     ) : selectedWatcher ? (
@@ -902,10 +876,9 @@ export function Watchers({
           <div className="watchers-form-header">
             <h3>Start `git-fs-watcher` for {data?.repoName || snapshot.name}</h3>
             <p>
-              Mirrors <code>{data?.repoPath || snapshot.repoPath}</code>{" "}
-              (currently on branch{" "}
-              <code>{data?.currentBranch || snapshot.branch}</code>) using
-              zero-copy hardlinks and auto-commits edits on a batching timer.
+              Mirrors <code>{data?.repoPath || snapshot.repoPath}</code> (currently on branch{' '}
+              <code>{data?.currentBranch || snapshot.branch}</code>) using zero-copy hardlinks and
+              auto-commits edits on a batching timer.
             </p>
           </div>
 
@@ -914,20 +887,20 @@ export function Watchers({
             <div className="watchers-segmented">
               <button
                 type="button"
-                className={targetScope === "local" ? "active" : ""}
-                onClick={() => setTargetScope("local")}
+                className={targetScope === 'local' ? 'active' : ''}
+                onClick={() => setTargetScope('local')}
               >
                 <FolderGit2 size={13} /> Local repository branch
               </button>
               <button
                 type="button"
-                className={targetScope === "remote" ? "active" : ""}
-                onClick={() => setTargetScope("remote")}
+                className={targetScope === 'remote' ? 'active' : ''}
+                onClick={() => setTargetScope('remote')}
                 disabled={!data?.remotes.length}
                 title={
                   data?.remotes.length
-                    ? "Push auto-commits to a configured Git remote"
-                    : "No Git remotes configured in this repository"
+                    ? 'Push auto-commits to a configured Git remote'
+                    : 'No Git remotes configured in this repository'
                 }
               >
                 <Globe size={13} /> Remote push ({data?.remotes.length ?? 0})
@@ -935,7 +908,7 @@ export function Watchers({
             </div>
           </div>
 
-          {targetScope === "remote" && (
+          {targetScope === 'remote' && (
             <div className="watchers-field">
               <label htmlFor="watcher-remote-select">Remote</label>
               <select
@@ -962,9 +935,9 @@ export function Watchers({
               placeholder="e.g. main-watch"
             />
             <span className="watchers-field-hint">
-              {targetScope === "local"
-                ? `Auto-commits will be pushed to refs/heads/${watchBranch.trim() || "<branch>"} in this repository (must differ from checked-out branch "${data?.currentBranch || snapshot.branch}").`
-                : `Auto-commits will be pushed to remote "${remoteName}" branch "${watchBranch.trim() || "<branch>"}".`}
+              {targetScope === 'local'
+                ? `Auto-commits will be pushed to refs/heads/${watchBranch.trim() || '<branch>'} in this repository (must differ from checked-out branch "${data?.currentBranch || snapshot.branch}").`
+                : `Auto-commits will be pushed to remote "${remoteName}" branch "${watchBranch.trim() || '<branch>'}".`}
             </span>
           </div>
 
@@ -974,10 +947,7 @@ export function Watchers({
             onClick={() => setShowAdvanced((v) => !v)}
           >
             <SlidersHorizontal size={13} />
-            <span>
-              {showAdvanced ? "Hide" : "Show"} batching, size &amp; exclude
-              options
-            </span>
+            <span>{showAdvanced ? 'Hide' : 'Show'} batching, size &amp; exclude options</span>
           </button>
 
           {showAdvanced && (
@@ -1017,9 +987,7 @@ export function Watchers({
                   onChange={(e) => setMinInterval(e.target.value)}
                   placeholder="1s"
                 />
-                <span className="watchers-field-hint">
-                  Minimum gap between commits (e.g. 1s)
-                </span>
+                <span className="watchers-field-hint">Minimum gap between commits (e.g. 1s)</span>
               </div>
               <div className="watchers-field">
                 <label htmlFor="watcher-max-size">Max File Size</label>
@@ -1044,8 +1012,7 @@ export function Watchers({
                   placeholder="*.swp, target/, node_modules/"
                 />
                 <span className="watchers-field-hint">
-                  Comma- or newline-separated glob patterns (in addition to
-                  .gitignore)
+                  Comma- or newline-separated glob patterns (in addition to .gitignore)
                 </span>
               </div>
               <label className="watchers-checkbox-row watchers-field-full">
@@ -1070,14 +1037,10 @@ export function Watchers({
               <button
                 type="button"
                 className="btn ghost sm"
-                onClick={() => copyText("cli-preview", cliPreview)}
+                onClick={() => copyText('cli-preview', cliPreview)}
                 title="Copy command"
               >
-                {copiedKey === "cli-preview" ? (
-                  <Check size={12} />
-                ) : (
-                  <Copy size={12} />
-                )}
+                {copiedKey === 'cli-preview' ? <Check size={12} /> : <Copy size={12} />}
               </button>
             </div>
           </div>
@@ -1090,11 +1053,7 @@ export function Watchers({
           )}
 
           <div className="watchers-form-footer">
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => setShowCreateForm(false)}
-            >
+            <button type="button" className="btn ghost" onClick={() => setShowCreateForm(false)}>
               Cancel
             </button>
             <button
@@ -1103,7 +1062,7 @@ export function Watchers({
               onClick={handleStart}
               disabled={busyAction !== null || !binariesReady}
             >
-              {busyAction === "start" ? (
+              {busyAction === 'start' ? (
                 <>
                   <LoaderCircle size={14} className="spin" /> Starting...
                 </>
@@ -1122,21 +1081,19 @@ export function Watchers({
           <div className="watchers-detail-hero-left">
             <div className="watchers-detail-title-row">
               <span
-                className={`watchers-status-badge ${selectedWatcher.running ? "running" : "stopped"}`}
+                className={`watchers-status-badge ${selectedWatcher.running ? 'running' : 'stopped'}`}
               >
                 <span
-                  className={`watcher-status-dot ${selectedWatcher.running ? "running" : "stopped"}`}
+                  className={`watcher-status-dot ${selectedWatcher.running ? 'running' : 'stopped'}`}
                 />
-                {selectedWatcher.running
-                  ? `Running · PID ${selectedWatcher.pid}`
-                  : "Stopped"}
+                {selectedWatcher.running ? `Running · PID ${selectedWatcher.pid}` : 'Stopped'}
               </span>
               <span
-                className={`watcher-scope-pill ${selectedWatcher.isRemote ? "remote" : "local"}`}
+                className={`watcher-scope-pill ${selectedWatcher.isRemote ? 'remote' : 'local'}`}
               >
                 {selectedWatcher.isRemote
-                  ? `remote:${selectedWatcher.remoteName || "url"}`
-                  : "local"}
+                  ? `remote:${selectedWatcher.remoteName || 'url'}`
+                  : 'local'}
               </span>
               {selectedWatcher.isCurrentRepo && (
                 <span className="watcher-current-tag">current repo</span>
@@ -1146,29 +1103,25 @@ export function Watchers({
               <GitBranch size={15} />
               <span>{selectedWatcher.sourceBranch}</span>
               <ArrowRight size={14} />
-              <span className="watchers-target-branch">
-                {selectedWatcher.watchBranch}
-              </span>
+              <span className="watchers-target-branch">{selectedWatcher.watchBranch}</span>
             </h3>
             <p className="watchers-detail-sub" title={selectedWatcher.id}>
               ID: <code>{selectedWatcher.id}</code>
             </p>
           </div>
-          {selectedWatcher.isCurrentRepo &&
-            !selectedWatcher.isRemote &&
-            onViewBranch && (
-              <button
-                type="button"
-                className="btn sm"
-                onClick={async () => {
-                  await onRefreshRepo?.();
-                  onViewBranch(selectedWatcher.watchBranch);
-                }}
-                title="Refresh repository and view this watch branch in History"
-              >
-                <History size={13} /> View in History
-              </button>
-            )}
+          {selectedWatcher.isCurrentRepo && !selectedWatcher.isRemote && onViewBranch && (
+            <button
+              type="button"
+              className="btn sm"
+              onClick={async () => {
+                await onRefreshRepo?.();
+                onViewBranch(selectedWatcher.watchBranch);
+              }}
+              title="Refresh repository and view this watch branch in History"
+            >
+              <History size={13} /> View in History
+            </button>
+          )}
         </div>
 
         <div className="watchers-stats-grid">
@@ -1180,21 +1133,16 @@ export function Watchers({
             <span className="watchers-stat-sub">
               {selectedWatcher.mirror.headShortOid
                 ? `HEAD ${selectedWatcher.mirror.headShortOid}`
-                : "No commits yet"}
+                : 'No commits yet'}
             </span>
           </div>
           <div className="watchers-stat-card">
             <span className="watchers-stat-label">
               <Clock size={12} /> Last Commit
             </span>
-            <strong>
-              {formatRelativeTime(selectedWatcher.mirror.headTimestamp)}
-            </strong>
-            <span
-              className="watchers-stat-sub"
-              title={selectedWatcher.mirror.headMessage || ""}
-            >
-              {selectedWatcher.mirror.headMessage || "—"}
+            <strong>{formatRelativeTime(selectedWatcher.mirror.headTimestamp)}</strong>
+            <span className="watchers-stat-sub" title={selectedWatcher.mirror.headMessage || ''}>
+              {selectedWatcher.mirror.headMessage || '—'}
             </span>
           </div>
           <div className="watchers-stat-card">
@@ -1202,9 +1150,7 @@ export function Watchers({
               <HardDrive size={12} /> Mirror .git Size
             </span>
             <strong>{formatBytes(selectedWatcher.mirror.gitDirBytes)}</strong>
-            <span className="watchers-stat-sub">
-              Log: {formatBytes(selectedWatcher.logBytes)}
-            </span>
+            <span className="watchers-stat-sub">Log: {formatBytes(selectedWatcher.logBytes)}</span>
           </div>
           <div className="watchers-stat-card">
             <span className="watchers-stat-label">
@@ -1226,10 +1172,10 @@ export function Watchers({
               <button
                 type="button"
                 className="watchers-icon-copy"
-                onClick={() => copyText("repo", selectedWatcher.repoRoot)}
+                onClick={() => copyText('repo', selectedWatcher.repoRoot)}
                 title="Copy path"
               >
-                {copiedKey === "repo" ? <Check size={12} /> : <Copy size={12} />}
+                {copiedKey === 'repo' ? <Check size={12} /> : <Copy size={12} />}
               </button>
             </dd>
             <dt>Push Target</dt>
@@ -1238,10 +1184,10 @@ export function Watchers({
               <button
                 type="button"
                 className="watchers-icon-copy"
-                onClick={() => copyText("push", selectedWatcher.pushTarget)}
+                onClick={() => copyText('push', selectedWatcher.pushTarget)}
                 title="Copy push target"
               >
-                {copiedKey === "push" ? <Check size={12} /> : <Copy size={12} />}
+                {copiedKey === 'push' ? <Check size={12} /> : <Copy size={12} />}
               </button>
             </dd>
             <dt>Mirror Directory</dt>
@@ -1250,14 +1196,10 @@ export function Watchers({
               <button
                 type="button"
                 className="watchers-icon-copy"
-                onClick={() => copyText("mirror", selectedWatcher.mirrorDir)}
+                onClick={() => copyText('mirror', selectedWatcher.mirrorDir)}
                 title="Copy mirror path"
               >
-                {copiedKey === "mirror" ? (
-                  <Check size={12} />
-                ) : (
-                  <Copy size={12} />
-                )}
+                {copiedKey === 'mirror' ? <Check size={12} /> : <Copy size={12} />}
               </button>
             </dd>
             <dt>Log File</dt>
@@ -1266,10 +1208,10 @@ export function Watchers({
               <button
                 type="button"
                 className="watchers-icon-copy"
-                onClick={() => copyText("log", selectedWatcher.logFile)}
+                onClick={() => copyText('log', selectedWatcher.logFile)}
                 title="Copy log path"
               >
-                {copiedKey === "log" ? <Check size={12} /> : <Copy size={12} />}
+                {copiedKey === 'log' ? <Check size={12} /> : <Copy size={12} />}
               </button>
             </dd>
           </dl>
@@ -1284,7 +1226,7 @@ export function Watchers({
                 <span className="watchers-logs-meta">
                   {logs.exists
                     ? `${logs.lines.length} of ${logs.totalLines} lines · ${formatBytes(logs.sizeBytes)}`
-                    : "No log file yet"}
+                    : 'No log file yet'}
                 </span>
               )}
             </div>
@@ -1309,40 +1251,29 @@ export function Watchers({
               <button
                 type="button"
                 className="btn ghost sm"
-                onClick={() =>
-                  loadLogs(selectedWatcher.id, logLineLimit, false)
-                }
+                onClick={() => loadLogs(selectedWatcher.id, logLineLimit, false)}
                 disabled={logsLoading}
                 title="Refresh log"
               >
-                <RefreshCw size={12} className={logsLoading ? "spin" : ""} />
+                <RefreshCw size={12} className={logsLoading ? 'spin' : ''} />
               </button>
               <button
                 type="button"
                 className="btn ghost sm"
-                onClick={() =>
-                  copyText(
-                    "logs",
-                    (logs?.lines ?? []).map(stripAnsi).join("\n"),
-                  )
-                }
+                onClick={() => copyText('logs', (logs?.lines ?? []).map(stripAnsi).join('\n'))}
                 disabled={!logs?.lines.length}
                 title="Copy visible log lines"
               >
-                {copiedKey === "logs" ? (
-                  <Check size={12} />
-                ) : (
-                  <Copy size={12} />
-                )}
+                {copiedKey === 'logs' ? <Check size={12} /> : <Copy size={12} />}
               </button>
             </div>
           </div>
           <pre ref={logPreRef} className="watchers-logs-pre">
             {logsLoading && !logs
-              ? "Loading log..."
+              ? 'Loading log...'
               : logs?.lines.length
                 ? logs.lines.map((line, i) => renderLogLine(line, i))
-                : "(No log output yet)"}
+                : '(No log output yet)'}
           </pre>
         </div>
       </div>
@@ -1351,9 +1282,8 @@ export function Watchers({
         <Radio size={28} />
         <h3>Filesystem Watcher Management</h3>
         <p>
-          Select a watcher from the list to inspect its mirror status, flush or
-          stop the daemon, and tail its logs — or start a new watcher for{" "}
-          <code>{data?.repoName || snapshot.name}</code>.
+          Select a watcher from the list to inspect its mirror status, flush or stop the daemon, and
+          tail its logs — or start a new watcher for <code>{data?.repoName || snapshot.name}</code>.
         </p>
         {binariesReady && (
           <button
@@ -1361,7 +1291,7 @@ export function Watchers({
             className="btn primary"
             onClick={() => {
               setShowCreateForm(true);
-              setFormError("");
+              setFormError('');
             }}
           >
             <Plus size={14} /> Start New Watcher

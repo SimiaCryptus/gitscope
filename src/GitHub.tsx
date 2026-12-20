@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -33,13 +33,13 @@ import {
   Tag,
   Terminal,
   XCircle,
-} from "lucide-react";
+} from 'lucide-react';
 import {
   DockWorkspace,
   type DockLayoutPreset,
   type DockPanelConfig,
   type LayoutNode,
-} from "./DockWorkspace";
+} from './DockWorkspace';
 import {
   buildGitHubRepoTree,
   collectExpandableTreeKeys,
@@ -51,67 +51,67 @@ import {
   type GitHubSnapshot,
   type GitHubTreeNode,
   type GitHubWorkflowStatus,
-} from "./githubApi";
-import type { Snapshot } from "./types";
+} from './githubApi';
+import type { Snapshot } from './types';
 
 function createDefaultGitHubLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "gh-root-row",
-    direction: "row",
+    type: 'split',
+    id: 'gh-root-row',
+    direction: 'row',
     ratio: 0.4,
-    a: { type: "panel", id: "github-list" },
-    b: { type: "panel", id: "github-detail" },
+    a: { type: 'panel', id: 'github-list' },
+    b: { type: 'panel', id: 'github-detail' },
   };
 }
 
 function createStackedGitHubLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "gh-stack-col",
-    direction: "column",
+    type: 'split',
+    id: 'gh-stack-col',
+    direction: 'column',
     ratio: 0.42,
-    a: { type: "panel", id: "github-list" },
-    b: { type: "panel", id: "github-detail" },
+    a: { type: 'panel', id: 'github-list' },
+    b: { type: 'panel', id: 'github-detail' },
   };
 }
 
 const githubPresets: DockLayoutPreset[] = [
   {
-    label: "Default",
-    title: "Side-by-side GitHub repositories and inspector",
+    label: 'Default',
+    title: 'Side-by-side GitHub repositories and inspector',
     icon: <Columns2 size={13} />,
     layout: createDefaultGitHubLayout,
   },
   {
-    label: "Stacked",
-    title: "Stacked GitHub repositories and inspector",
+    label: 'Stacked',
+    title: 'Stacked GitHub repositories and inspector',
     icon: <Rows2 size={13} />,
     layout: createStackedGitHubLayout,
   },
 ];
 
 function formatRelativeIso(iso?: string): string {
-  if (!iso) return "—";
+  if (!iso) return '—';
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return iso;
   const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diffSec < 60) return "just now";
+  if (diffSec < 60) return 'just now';
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
   const days = Math.floor(diffSec / 86400);
   if (days < 30) return `${days}d ago`;
   return new Date(ms).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
   });
 }
 
 function formatRelativeUnix(epochSec?: number): string {
-  if (!epochSec) return "—";
+  if (!epochSec) return '—';
   const diffSec = Math.max(0, Math.floor(Date.now() / 1000) - epochSec);
-  if (diffSec < 5) return "just now";
+  if (diffSec < 5) return 'just now';
   if (diffSec < 60) return `${diffSec}s ago`;
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
   return `${Math.floor(diffSec / 3600)}h ago`;
@@ -119,75 +119,75 @@ function formatRelativeUnix(epochSec?: number): string {
 
 function ciSummaryLabel(summary: GitHubCiSummary): string {
   switch (summary) {
-    case "passing":
-      return "Passing";
-    case "failing":
-      return "Failing";
-    case "running":
-      return "Running";
-    case "neutral":
-      return "Neutral";
-    case "none":
-      return "No CI";
+    case 'passing':
+      return 'Passing';
+    case 'failing':
+      return 'Failing';
+    case 'running':
+      return 'Running';
+    case 'neutral':
+      return 'Neutral';
+    case 'none':
+      return 'No CI';
   }
 }
 
 function ciSummaryIcon(summary: GitHubCiSummary, size = 13) {
   switch (summary) {
-    case "passing":
+    case 'passing':
       return <CheckCircle2 size={size} className="gh-ci-icon passing" />;
-    case "failing":
+    case 'failing':
       return <XCircle size={size} className="gh-ci-icon failing" />;
-    case "running":
+    case 'running':
       return <LoaderCircle size={size} className="gh-ci-icon running spin" />;
-    case "neutral":
+    case 'neutral':
       return <AlertTriangle size={size} className="gh-ci-icon neutral" />;
-    case "none":
+    case 'none':
       return <PlayCircle size={size} className="gh-ci-icon none" />;
   }
 }
 
 function workflowStatusKind(
-  wf: GitHubWorkflowStatus,
-): "passing" | "failing" | "running" | "neutral" | "none" {
-  const conclusion = wf.conclusion || "";
-  const status = wf.status || "";
+  wf: GitHubWorkflowStatus
+): 'passing' | 'failing' | 'running' | 'neutral' | 'none' {
+  const conclusion = wf.conclusion || '';
+  const status = wf.status || '';
   if (
-    conclusion === "failure" ||
-    conclusion === "timed_out" ||
-    conclusion === "startup_failure" ||
-    conclusion === "action_required"
+    conclusion === 'failure' ||
+    conclusion === 'timed_out' ||
+    conclusion === 'startup_failure' ||
+    conclusion === 'action_required'
   ) {
-    return "failing";
+    return 'failing';
   }
   if (
-    status === "in_progress" ||
-    status === "queued" ||
-    status === "waiting" ||
-    status === "pending" ||
-    status === "requested"
+    status === 'in_progress' ||
+    status === 'queued' ||
+    status === 'waiting' ||
+    status === 'pending' ||
+    status === 'requested'
   ) {
-    return "running";
+    return 'running';
   }
-  if (conclusion === "success") return "passing";
-  if (status || conclusion) return "neutral";
-  return "none";
+  if (conclusion === 'success') return 'passing';
+  if (status || conclusion) return 'neutral';
+  return 'none';
 }
 
 function workflowStatusText(wf: GitHubWorkflowStatus): string {
-  if (wf.conclusion) return wf.conclusion.replace(/_/g, " ");
-  if (wf.status) return wf.status.replace(/_/g, " ");
-  return "no runs";
+  if (wf.conclusion) return wf.conclusion.replace(/_/g, ' ');
+  if (wf.status) return wf.status.replace(/_/g, ' ');
+  return 'no runs';
 }
 
 function formatReviewDecision(decision?: string): string | null {
   switch (decision) {
-    case "APPROVED":
-      return "Approved";
-    case "CHANGES_REQUESTED":
-      return "Changes requested";
-    case "REVIEW_REQUIRED":
-      return "Review required";
+    case 'APPROVED':
+      return 'Approved';
+    case 'CHANGES_REQUESTED':
+      return 'Changes requested';
+    case 'REVIEW_REQUIRED':
+      return 'Review required';
     default:
       return null;
   }
@@ -200,23 +200,16 @@ interface GitHubProps {
   onToast?: (msg: string) => void;
 }
 
-export function GitHub({
-  snapshot,
-  isServerMode,
-  onSwitchRepo,
-  onToast,
-}: GitHubProps) {
+export function GitHub({ snapshot, isServerMode, onSwitchRepo, onToast }: GitHubProps) {
   const [ghSnap, setGhSnap] = useState<GitHubSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshingTarget, setRefreshingTarget] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
   const [onlyGitHub, setOnlyGitHub] = useState(true);
-  const [selectedId, setSelectedId] = useState<string>(".");
-  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(
-    () => new Set(),
-  );
+  const [selectedId, setSelectedId] = useState<string>('.');
+  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(() => new Set());
 
   const loadGitHub = useCallback(
     async (forceRefresh = false) => {
@@ -225,18 +218,18 @@ export function GitHub({
       } else {
         setLoading(true);
       }
-      setError("");
+      setError('');
       try {
         const data = await fetchGitHubSnapshot(forceRefresh);
         setGhSnap(data);
         setSelectedId((prev) => {
           if (prev && data.repos.some((r) => r.id === prev)) return prev;
           const firstGh = data.repos.find((r) => r.github);
-          return firstGh?.id || data.repos[0]?.id || ".";
+          return firstGh?.id || data.repos[0]?.id || '.';
         });
         if (forceRefresh && onToast) {
           onToast(
-            `Refreshed GitHub status for ${data.githubRepos} repositor${data.githubRepos === 1 ? "y" : "ies"}`,
+            `Refreshed GitHub status for ${data.githubRepos} repositor${data.githubRepos === 1 ? 'y' : 'ies'}`
           );
         }
       } catch (e: any) {
@@ -246,7 +239,7 @@ export function GitHub({
         setRefreshing(false);
       }
     },
-    [onToast],
+    [onToast]
   );
 
   useEffect(() => {
@@ -257,7 +250,7 @@ export function GitHub({
   const handleRefreshSingle = useCallback(
     async (entry: GitHubRepoEntry) => {
       setRefreshingTarget(entry.id);
-      setError("");
+      setError('');
       try {
         const data = await refreshGitHubRepo(entry.id);
         setGhSnap(data);
@@ -268,7 +261,7 @@ export function GitHub({
         setRefreshingTarget(null);
       }
     },
-    [onToast],
+    [onToast]
   );
 
   const repos = ghSnap?.repos || [];
@@ -276,13 +269,10 @@ export function GitHub({
 
   const repoTree = useMemo(
     () => buildGitHubRepoTree(repos, { onlyGitHub, search }),
-    [repos, onlyGitHub, search],
+    [repos, onlyGitHub, search]
   );
 
-  const expandableKeys = useMemo(
-    () => collectExpandableTreeKeys(repoTree),
-    [repoTree],
-  );
+  const expandableKeys = useMemo(() => collectExpandableTreeKeys(repoTree), [repoTree]);
 
   const toggleTreeKey = useCallback((key: string) => {
     setCollapsedKeys((prev) => {
@@ -299,7 +289,7 @@ export function GitHub({
 
   const collapseAll = useCallback(() => {
     // Collapse all non-root expandable nodes (keep root open if it's the only top node)
-    const keysToCollapse = expandableKeys.filter((k) => k !== ".");
+    const keysToCollapse = expandableKeys.filter((k) => k !== '.');
     if (keysToCollapse.length === 0) {
       setCollapsedKeys(new Set(expandableKeys));
     } else {
@@ -317,10 +307,9 @@ export function GitHub({
   const renderTreeNodes = (nodes: GitHubTreeNode[], depth = 0) =>
     nodes.map((node) => {
       const hasChildren = node.children.length > 0;
-      const isExpanded =
-        hasChildren && (searchActive || !collapsedKeys.has(node.key));
+      const isExpanded = hasChildren && (searchActive || !collapsedKeys.has(node.key));
 
-      if (node.kind === "folder") {
+      if (node.kind === 'folder') {
         return (
           <div className="gh-tree-group" key={node.key}>
             <div
@@ -331,18 +320,14 @@ export function GitHub({
               title={node.fullPath}
               onClick={() => toggleTreeKey(node.key)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
+                if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   toggleTreeKey(node.key);
                 }
               }}
             >
               <span className="gh-tree-chevron">
-                {isExpanded ? (
-                  <ChevronDown size={13} />
-                ) : (
-                  <ChevronRight size={13} />
-                )}
+                {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
               </span>
               {isExpanded ? (
                 <FolderOpen size={13} className="gh-folder-icon" />
@@ -364,9 +349,7 @@ export function GitHub({
               )}
             </div>
             {isExpanded && (
-              <div className="gh-tree-children">
-                {renderTreeNodes(node.children, depth + 1)}
-              </div>
+              <div className="gh-tree-children">{renderTreeNodes(node.children, depth + 1)}</div>
             )}
           </div>
         );
@@ -381,10 +364,10 @@ export function GitHub({
           <div
             role="button"
             tabIndex={0}
-            className={`gh-repo-row ${isSelected ? "active" : ""} ${!entry.github ? "non-gh" : ""} ${!node.matchesFilter ? "ancestor-only" : ""}`}
+            className={`gh-repo-row ${isSelected ? 'active' : ''} ${!entry.github ? 'non-gh' : ''} ${!node.matchesFilter ? 'ancestor-only' : ''}`}
             onClick={() => setSelectedId(entry.id)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
+              if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 setSelectedId(entry.id);
               }
@@ -397,17 +380,13 @@ export function GitHub({
                     type="button"
                     className="gh-tree-chevron-btn"
                     aria-expanded={isExpanded}
-                    aria-label={isExpanded ? "Collapse" : "Expand"}
+                    aria-label={isExpanded ? 'Collapse' : 'Expand'}
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleTreeKey(node.key);
                     }}
                   >
-                    {isExpanded ? (
-                      <ChevronDown size={13} />
-                    ) : (
-                      <ChevronRight size={13} />
-                    )}
+                    {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                   </button>
                 ) : (
                   <span className="gh-tree-chevron-spacer" />
@@ -420,14 +399,12 @@ export function GitHub({
                 {!isExpanded && node.descendantRepoCount > 0 && (
                   <span
                     className="gh-badge muted"
-                    title={`${node.descendantRepoCount} nested submodule${node.descendantRepoCount === 1 ? "" : "s"}`}
+                    title={`${node.descendantRepoCount} nested submodule${node.descendantRepoCount === 1 ? '' : 's'}`}
                   >
                     +{node.descendantRepoCount}
                   </span>
                 )}
-                {!entry.initialized && (
-                  <span className="gh-badge muted">uninit</span>
-                )}
+                {!entry.initialized && <span className="gh-badge muted">uninit</span>}
                 {entry.dirty && <span className="gh-badge warn">dirty</span>}
               </div>
               {d ? (
@@ -451,7 +428,7 @@ export function GitHub({
             <div className="gh-repo-row-body">
               <div className="gh-repo-row-sub">
                 <span className="gh-repo-slug">
-                  {entry.github?.slug || entry.originUrl || "No origin remote"}
+                  {entry.github?.slug || entry.originUrl || 'No origin remote'}
                 </span>
               </div>
 
@@ -464,7 +441,7 @@ export function GitHub({
                     </span>
                   )}
                   <span
-                    className={`gh-mini-pill ${d.openPrCount > 0 ? "accent" : ""}`}
+                    className={`gh-mini-pill ${d.openPrCount > 0 ? 'accent' : ''}`}
                     title="Open pull requests"
                   >
                     <GitPullRequest size={10} />
@@ -478,24 +455,21 @@ export function GitHub({
                     <span className="gh-mini-pill" title="Latest release">
                       <Tag size={10} />
                       {d.latestRelease.tagName}
-                      {typeof d.commitsSinceRelease === "number" && (
+                      {typeof d.commitsSinceRelease === 'number' && (
                         <span
-                          className={`gh-since-delta ${d.commitsSinceRelease > 0 ? "ahead" : ""}`}
+                          className={`gh-since-delta ${d.commitsSinceRelease > 0 ? 'ahead' : ''}`}
                         >
                           +{d.commitsSinceRelease}
                         </span>
                       )}
                     </span>
                   ) : d.latestTag ? (
-                    <span
-                      className="gh-mini-pill muted"
-                      title="Latest tag (no GitHub release)"
-                    >
+                    <span className="gh-mini-pill muted" title="Latest tag (no GitHub release)">
                       <Tag size={10} />
                       {d.latestTag}
-                      {typeof d.commitsSinceRelease === "number" && (
+                      {typeof d.commitsSinceRelease === 'number' && (
                         <span
-                          className={`gh-since-delta ${d.commitsSinceRelease > 0 ? "ahead" : ""}`}
+                          className={`gh-since-delta ${d.commitsSinceRelease > 0 ? 'ahead' : ''}`}
                         >
                           +{d.commitsSinceRelease}
                         </span>
@@ -508,9 +482,7 @@ export function GitHub({
           </div>
 
           {hasChildren && isExpanded && (
-            <div className="gh-tree-children">
-              {renderTreeNodes(node.children, depth + 1)}
-            </div>
+            <div className="gh-tree-children">{renderTreeNodes(node.children, depth + 1)}</div>
           )}
         </div>
       );
@@ -522,17 +494,16 @@ export function GitHub({
         <Globe size={28} />
         <h3>GitHub CLI integration requires embedded server mode</h3>
         <p>
-          Launch <code>git scope</code> from your terminal to inspect GitHub
-          PRs, issues, releases, and Actions status for this repository and its
-          submodules via <code>gh</code>.
+          Launch <code>git scope</code> from your terminal to inspect GitHub PRs, issues, releases,
+          and Actions status for this repository and its submodules via <code>gh</code>.
         </p>
       </div>
     );
   }
 
   const listPanel: DockPanelConfig = {
-    id: "github-list",
-    title: `GitHub Repositories (${ghSnap ? `${ghSnap.githubRepos}/${ghSnap.totalRepos}` : "…"})`,
+    id: 'github-list',
+    title: `GitHub Repositories (${ghSnap ? `${ghSnap.githubRepos}/${ghSnap.totalRepos}` : '…'})`,
     icon: <Globe size={14} />,
     headerExtra: (
       <div className="gh-header-actions">
@@ -542,11 +513,8 @@ export function GitHub({
           disabled={loading || refreshing}
           title="Force refresh all GitHub repositories via gh"
         >
-          <RefreshCw
-            size={13}
-            className={loading || refreshing ? "spin" : undefined}
-          />
-          <span>{refreshing ? "Refreshing…" : "Refresh"}</span>
+          <RefreshCw size={13} className={loading || refreshing ? 'spin' : undefined} />
+          <span>{refreshing ? 'Refreshing…' : 'Refresh'}</span>
         </button>
       </div>
     ),
@@ -558,24 +526,20 @@ export function GitHub({
               <span className="gh-cli-pill ok">
                 <CheckCircle2 size={12} />
                 <span>
-                  gh {ghSnap.ghVersion || ""}
-                  {ghSnap.ghAccount ? ` · @${ghSnap.ghAccount}` : ""}
+                  gh {ghSnap.ghVersion || ''}
+                  {ghSnap.ghAccount ? ` · @${ghSnap.ghAccount}` : ''}
                 </span>
               </span>
             ) : (
               <span className="gh-cli-pill warn">
                 <AlertCircle size={12} />
-                <span>
-                  {!ghSnap.ghAvailable
-                    ? "gh CLI not found"
-                    : "gh CLI not authenticated"}
-                </span>
+                <span>{!ghSnap.ghAvailable ? 'gh CLI not found' : 'gh CLI not authenticated'}</span>
               </span>
             )}
             <span className="gh-fetched-meta">
               <Clock size={11} />
               {formatRelativeUnix(ghSnap.fetchedAt)}
-              {ghSnap.fromCache ? " (cached)" : ""}
+              {ghSnap.fromCache ? ' (cached)' : ''}
             </span>
           </div>
         )}
@@ -586,12 +550,12 @@ export function GitHub({
             <div>
               <strong>
                 {!ghSnap.ghAvailable
-                  ? "GitHub CLI (gh) is not installed"
-                  : "GitHub CLI (gh) is not authenticated"}
+                  ? 'GitHub CLI (gh) is not installed'
+                  : 'GitHub CLI (gh) is not authenticated'}
               </strong>
               <p>
                 {ghSnap.ghError ||
-                  "Install `gh` and run `gh auth login` to fetch live GitHub status."}
+                  'Install `gh` and run `gh auth login` to fetch live GitHub status.'}
               </p>
             </div>
           </div>
@@ -617,7 +581,7 @@ export function GitHub({
               <span>Issues</span>
             </div>
             <div
-              className={`gh-total-chip ${totals.failingRepos > 0 ? "failing" : "passing"}`}
+              className={`gh-total-chip ${totals.failingRepos > 0 ? 'failing' : 'passing'}`}
               title="CI workflow health across repositories"
             >
               {totals.failingRepos > 0 ? (
@@ -655,7 +619,10 @@ export function GitHub({
               placeholder="Filter repos, branches, releases…"
             />
           </div>
-          <label className="gh-checkbox-toggle" title="Show only repositories with a detected GitHub origin">
+          <label
+            className="gh-checkbox-toggle"
+            title="Show only repositories with a detected GitHub origin"
+          >
             <input
               type="checkbox"
               checked={onlyGitHub}
@@ -696,14 +663,11 @@ export function GitHub({
               <Globe size={20} />
               <p>
                 {onlyGitHub && repos.length > 0
-                  ? "No GitHub origin remotes detected in this repository or its submodules."
-                  : "No matching repositories."}
+                  ? 'No GitHub origin remotes detected in this repository or its submodules.'
+                  : 'No matching repositories.'}
               </p>
               {onlyGitHub && repos.length > 0 && (
-                <button
-                  className="btn ghost small"
-                  onClick={() => setOnlyGitHub(false)}
-                >
+                <button className="btn ghost small" onClick={() => setOnlyGitHub(false)}>
                   Show all {repos.length} repositories
                 </button>
               )}
@@ -719,10 +683,8 @@ export function GitHub({
   };
 
   const detailPanel: DockPanelConfig = {
-    id: "github-detail",
-    title: selected
-      ? selected.github?.slug || selected.name
-      : "Repository Details",
+    id: 'github-detail',
+    title: selected ? selected.github?.slug || selected.name : 'Repository Details',
     icon: <FolderGit2 size={14} />,
     headerExtra: selected ? (
       <div className="gh-header-actions">
@@ -746,7 +708,7 @@ export function GitHub({
             >
               <RefreshCw
                 size={13}
-                className={refreshingTarget === selected.id ? "spin" : undefined}
+                className={refreshingTarget === selected.id ? 'spin' : undefined}
               />
               <span>Refresh</span>
             </button>
@@ -784,8 +746,7 @@ export function GitHub({
           <div>
             <strong>No GitHub origin remote detected</strong>
             <p>
-              Origin URL:{" "}
-              <code>{selected.originUrl || "(not configured)"}</code>
+              Origin URL: <code>{selected.originUrl || '(not configured)'}</code>
             </p>
           </div>
         </div>
@@ -866,17 +827,15 @@ export function GitHub({
                 <div className="gh-metric-label">
                   <GitBranch size={13} /> Primary Branch
                 </div>
-                <div className="gh-metric-value mono">
-                  {selected.data.primaryBranch || "—"}
-                </div>
+                <div className="gh-metric-value mono">{selected.data.primaryBranch || '—'}</div>
                 <div className="gh-metric-sub">
                   {selected.localBranch
                     ? selected.localBranch === selected.data.primaryBranch
-                      ? "Checked out locally"
+                      ? 'Checked out locally'
                       : `Local: ${selected.localBranch}`
                     : selected.initialized
-                      ? "Detached HEAD locally"
-                      : "Submodule not initialized"}
+                      ? 'Detached HEAD locally'
+                      : 'Submodule not initialized'}
                 </div>
               </div>
 
@@ -889,9 +848,7 @@ export function GitHub({
                 <div className="gh-metric-label">
                   <GitPullRequest size={13} /> Open Pull Requests
                 </div>
-                <div className="gh-metric-value">
-                  {selected.data.openPrCount}
-                </div>
+                <div className="gh-metric-value">{selected.data.openPrCount}</div>
                 <div className="gh-metric-sub">View on GitHub ↗</div>
               </a>
 
@@ -904,9 +861,7 @@ export function GitHub({
                 <div className="gh-metric-label">
                   <CircleDot size={13} /> Open Issues
                 </div>
-                <div className="gh-metric-value">
-                  {selected.data.openIssueCount}
-                </div>
+                <div className="gh-metric-value">{selected.data.openIssueCount}</div>
                 <div className="gh-metric-sub">Excludes PRs · View ↗</div>
               </a>
 
@@ -917,11 +872,7 @@ export function GitHub({
                 <div className="gh-metric-value mono">
                   {selected.data.latestRelease ? (
                     selected.data.latestRelease.url ? (
-                      <a
-                        href={selected.data.latestRelease.url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
+                      <a href={selected.data.latestRelease.url} target="_blank" rel="noreferrer">
                         {selected.data.latestRelease.tagName}
                       </a>
                     ) : (
@@ -930,17 +881,17 @@ export function GitHub({
                   ) : selected.data.latestTag ? (
                     selected.data.latestTag
                   ) : (
-                    "None"
+                    'None'
                   )}
                 </div>
                 <div className="gh-metric-sub">
                   {selected.data.latestRelease
-                    ? `${selected.data.latestRelease.isPrerelease ? "Pre-release · " : ""}${formatRelativeIso(
+                    ? `${selected.data.latestRelease.isPrerelease ? 'Pre-release · ' : ''}${formatRelativeIso(
                         selected.data.latestRelease.publishedAt ||
-                          selected.data.latestRelease.createdAt,
+                          selected.data.latestRelease.createdAt
                       )}`
                     : selected.data.latestTag
-                      ? "Latest tag (no GitHub Release)"
+                      ? 'Latest tag (no GitHub Release)'
                       : `${selected.data.releaseCount} releases`}
                 </div>
               </div>
@@ -950,7 +901,7 @@ export function GitHub({
                   <GitCommitHorizontal size={13} /> Commits Since Release
                 </div>
                 <div className="gh-metric-value">
-                  {typeof selected.data.commitsSinceRelease === "number" ? (
+                  {typeof selected.data.commitsSinceRelease === 'number' ? (
                     selected.data.compareSinceReleaseUrl ? (
                       <a
                         href={selected.data.compareSinceReleaseUrl}
@@ -963,14 +914,13 @@ export function GitHub({
                       selected.data.commitsSinceRelease
                     )
                   ) : (
-                    "—"
+                    '—'
                   )}
                 </div>
                 <div className="gh-metric-sub">
-                  {selected.data.commitsSinceReleaseBase &&
-                  selected.data.primaryBranch
+                  {selected.data.commitsSinceReleaseBase && selected.data.primaryBranch
                     ? `${selected.data.commitsSinceReleaseBase}…${selected.data.primaryBranch}`
-                    : "No baseline tag/release"}
+                    : 'No baseline tag/release'}
                 </div>
               </div>
 
@@ -989,9 +939,7 @@ export function GitHub({
                     <Eye size={13} /> {selected.data.watcherCount}
                   </span>
                 </div>
-                <div className="gh-metric-sub">
-                  Stars · Forks · Watchers
-                </div>
+                <div className="gh-metric-sub">Stars · Forks · Watchers</div>
               </div>
             </div>
 
@@ -999,8 +947,7 @@ export function GitHub({
             <section className="gh-section">
               <div className="gh-section-header">
                 <h4>
-                  <PlayCircle size={14} /> GitHub Actions (
-                  {selected.data.workflows.length})
+                  <PlayCircle size={14} /> GitHub Actions ({selected.data.workflows.length})
                 </h4>
                 <a
                   className="gh-section-link"
@@ -1013,9 +960,7 @@ export function GitHub({
               </div>
 
               {selected.data.workflows.length === 0 ? (
-                <div className="gh-section-empty">
-                  No GitHub Actions workflows detected.
-                </div>
+                <div className="gh-section-empty">No GitHub Actions workflows detected.</div>
               ) : (
                 <div className="gh-workflow-list">
                   {selected.data.workflows.map((wf) => {
@@ -1038,16 +983,12 @@ export function GitHub({
                                 wf.name
                               )}
                               {wf.runNumber && (
-                                <span className="gh-workflow-num">
-                                  #{wf.runNumber}
-                                </span>
+                                <span className="gh-workflow-num">#{wf.runNumber}</span>
                               )}
                             </div>
                             <div className="gh-workflow-meta">
                               {wf.displayTitle && (
-                                <span className="gh-workflow-title">
-                                  {wf.displayTitle}
-                                </span>
+                                <span className="gh-workflow-title">{wf.displayTitle}</span>
                               )}
                               {wf.headBranch && (
                                 <span className="gh-mini-pill">
@@ -1057,18 +998,12 @@ export function GitHub({
                               )}
                               {wf.event && <span>{wf.event}</span>}
                               {wf.headSha && <code>{wf.headSha}</code>}
-                              {wf.path && (
-                                <span className="gh-workflow-path">
-                                  {wf.path}
-                                </span>
-                              )}
+                              {wf.path && <span className="gh-workflow-path">{wf.path}</span>}
                             </div>
                           </div>
                         </div>
                         <div className="gh-workflow-right">
-                          <span className={`gh-ci-badge ${kind}`}>
-                            {workflowStatusText(wf)}
-                          </span>
+                          <span className={`gh-ci-badge ${kind}`}>{workflowStatusText(wf)}</span>
                           {wf.updatedAt && (
                             <span className="gh-workflow-time">
                               {formatRelativeIso(wf.updatedAt)}
@@ -1086,8 +1021,7 @@ export function GitHub({
             <section className="gh-section">
               <div className="gh-section-header">
                 <h4>
-                  <GitPullRequest size={14} /> Open Pull Requests (
-                  {selected.data.openPrCount})
+                  <GitPullRequest size={14} /> Open Pull Requests ({selected.data.openPrCount})
                 </h4>
                 <a
                   className="gh-section-link"
@@ -1115,17 +1049,15 @@ export function GitHub({
                         <div className="gh-item-main">
                           <span className="gh-item-num">#{pr.number}</span>
                           <span className="gh-item-title">{pr.title}</span>
-                          {pr.isDraft && (
-                            <span className="gh-badge muted">draft</span>
-                          )}
+                          {pr.isDraft && <span className="gh-badge muted">draft</span>}
                           {reviewLabel && (
                             <span
                               className={`gh-badge ${
-                                pr.reviewDecision === "APPROVED"
-                                  ? "passing"
-                                  : pr.reviewDecision === "CHANGES_REQUESTED"
-                                    ? "failing"
-                                    : "muted"
+                                pr.reviewDecision === 'APPROVED'
+                                  ? 'passing'
+                                  : pr.reviewDecision === 'CHANGES_REQUESTED'
+                                    ? 'failing'
+                                    : 'muted'
                               }`}
                             >
                               {reviewLabel}
@@ -1135,9 +1067,7 @@ export function GitHub({
                         <div className="gh-item-meta">
                           {pr.author && <span>@{pr.author}</span>}
                           {pr.headRefName && <code>{pr.headRefName}</code>}
-                          {pr.updatedAt && (
-                            <span>{formatRelativeIso(pr.updatedAt)}</span>
-                          )}
+                          {pr.updatedAt && <span>{formatRelativeIso(pr.updatedAt)}</span>}
                         </div>
                       </a>
                     );
@@ -1150,8 +1080,7 @@ export function GitHub({
             <section className="gh-section">
               <div className="gh-section-header">
                 <h4>
-                  <CircleDot size={14} /> Open Issues (
-                  {selected.data.openIssueCount})
+                  <CircleDot size={14} /> Open Issues ({selected.data.openIssueCount})
                 </h4>
                 <a
                   className="gh-section-link"
@@ -1196,9 +1125,7 @@ export function GitHub({
                       </div>
                       <div className="gh-item-meta">
                         {issue.author && <span>@{issue.author}</span>}
-                        {issue.updatedAt && (
-                          <span>{formatRelativeIso(issue.updatedAt)}</span>
-                        )}
+                        {issue.updatedAt && <span>{formatRelativeIso(issue.updatedAt)}</span>}
                       </div>
                     </a>
                   ))}
@@ -1210,8 +1137,7 @@ export function GitHub({
           <div className="gh-empty-state compact">
             <Terminal size={20} />
             <p>
-              GitHub metrics are unavailable until <code>gh</code> is installed
-              and authenticated.
+              GitHub metrics are unavailable until <code>gh</code> is installed and authenticated.
             </p>
           </div>
         ) : null}

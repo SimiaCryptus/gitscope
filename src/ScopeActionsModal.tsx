@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState } from 'react';
 import {
   Check,
   GitBranch,
@@ -8,13 +8,13 @@ import {
   Sparkles,
   TerminalSquare,
   AlertCircle,
-} from "lucide-react";
-import { rpc } from "./store";
-import type { CommandActionResult, Snapshot } from "./types";
+} from 'lucide-react';
+import { rpc } from './store';
+import type { CommandActionResult, Snapshot } from './types';
 
-export type ScopeActionTab = "untangle" | "rebase" | "mcs";
-export type McsActionKind = "derive" | "verify" | "split" | "rm";
-export type McsScopeKind = "commit" | "range" | "recent" | "all";
+export type ScopeActionTab = 'untangle' | 'rebase' | 'mcs';
+export type McsActionKind = 'derive' | 'verify' | 'split' | 'rm';
+export type McsScopeKind = 'commit' | 'range' | 'recent' | 'all';
 
 export type ScopeActionPreset = {
   tab: ScopeActionTab;
@@ -34,31 +34,25 @@ type Props = {
   onClose: () => void;
 };
 
-export function ScopeActionsModal({
-  snapshot,
-  selectedCommit,
-  preset,
-  onSuccess,
-  onClose,
-}: Props) {
-  const defaultTarget = preset.target || selectedCommit || snapshot.head || "HEAD";
+export function ScopeActionsModal({ snapshot, selectedCommit, preset, onSuccess, onClose }: Props) {
+  const defaultTarget = preset.target || selectedCommit || snapshot.head || 'HEAD';
   const otherBranch =
     snapshot.branches.find((b) => b.name !== snapshot.branch)?.name ||
     snapshot.branches[0]?.name ||
-    "";
+    '';
 
   const [tab, setTab] = useState<ScopeActionTab>(preset.tab);
   const [running, setRunning] = useState(false);
-  const [error, setError] = useState("");
-  const [output, setOutput] = useState("");
-  const [lastSuccessLabel, setLastSuccessLabel] = useState("");
+  const [error, setError] = useState('');
+  const [output, setOutput] = useState('');
+  const [lastSuccessLabel, setLastSuccessLabel] = useState('');
 
   // Untangle form state
   const [untangleTarget, setUntangleTarget] = useState(
-    preset.tab === "untangle" ? defaultTarget : selectedCommit || snapshot.branch || "HEAD",
+    preset.tab === 'untangle' ? defaultTarget : selectedCommit || snapshot.branch || 'HEAD'
   );
-  const [untangleBase, setUntangleBase] = useState(preset.base || "");
-  const [untangleBranch, setUntangleBranch] = useState("");
+  const [untangleBase, setUntangleBase] = useState(preset.base || '');
+  const [untangleBranch, setUntangleBranch] = useState('');
   const [untangleEmitBranch, setUntangleEmitBranch] = useState(true);
   const [untangleReplace, setUntangleReplace] = useState(false);
   const [untanglePerCommit, setUntanglePerCommit] = useState(false);
@@ -66,97 +60,93 @@ export function ScopeActionsModal({
   const [untangleDryRun, setUntangleDryRun] = useState(false);
 
   // Rebase form state
-  const [rebaseBranch, setRebaseBranch] = useState(
-    preset.branch || snapshot.branch || "",
-  );
+  const [rebaseBranch, setRebaseBranch] = useState(preset.branch || snapshot.branch || '');
   const [rebaseOnto, setRebaseOnto] = useState(preset.onto || otherBranch);
   const [rebaseAutostash, setRebaseAutostash] = useState(true);
 
   // MCS form state
-  const [mcsAction, setMcsAction] = useState<McsActionKind>(
-    preset.mcsAction || "derive",
-  );
+  const [mcsAction, setMcsAction] = useState<McsActionKind>(preset.mcsAction || 'derive');
   const [mcsScope, setMcsScope] = useState<McsScopeKind>(
-    preset.mcsScope || (preset.base ? "range" : "commit"),
+    preset.mcsScope || (preset.base ? 'range' : 'commit')
   );
   const [mcsTarget, setMcsTarget] = useState(
-    preset.tab === "mcs" ? defaultTarget : selectedCommit || snapshot.head || "HEAD",
+    preset.tab === 'mcs' ? defaultTarget : selectedCommit || snapshot.head || 'HEAD'
   );
-  const [mcsBase, setMcsBase] = useState(preset.base || "");
-  const [mcsMaxCount, setMcsMaxCount] = useState("5");
+  const [mcsBase, setMcsBase] = useState(preset.base || '');
+  const [mcsMaxCount, setMcsMaxCount] = useState('5');
   const [mcsNoLlm, setMcsNoLlm] = useState(false);
   const [mcsForce, setMcsForce] = useState(false);
   const [mcsPrune, setMcsPrune] = useState(false);
-  const [mcsMetric, setMcsMetric] = useState<"bytes" | "lines">("bytes");
+  const [mcsMetric, setMcsMetric] = useState<'bytes' | 'lines'>('bytes');
 
   const previewCommand = useMemo(() => {
-    if (tab === "untangle") {
-      const parts = ["git", "untangle"];
+    if (tab === 'untangle') {
+      const parts = ['git', 'untangle'];
       const emit: string[] = [];
-      if (untangleEmitBranch) emit.push("branch");
-      if (untangleReplace) emit.push("replace");
-      if (emit.length === 0) emit.push(untangleDryRun ? "none" : "branch");
-      parts.push("--emit", emit.join(","));
-      if (untangleBase.trim()) parts.push("--base", untangleBase.trim());
-      if (untangleBranch.trim()) parts.push("--branch", untangleBranch.trim());
-      if (untanglePerCommit) parts.push("--per-commit");
-      if (untangleNoLlm) parts.push("--no-llm");
-      if (untangleDryRun) parts.push("--dry-run");
+      if (untangleEmitBranch) emit.push('branch');
+      if (untangleReplace) emit.push('replace');
+      if (emit.length === 0) emit.push(untangleDryRun ? 'none' : 'branch');
+      parts.push('--emit', emit.join(','));
+      if (untangleBase.trim()) parts.push('--base', untangleBase.trim());
+      if (untangleBranch.trim()) parts.push('--branch', untangleBranch.trim());
+      if (untanglePerCommit) parts.push('--per-commit');
+      if (untangleNoLlm) parts.push('--no-llm');
+      if (untangleDryRun) parts.push('--dry-run');
       if (untangleTarget.trim()) parts.push(untangleTarget.trim());
-      return parts.join(" ");
+      return parts.join(' ');
     }
-    if (tab === "rebase") {
-      const parts = ["git", "rebase"];
-      if (rebaseAutostash) parts.push("--autostash");
-      parts.push(rebaseOnto.trim() || "<onto>");
+    if (tab === 'rebase') {
+      const parts = ['git', 'rebase'];
+      if (rebaseAutostash) parts.push('--autostash');
+      parts.push(rebaseOnto.trim() || '<onto>');
       if (rebaseBranch.trim() && rebaseBranch.trim() !== snapshot.branch) {
         parts.push(rebaseBranch.trim());
       }
-      return parts.join(" ");
+      return parts.join(' ');
     }
     // mcs
-    const parts = ["git", "mcs", mcsAction];
-    if (mcsAction === "derive") {
-      parts.push("-y");
-      if (mcsScope === "range" && mcsBase.trim()) {
-        parts.push("--base", mcsBase.trim());
+    const parts = ['git', 'mcs', mcsAction];
+    if (mcsAction === 'derive') {
+      parts.push('-y');
+      if (mcsScope === 'range' && mcsBase.trim()) {
+        parts.push('--base', mcsBase.trim());
       }
-      if (mcsScope === "recent" && mcsMaxCount.trim()) {
-        parts.push("-n", mcsMaxCount.trim());
+      if (mcsScope === 'recent' && mcsMaxCount.trim()) {
+        parts.push('-n', mcsMaxCount.trim());
       }
-      if (mcsScope === "all") parts.push("--all");
-      if (mcsNoLlm) parts.push("--no-llm");
-      if (mcsForce) parts.push("--force");
-      if (mcsMetric !== "bytes") parts.push("--metric", mcsMetric);
-      if ((mcsScope === "commit" || mcsScope === "range") && mcsTarget.trim()) {
+      if (mcsScope === 'all') parts.push('--all');
+      if (mcsNoLlm) parts.push('--no-llm');
+      if (mcsForce) parts.push('--force');
+      if (mcsMetric !== 'bytes') parts.push('--metric', mcsMetric);
+      if ((mcsScope === 'commit' || mcsScope === 'range') && mcsTarget.trim()) {
         parts.push(mcsTarget.trim());
       }
-    } else if (mcsAction === "verify") {
-      if (mcsScope === "recent" && mcsMaxCount.trim()) {
-        parts.push("-n", mcsMaxCount.trim());
+    } else if (mcsAction === 'verify') {
+      if (mcsScope === 'recent' && mcsMaxCount.trim()) {
+        parts.push('-n', mcsMaxCount.trim());
       }
-      if (mcsScope === "all") parts.push("--all");
-      if (mcsPrune) parts.push("--prune");
-      if (mcsScope === "range" && mcsBase.trim() && mcsTarget.trim()) {
+      if (mcsScope === 'all') parts.push('--all');
+      if (mcsPrune) parts.push('--prune');
+      if (mcsScope === 'range' && mcsBase.trim() && mcsTarget.trim()) {
         parts.push(`${mcsBase.trim()}..${mcsTarget.trim()}`);
-      } else if (mcsScope === "commit" && mcsTarget.trim()) {
+      } else if (mcsScope === 'commit' && mcsTarget.trim()) {
         parts.push(mcsTarget.trim());
       }
-    } else if (mcsAction === "split") {
-      if (mcsScope === "recent" && mcsMaxCount.trim()) {
-        parts.push("-n", mcsMaxCount.trim());
+    } else if (mcsAction === 'split') {
+      if (mcsScope === 'recent' && mcsMaxCount.trim()) {
+        parts.push('-n', mcsMaxCount.trim());
       }
-      if (mcsScope === "all") parts.push("--all");
-      if (mcsForce) parts.push("--force");
-      if (mcsScope === "range" && mcsBase.trim() && mcsTarget.trim()) {
+      if (mcsScope === 'all') parts.push('--all');
+      if (mcsForce) parts.push('--force');
+      if (mcsScope === 'range' && mcsBase.trim() && mcsTarget.trim()) {
         parts.push(`${mcsBase.trim()}..${mcsTarget.trim()}`);
-      } else if (mcsScope === "commit" && mcsTarget.trim()) {
+      } else if (mcsScope === 'commit' && mcsTarget.trim()) {
         parts.push(mcsTarget.trim());
       }
-    } else if (mcsAction === "rm") {
-      parts.push(mcsTarget.trim() || "HEAD");
+    } else if (mcsAction === 'rm') {
+      parts.push(mcsTarget.trim() || 'HEAD');
     }
-    return parts.join(" ");
+    return parts.join(' ');
   }, [
     tab,
     snapshot.branch,
@@ -185,12 +175,12 @@ export function ScopeActionsModal({
   async function handleRun(e: React.FormEvent) {
     e.preventDefault();
     setRunning(true);
-    setError("");
-    setOutput("");
-    setLastSuccessLabel("");
+    setError('');
+    setOutput('');
+    setLastSuccessLabel('');
     try {
-      if (tab === "untangle") {
-        const res = await rpc<CommandActionResult>("untangle", {
+      if (tab === 'untangle') {
+        const res = await rpc<CommandActionResult>('untangle', {
           target: untangleTarget.trim() || undefined,
           base: untangleBase.trim() || undefined,
           branch: untangleBranch.trim() || undefined,
@@ -203,19 +193,17 @@ export function ScopeActionsModal({
         setOutput(res.output);
         setLastSuccessLabel(
           untangleDryRun
-            ? "Untangle dry run completed."
-            : "Untangle completed and history refreshed.",
+            ? 'Untangle dry run completed.'
+            : 'Untangle completed and history refreshed.'
         );
         onSuccess(
           res.snapshot,
-          untangleDryRun
-            ? "Untangle dry run finished."
-            : "Untangled target into atomic commits.",
+          untangleDryRun ? 'Untangle dry run finished.' : 'Untangled target into atomic commits.'
         );
-      } else if (tab === "rebase") {
+      } else if (tab === 'rebase') {
         const onto = rebaseOnto.trim();
         if (!onto) {
-          setError("Choose or enter a target base branch/ref to rebase onto.");
+          setError('Choose or enter a target base branch/ref to rebase onto.');
           setRunning(false);
           return;
         }
@@ -223,29 +211,29 @@ export function ScopeActionsModal({
           rebaseBranch.trim() && rebaseBranch.trim() !== snapshot.branch
             ? rebaseBranch.trim()
             : undefined;
-        const res = await rpc<CommandActionResult>("rebase", {
+        const res = await rpc<CommandActionResult>('rebase', {
           onto,
           branch: branchArg,
           autostash: rebaseAutostash,
         });
         setOutput(res.output);
-        const rebasedName = rebaseBranch.trim() || snapshot.branch || "HEAD";
+        const rebasedName = rebaseBranch.trim() || snapshot.branch || 'HEAD';
         setLastSuccessLabel(`Rebased ${rebasedName} onto ${onto}.`);
         onSuccess(res.snapshot, `Rebased ${rebasedName} onto ${onto}.`);
       } else {
         const payload: Record<string, any> = {
           action: mcsAction,
         };
-        if (mcsAction === "rm") {
-          payload.target = mcsTarget.trim() || "HEAD";
+        if (mcsAction === 'rm') {
+          payload.target = mcsTarget.trim() || 'HEAD';
         } else {
-          if (mcsScope === "all") {
+          if (mcsScope === 'all') {
             payload.all = true;
-          } else if (mcsScope === "recent") {
-            payload.maxCount = mcsMaxCount.trim() || "5";
+          } else if (mcsScope === 'recent') {
+            payload.maxCount = mcsMaxCount.trim() || '5';
             if (mcsTarget.trim()) payload.target = mcsTarget.trim();
-          } else if (mcsScope === "range") {
-            if (mcsAction === "derive") {
+          } else if (mcsScope === 'range') {
+            if (mcsAction === 'derive') {
               if (mcsBase.trim()) payload.base = mcsBase.trim();
               if (mcsTarget.trim()) payload.target = mcsTarget.trim();
             } else if (mcsBase.trim() && mcsTarget.trim()) {
@@ -256,26 +244,26 @@ export function ScopeActionsModal({
           } else if (mcsTarget.trim()) {
             payload.target = mcsTarget.trim();
           }
-          if (mcsAction === "derive") {
+          if (mcsAction === 'derive') {
             payload.noLlm = mcsNoLlm;
             payload.force = mcsForce;
             payload.metric = mcsMetric;
-          } else if (mcsAction === "verify") {
+          } else if (mcsAction === 'verify') {
             payload.prune = mcsPrune;
-          } else if (mcsAction === "split") {
+          } else if (mcsAction === 'split') {
             payload.force = mcsForce;
           }
         }
-        const res = await rpc<CommandActionResult>("mcs", payload);
+        const res = await rpc<CommandActionResult>('mcs', payload);
         setOutput(res.output);
         const label =
-          mcsAction === "derive"
-            ? "MCS analysis completed."
-            : mcsAction === "verify"
-              ? "MCS verification completed."
-              : mcsAction === "split"
-                ? "MCS split completed."
-                : "MCS note removed.";
+          mcsAction === 'derive'
+            ? 'MCS analysis completed.'
+            : mcsAction === 'verify'
+              ? 'MCS verification completed.'
+              : mcsAction === 'split'
+                ? 'MCS split completed.'
+                : 'MCS note removed.';
         setLastSuccessLabel(label);
         onSuccess(res.snapshot, label);
       }
@@ -290,11 +278,11 @@ export function ScopeActionsModal({
     <div className="scope-actions-modal">
       <span className="eyebrow">GIT-SCOPE COMMANDS</span>
       <h2>
-        {tab === "untangle"
-          ? "Untangle commits or branch"
-          : tab === "rebase"
-            ? "Rebase branch"
-            : "Analyze commits for MCS generators"}
+        {tab === 'untangle'
+          ? 'Untangle commits or branch'
+          : tab === 'rebase'
+            ? 'Rebase branch'
+            : 'Analyze commits for MCS generators'}
       </h2>
       <div
         className="segmented-toggle scope-actions-tabs"
@@ -304,12 +292,12 @@ export function ScopeActionsModal({
         <button
           type="button"
           role="tab"
-          aria-selected={tab === "untangle"}
-          className={tab === "untangle" ? "active" : ""}
+          aria-selected={tab === 'untangle'}
+          className={tab === 'untangle' ? 'active' : ''}
           disabled={running}
           onClick={() => {
-            setTab("untangle");
-            setError("");
+            setTab('untangle');
+            setError('');
           }}
         >
           <GitFork size={13} />
@@ -318,12 +306,12 @@ export function ScopeActionsModal({
         <button
           type="button"
           role="tab"
-          aria-selected={tab === "rebase"}
-          className={tab === "rebase" ? "active" : ""}
+          aria-selected={tab === 'rebase'}
+          className={tab === 'rebase' ? 'active' : ''}
           disabled={running}
           onClick={() => {
-            setTab("rebase");
-            setError("");
+            setTab('rebase');
+            setError('');
           }}
         >
           <GitBranch size={13} />
@@ -332,12 +320,12 @@ export function ScopeActionsModal({
         <button
           type="button"
           role="tab"
-          aria-selected={tab === "mcs"}
-          className={tab === "mcs" ? "active" : ""}
+          aria-selected={tab === 'mcs'}
+          className={tab === 'mcs' ? 'active' : ''}
           disabled={running}
           onClick={() => {
-            setTab("mcs");
-            setError("");
+            setTab('mcs');
+            setError('');
           }}
         >
           <Sparkles size={13} />
@@ -346,11 +334,11 @@ export function ScopeActionsModal({
       </div>
 
       <form className="scope-actions-form" onSubmit={handleRun}>
-        {tab === "untangle" && (
+        {tab === 'untangle' && (
           <>
             <p>
-              Decompose a commit, branch, or range into an ordered DAG of
-              coherent atomic commits while preserving the exact final tree.
+              Decompose a commit, branch, or range into an ordered DAG of coherent atomic commits
+              while preserving the exact final tree.
             </p>
             <div className="scope-field-grid">
               <label className="scope-field">
@@ -374,9 +362,9 @@ export function ScopeActionsModal({
                   <button
                     type="button"
                     className="scope-chip"
-                    onClick={() => setUntangleTarget(snapshot.branch || "HEAD")}
+                    onClick={() => setUntangleTarget(snapshot.branch || 'HEAD')}
                   >
-                    {snapshot.branch || "HEAD"}
+                    {snapshot.branch || 'HEAD'}
                   </button>
                 </div>
               </label>
@@ -385,11 +373,7 @@ export function ScopeActionsModal({
                 <span>Base revision (optional)</span>
                 <select
                   aria-label="Untangle base branch"
-                  value={
-                    snapshot.branches.some((b) => b.name === untangleBase)
-                      ? untangleBase
-                      : ""
-                  }
+                  value={snapshot.branches.some((b) => b.name === untangleBase) ? untangleBase : ''}
                   disabled={running}
                   onChange={(e) => setUntangleBase(e.target.value)}
                 >
@@ -463,12 +447,9 @@ export function ScopeActionsModal({
           </>
         )}
 
-        {tab === "rebase" && (
+        {tab === 'rebase' && (
           <>
-            <p>
-              Reapply commits from a branch on top of another base branch or
-              commit.
-            </p>
+            <p>Reapply commits from a branch on top of another base branch or commit.</p>
             <div className="scope-field-grid">
               <label className="scope-field">
                 <span>Branch to rebase</span>
@@ -482,7 +463,7 @@ export function ScopeActionsModal({
                   {snapshot.branches.map((b) => (
                     <option key={b.name} value={b.name}>
                       {b.name}
-                      {b.name === snapshot.branch ? " (current)" : ""}
+                      {b.name === snapshot.branch ? ' (current)' : ''}
                     </option>
                   ))}
                 </select>
@@ -520,11 +501,11 @@ export function ScopeActionsModal({
           </>
         )}
 
-        {tab === "mcs" && (
+        {tab === 'mcs' && (
           <>
             <p>
-              Derive, verify, or split Minimum Change Script (MCS) generators
-              stored in <code>refs/notes/mcs</code>.
+              Derive, verify, or split Minimum Change Script (MCS) generators stored in{' '}
+              <code>refs/notes/mcs</code>.
             </p>
             <div className="scope-field-grid">
               <label className="scope-field">
@@ -537,14 +518,12 @@ export function ScopeActionsModal({
                 >
                   <option value="derive">Analyze &amp; derive MCS note</option>
                   <option value="verify">Verify existing MCS notes</option>
-                  <option value="split">
-                    Split commits into body + residual (git replace)
-                  </option>
+                  <option value="split">Split commits into body + residual (git replace)</option>
                   <option value="rm">Remove MCS note</option>
                 </select>
               </label>
 
-              {mcsAction !== "rm" && (
+              {mcsAction !== 'rm' && (
                 <label className="scope-field">
                   <span>Commit selection</span>
                   <select
@@ -562,11 +541,9 @@ export function ScopeActionsModal({
               )}
             </div>
 
-            {(mcsAction === "rm" ||
-              mcsScope === "commit" ||
-              mcsScope === "range") && (
+            {(mcsAction === 'rm' || mcsScope === 'commit' || mcsScope === 'range') && (
               <div className="scope-field-grid">
-                {mcsAction !== "rm" && mcsScope === "range" && (
+                {mcsAction !== 'rm' && mcsScope === 'range' && (
                   <label className="scope-field">
                     <span>Base revision</span>
                     <input
@@ -581,11 +558,11 @@ export function ScopeActionsModal({
                 )}
                 <label className="scope-field">
                   <span>
-                    {mcsAction === "rm"
-                      ? "Commit revision"
-                      : mcsScope === "range"
-                        ? "Target tip revision"
-                        : "Target commit"}
+                    {mcsAction === 'rm'
+                      ? 'Commit revision'
+                      : mcsScope === 'range'
+                        ? 'Target tip revision'
+                        : 'Target commit'}
                   </span>
                   <input
                     aria-label="MCS target commit"
@@ -608,7 +585,7 @@ export function ScopeActionsModal({
                     <button
                       type="button"
                       className="scope-chip"
-                      onClick={() => setMcsTarget("HEAD")}
+                      onClick={() => setMcsTarget('HEAD')}
                     >
                       HEAD
                     </button>
@@ -622,7 +599,7 @@ export function ScopeActionsModal({
               </div>
             )}
 
-            {mcsAction !== "rm" && mcsScope === "recent" && (
+            {mcsAction !== 'rm' && mcsScope === 'recent' && (
               <div className="scope-field-grid">
                 <label className="scope-field">
                   <span>Number of commits (-n)</span>
@@ -647,7 +624,7 @@ export function ScopeActionsModal({
               </div>
             )}
 
-            {mcsAction === "derive" && (
+            {mcsAction === 'derive' && (
               <div className="scope-field-grid">
                 <label className="scope-field">
                   <span>MDL metric</span>
@@ -655,9 +632,7 @@ export function ScopeActionsModal({
                     aria-label="MDL metric"
                     value={mcsMetric}
                     disabled={running}
-                    onChange={(e) =>
-                      setMcsMetric(e.target.value as "bytes" | "lines")
-                    }
+                    onChange={(e) => setMcsMetric(e.target.value as 'bytes' | 'lines')}
                   >
                     <option value="bytes">Bytes (default)</option>
                     <option value="lines">Lines</option>
@@ -686,7 +661,7 @@ export function ScopeActionsModal({
               </div>
             )}
 
-            {mcsAction === "verify" && (
+            {mcsAction === 'verify' && (
               <div className="scope-checkbox-grid">
                 <label className="scope-checkbox">
                   <input
@@ -700,7 +675,7 @@ export function ScopeActionsModal({
               </div>
             )}
 
-            {mcsAction === "split" && (
+            {mcsAction === 'split' && (
               <div className="scope-checkbox-grid">
                 <label className="scope-checkbox">
                   <input
@@ -735,18 +710,11 @@ export function ScopeActionsModal({
           </div>
         )}
 
-        {output && (
-          <pre className="scope-action-output">{output}</pre>
-        )}
+        {output && <pre className="scope-action-output">{output}</pre>}
 
         <div className="scope-actions-footer">
-          <button
-            type="button"
-            className="secondary"
-            disabled={running}
-            onClick={onClose}
-          >
-            {lastSuccessLabel ? "Done" : "Cancel"}
+          <button type="button" className="secondary" disabled={running} onClick={onClose}>
+            {lastSuccessLabel ? 'Done' : 'Cancel'}
           </button>
           <button type="submit" className="primary" disabled={running}>
             {running ? (
@@ -757,17 +725,17 @@ export function ScopeActionsModal({
             ) : (
               <>
                 <Play size={14} />
-                {tab === "untangle"
-                  ? "Run untangle"
-                  : tab === "rebase"
-                    ? "Run rebase"
-                    : mcsAction === "derive"
-                      ? "Analyze MCS"
-                      : mcsAction === "verify"
-                        ? "Verify MCS"
-                        : mcsAction === "split"
-                          ? "Split commits"
-                          : "Remove note"}
+                {tab === 'untangle'
+                  ? 'Run untangle'
+                  : tab === 'rebase'
+                    ? 'Run rebase'
+                    : mcsAction === 'derive'
+                      ? 'Analyze MCS'
+                      : mcsAction === 'verify'
+                        ? 'Verify MCS'
+                        : mcsAction === 'split'
+                          ? 'Split commits'
+                          : 'Remove note'}
               </>
             )}
           </button>

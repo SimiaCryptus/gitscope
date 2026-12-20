@@ -4,18 +4,13 @@
  * `.gitscope-index.json` listing files, compatible with `isomorphic-git`.
  */
 
-import type {
-  HttpCatalog,
-  HttpDirEntry,
-  HttpDirIndex,
-  HttpRepoManifest,
-} from "../types";
-import type { FsaStat } from "./fsa-adapter";
+import type { HttpCatalog, HttpDirEntry, HttpDirIndex, HttpRepoManifest } from '../types';
+import type { FsaStat } from './fsa-adapter';
 
-export const DEFAULT_MANIFEST_FILE = ".gitscope-manifest.json";
-export const DEFAULT_INDEX_FILE = ".gitscope-index.json";
-export const DEFAULT_CATALOG_FILE = ".gitscope-catalog.json";
-const IMMUTABLE_CACHE_NAME = "gitscope-http-objects-v1";
+export const DEFAULT_MANIFEST_FILE = '.gitscope-manifest.json';
+export const DEFAULT_INDEX_FILE = '.gitscope-index.json';
+export const DEFAULT_CATALOG_FILE = '.gitscope-catalog.json';
+const IMMUTABLE_CACHE_NAME = 'gitscope-http-objects-v1';
 const MAX_IMMUTABLE_MEM_BYTES = 64 * 1024 * 1024; // 64 MiB in-memory LRU cap
 
 type PosixError = Error & { code: string };
@@ -27,11 +22,11 @@ function posixError(code: string, message: string): PosixError {
 }
 
 function normalizePath(p: string): string[] {
-  const cleaned = p.replace(/\\/g, "/");
+  const cleaned = p.replace(/\\/g, '/');
   const parts: string[] = [];
-  for (const seg of cleaned.split("/")) {
-    if (!seg || seg === ".") continue;
-    if (seg === "..") parts.pop();
+  for (const seg of cleaned.split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') parts.pop();
     else parts.push(seg);
   }
   return parts;
@@ -39,13 +34,13 @@ function normalizePath(p: string): string[] {
 
 function normalizeInlineDirKey(key: string): string {
   const parts = normalizePath(key);
-  return parts.join("/");
+  return parts.join('/');
 }
 
-function makeStat(type: "file" | "dir", size: number, mtimeMs: number): FsaStat {
+function makeStat(type: 'file' | 'dir', size: number, mtimeMs: number): FsaStat {
   return {
     type,
-    mode: type === "dir" ? 0o040755 : 0o100644,
+    mode: type === 'dir' ? 0o040755 : 0o100644,
     size,
     ino: 0,
     dev: 0,
@@ -53,16 +48,16 @@ function makeStat(type: "file" | "dir", size: number, mtimeMs: number): FsaStat 
     gid: 0,
     mtimeMs,
     ctimeMs: mtimeMs,
-    isFile: () => type === "file",
-    isDirectory: () => type === "dir",
+    isFile: () => type === 'file',
+    isDirectory: () => type === 'dir',
     isSymbolicLink: () => false,
   };
 }
 
 export function normalizeHttpRepoUrl(rawUrl: string): string {
-  const trimmed = (rawUrl || "").trim();
+  const trimmed = (rawUrl || '').trim();
   if (!trimmed) {
-    throw new Error("Please enter an HTTP or HTTPS repository URL.");
+    throw new Error('Please enter an HTTP or HTTPS repository URL.');
   }
   let parsed: URL;
   try {
@@ -70,15 +65,15 @@ export function normalizeHttpRepoUrl(rawUrl: string): string {
   } catch {
     throw new Error(`Invalid repository URL: '${trimmed}'`);
   }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(
-      `Unsupported URL protocol '${parsed.protocol}'. Only http:// and https:// are supported.`,
+      `Unsupported URL protocol '${parsed.protocol}'. Only http:// and https:// are supported.`
     );
   }
-  parsed.hash = "";
-  parsed.search = "";
-  let normalized = parsed.toString().replace(/\/+$/, "");
-  if (normalized.endsWith("/" + DEFAULT_MANIFEST_FILE)) {
+  parsed.hash = '';
+  parsed.search = '';
+  let normalized = parsed.toString().replace(/\/+$/, '');
+  if (normalized.endsWith('/' + DEFAULT_MANIFEST_FILE)) {
     normalized = normalized.slice(0, -(DEFAULT_MANIFEST_FILE.length + 1));
   }
   return normalized;
@@ -90,12 +85,15 @@ export function deriveHttpRepoName(url: string, manifest?: HttpRepoManifest): st
   }
   try {
     const parsed = new URL(url);
-    const segs = parsed.pathname.split("/").filter(Boolean);
+    const segs = parsed.pathname.split('/').filter(Boolean);
     const last = segs[segs.length - 1];
-    if (last) return decodeURIComponent(last).replace(/\.git$/i, "").slice(0, 80);
+    if (last)
+      return decodeURIComponent(last)
+        .replace(/\.git$/i, '')
+        .slice(0, 80);
     return parsed.hostname.slice(0, 80);
   } catch {
-    return "http-repo";
+    return 'http-repo';
   }
 }
 
@@ -107,15 +105,15 @@ export function isImmutableGitPath(relPath: string): boolean {
 
 function encodeUrlPath(baseUrl: string, parts: string[]): string {
   if (!parts.length) return baseUrl;
-  const encoded = parts.map((seg) => encodeURIComponent(seg)).join("/");
+  const encoded = parts.map((seg) => encodeURIComponent(seg)).join('/');
   return `${baseUrl}/${encoded}`;
 }
 
 function formatFetchError(err: any, url: string, context: string): Error {
   const msg = err?.message || String(err);
-  if (err?.name === "TypeError" || /failed to fetch|networkerror|load failed/i.test(msg)) {
+  if (err?.name === 'TypeError' || /failed to fetch|networkerror|load failed/i.test(msg)) {
     return new Error(
-      `Failed to fetch ${context} (${url}). Verify the URL is reachable over HTTPS and that the bucket/server allows CORS GET/HEAD requests.`,
+      `Failed to fetch ${context} (${url}). Verify the URL is reachable over HTTPS and that the bucket/server allows CORS GET/HEAD requests.`
     );
   }
   return new Error(`Failed to load ${context} (${url}): ${msg}`);
@@ -123,19 +121,19 @@ function formatFetchError(err: any, url: string, context: string): Error {
 
 export async function fetchHttpManifest(
   rawUrl: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = fetch
 ): Promise<{ baseUrl: string; manifest: HttpRepoManifest }> {
   const baseUrl = normalizeHttpRepoUrl(rawUrl);
   const manifestUrl = `${baseUrl}/${DEFAULT_MANIFEST_FILE}`;
   let res: Response;
   try {
-    res = await fetchImpl(manifestUrl, { cache: "no-cache" });
+    res = await fetchImpl(manifestUrl, { cache: 'no-cache' });
   } catch (err: any) {
     throw formatFetchError(err, manifestUrl, DEFAULT_MANIFEST_FILE);
   }
   if (!res.ok) {
     throw new Error(
-      `HTTP ${res.status} loading ${DEFAULT_MANIFEST_FILE} from ${baseUrl}. Ensure the repository was published with 'git scope publish' and allows public GET access.`,
+      `HTTP ${res.status} loading ${DEFAULT_MANIFEST_FILE} from ${baseUrl}. Ensure the repository was published with 'git scope publish' and allows public GET access.`
     );
   }
   let data: any;
@@ -144,9 +142,9 @@ export async function fetchHttpManifest(
   } catch (err: any) {
     throw new Error(`Invalid JSON in ${DEFAULT_MANIFEST_FILE}: ${err?.message || String(err)}`);
   }
-  if (!data || data.version !== 1 || (data.layout !== "git-only" && data.layout !== "full")) {
+  if (!data || data.version !== 1 || (data.layout !== 'git-only' && data.layout !== 'full')) {
     throw new Error(
-      `Unsupported or malformed ${DEFAULT_MANIFEST_FILE} (expected version 1 with layout 'git-only' or 'full').`,
+      `Unsupported or malformed ${DEFAULT_MANIFEST_FILE} (expected version 1 with layout 'git-only' or 'full').`
     );
   }
   return { baseUrl, manifest: data as HttpRepoManifest };
@@ -154,28 +152,28 @@ export async function fetchHttpManifest(
 
 export async function fetchHttpCatalog(
   rawCatalogUrl: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = fetch
 ): Promise<HttpCatalog> {
   const trimmed = rawCatalogUrl.trim();
   const parsed = new URL(trimmed);
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Catalog URL must use http:// or https://");
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Catalog URL must use http:// or https://');
   }
-  const url = trimmed.endsWith(".json")
+  const url = trimmed.endsWith('.json')
     ? trimmed
-    : `${trimmed.replace(/\/+$/, "")}/${DEFAULT_CATALOG_FILE}`;
+    : `${trimmed.replace(/\/+$/, '')}/${DEFAULT_CATALOG_FILE}`;
   let res: Response;
   try {
-    res = await fetchImpl(url, { cache: "no-cache" });
+    res = await fetchImpl(url, { cache: 'no-cache' });
   } catch (err: any) {
-    throw formatFetchError(err, url, "catalog");
+    throw formatFetchError(err, url, 'catalog');
   }
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} loading repository catalog from ${url}`);
   }
   const data = await res.json();
   if (!data || data.version !== 1 || !Array.isArray(data.repos)) {
-    throw new Error("Invalid repository catalog format (expected version 1 with repos array).");
+    throw new Error('Invalid repository catalog format (expected version 1 with repos array).');
   }
   return data as HttpCatalog;
 }
@@ -205,7 +203,7 @@ export interface HttpFsAdapter {
 export function createHttpFsAdapter(
   baseUrl: string,
   initialManifest: HttpRepoManifest,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = fetch
 ): HttpFsAdapter {
   const normalizedBase = normalizeHttpRepoUrl(baseUrl);
   let manifest: HttpRepoManifest = initialManifest;
@@ -242,7 +240,10 @@ export function createHttpFsAdapter(
       immutableFileCache.set(key, data);
       return;
     }
-    while (immutableCacheBytes + data.byteLength > MAX_IMMUTABLE_MEM_BYTES && immutableFileCache.size > 0) {
+    while (
+      immutableCacheBytes + data.byteLength > MAX_IMMUTABLE_MEM_BYTES &&
+      immutableFileCache.size > 0
+    ) {
       const oldestKey = immutableFileCache.keys().next().value;
       if (oldestKey === undefined) break;
       const evicted = immutableFileCache.get(oldestKey);
@@ -256,7 +257,7 @@ export function createHttpFsAdapter(
   }
 
   async function tryReadCacheApi(url: string): Promise<Uint8Array | null> {
-    if (typeof caches === "undefined") return null;
+    if (typeof caches === 'undefined') return null;
     try {
       const cache = await caches.open(IMMUTABLE_CACHE_NAME);
       const match = await cache.match(url);
@@ -268,7 +269,7 @@ export function createHttpFsAdapter(
   }
 
   async function tryWriteCacheApi(url: string, data: Uint8Array): Promise<void> {
-    if (typeof caches === "undefined") return;
+    if (typeof caches === 'undefined') return;
     try {
       const cache = await caches.open(IMMUTABLE_CACHE_NAME);
       const copy = new Uint8Array(data.byteLength);
@@ -277,8 +278,8 @@ export function createHttpFsAdapter(
         url,
         new Response(copy, {
           status: 200,
-          headers: { "Content-Type": "application/octet-stream" },
-        }),
+          headers: { 'Content-Type': 'application/octet-stream' },
+        })
       );
     } catch {
       // Ignore Cache API quota or opaque-origin errors
@@ -286,7 +287,7 @@ export function createHttpFsAdapter(
   }
 
   async function loadDirMap(parts: string[]): Promise<Map<string, HttpDirEntry>> {
-    const key = parts.join("/");
+    const key = parts.join('/');
     const cached = dirCache.get(key);
     if (cached) return cached;
 
@@ -296,10 +297,10 @@ export function createHttpFsAdapter(
       const name = parts[parts.length - 1];
       const entry = parentMap.get(name);
       if (!entry) {
-        throw posixError("ENOENT", `no such file or directory, '/${key}'`);
+        throw posixError('ENOENT', `no such file or directory, '/${key}'`);
       }
-      if (entry.type !== "dir") {
-        throw posixError("ENOTDIR", `not a directory, '/${key}'`);
+      if (entry.type !== 'dir') {
+        throw posixError('ENOTDIR', `not a directory, '/${key}'`);
       }
     }
 
@@ -310,23 +311,23 @@ export function createHttpFsAdapter(
       const indexUrl = encodeUrlPath(normalizedBase, [...parts, indexFile]);
       let res: Response;
       try {
-        res = await fetchImpl(indexUrl, { cache: "no-cache" });
+        res = await fetchImpl(indexUrl, { cache: 'no-cache' });
       } catch (err: any) {
-        throw posixError("EIO", formatFetchError(err, indexUrl, indexFile).message);
+        throw posixError('EIO', formatFetchError(err, indexUrl, indexFile).message);
       }
       if (res.status === 404) {
-        throw posixError("ENOENT", `no such file or directory, '/${key}'`);
+        throw posixError('ENOENT', `no such file or directory, '/${key}'`);
       }
       if (!res.ok) {
-        throw posixError("EIO", `HTTP ${res.status} reading directory index '/${key}'`);
+        throw posixError('EIO', `HTTP ${res.status} reading directory index '/${key}'`);
       }
       let parsed: HttpDirIndex;
       try {
         parsed = (await res.json()) as HttpDirIndex;
       } catch (err: any) {
         throw posixError(
-          "EIO",
-          `Invalid JSON in directory index '/${key}/${indexFile}': ${err?.message || String(err)}`,
+          'EIO',
+          `Invalid JSON in directory index '/${key}/${indexFile}': ${err?.message || String(err)}`
         );
       }
       const map = new Map<string, HttpDirEntry>();
@@ -347,7 +348,7 @@ export function createHttpFsAdapter(
   }
 
   async function fetchFileBytes(parts: string[]): Promise<Uint8Array> {
-    const key = parts.join("/");
+    const key = parts.join('/');
     const immutable = isImmutableGitPath(key);
 
     if (immutable) {
@@ -374,16 +375,16 @@ export function createHttpFsAdapter(
       let res: Response;
       try {
         res = await fetchImpl(url, {
-          cache: immutable ? "force-cache" : "no-cache",
+          cache: immutable ? 'force-cache' : 'no-cache',
         });
       } catch (err: any) {
-        throw posixError("EIO", formatFetchError(err, url, `/${key}`).message);
+        throw posixError('EIO', formatFetchError(err, url, `/${key}`).message);
       }
       if (res.status === 404) {
-        throw posixError("ENOENT", `no such file or directory, open '/${key}'`);
+        throw posixError('ENOENT', `no such file or directory, open '/${key}'`);
       }
       if (!res.ok) {
-        throw posixError("EIO", `HTTP ${res.status} reading '/${key}'`);
+        throw posixError('EIO', `HTTP ${res.status} reading '/${key}'`);
       }
       const bytes = new Uint8Array(await res.arrayBuffer());
       if (immutable) {
@@ -404,38 +405,38 @@ export function createHttpFsAdapter(
   }
 
   function readOnlyError(op: string, path: string): PosixError {
-    return posixError("EROFS", `read-only file system, ${op} '${path}'`);
+    return posixError('EROFS', `read-only file system, ${op} '${path}'`);
   }
 
-  const promises: HttpFsAdapter["promises"] = {
+  const promises: HttpFsAdapter['promises'] = {
     async readFile(path, options) {
       const parts = normalizePath(path);
       if (!parts.length) {
-        throw posixError("EISDIR", `illegal operation on a directory, read '${path}'`);
+        throw posixError('EISDIR', `illegal operation on a directory, read '${path}'`);
       }
       const parentMap = await loadDirMap(parts.slice(0, -1));
       const name = parts[parts.length - 1];
       const entry = parentMap.get(name);
       if (!entry) {
-        throw posixError("ENOENT", `no such file or directory, open '${path}'`);
+        throw posixError('ENOENT', `no such file or directory, open '${path}'`);
       }
-      if (entry.type === "dir") {
-        throw posixError("EISDIR", `illegal operation on a directory, read '${path}'`);
+      if (entry.type === 'dir') {
+        throw posixError('EISDIR', `illegal operation on a directory, read '${path}'`);
       }
       const bytes = await fetchFileBytes(parts);
-      const encoding = typeof options === "string" ? options : options?.encoding;
-      if (encoding === "utf8" || encoding === "utf-8") {
-        return new TextDecoder("utf-8").decode(bytes);
+      const encoding = typeof options === 'string' ? options : options?.encoding;
+      if (encoding === 'utf8' || encoding === 'utf-8') {
+        return new TextDecoder('utf-8').decode(bytes);
       }
       return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     },
 
     async writeFile(path) {
-      throw readOnlyError("open", path);
+      throw readOnlyError('open', path);
     },
 
     async unlink(path) {
-      throw readOnlyError("unlink", path);
+      throw readOnlyError('unlink', path);
     },
 
     async readdir(path) {
@@ -449,30 +450,30 @@ export function createHttpFsAdapter(
       const map = await loadDirMap(parts);
       const entries: { name: string; isDirectory: boolean }[] = [];
       for (const entry of map.values()) {
-        entries.push({ name: entry.name, isDirectory: entry.type === "dir" });
+        entries.push({ name: entry.name, isDirectory: entry.type === 'dir' });
       }
       return entries;
     },
 
     async mkdir(path) {
-      throw readOnlyError("mkdir", path);
+      throw readOnlyError('mkdir', path);
     },
 
     async rmdir(path) {
-      throw readOnlyError("rmdir", path);
+      throw readOnlyError('rmdir', path);
     },
 
     async stat(path) {
       const parts = normalizePath(path);
       if (!parts.length) {
         const mtime = manifest.generatedAt ? Date.parse(manifest.generatedAt) || 0 : 0;
-        return makeStat("dir", 0, mtime);
+        return makeStat('dir', 0, mtime);
       }
       const parentMap = await loadDirMap(parts.slice(0, -1));
       const name = parts[parts.length - 1];
       const entry = parentMap.get(name);
       if (!entry) {
-        throw posixError("ENOENT", `no such file or directory, stat '${path}'`);
+        throw posixError('ENOENT', `no such file or directory, stat '${path}'`);
       }
       return makeStat(entry.type, entry.size ?? 0, entry.mtimeMs ?? 0);
     },
@@ -482,15 +483,15 @@ export function createHttpFsAdapter(
     },
 
     async chmod(path) {
-      throw readOnlyError("chmod", path);
+      throw readOnlyError('chmod', path);
     },
 
     async readlink(path) {
-      throw posixError("ENOENT", `symbolic links not supported in HTTP filesystem, '${path}'`);
+      throw posixError('ENOENT', `symbolic links not supported in HTTP filesystem, '${path}'`);
     },
 
     async symlink(_target, path) {
-      throw readOnlyError("symlink", path);
+      throw readOnlyError('symlink', path);
     },
 
     async flush() {

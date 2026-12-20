@@ -65,11 +65,7 @@
         "badge": "Episode 1",
         "title": "Launch git scope & Explore History",
         "subtitle": "Start the embedded server from the CLI and inspect commits, diffs, and Git notes in the browser.",
-        "commands": [
-          "git-scope --no-open",
-          "History DAG",
-          "Commit Inspector"
-        ],
+        "commands": ["git-scope --no-open", "History DAG", "Commit Inspector"],
         "theme": "system"
       },
       "id": 1,

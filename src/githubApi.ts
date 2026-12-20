@@ -4,7 +4,7 @@ export interface GitHubRemoteRef {
   repo: string;
   slug: string;
   webUrl: string;
-  source: "origin" | "gitmodules" | string;
+  source: 'origin' | 'gitmodules' | string;
 }
 
 export interface GitHubRelease {
@@ -61,12 +61,7 @@ export interface GitHubWorkflowStatus {
   runUrl?: string;
 }
 
-export type GitHubCiSummary =
-  | "passing"
-  | "failing"
-  | "running"
-  | "neutral"
-  | "none";
+export type GitHubCiSummary = 'passing' | 'failing' | 'running' | 'neutral' | 'none';
 
 export interface GitHubRepoMetrics {
   nameWithOwner: string;
@@ -146,7 +141,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     if (!res.ok) {
       throw new Error(text || `HTTP ${res.status} ${res.statusText}`);
     }
-    throw new Error("Invalid JSON response from git-scope server");
+    throw new Error('Invalid JSON response from git-scope server');
   }
   if (!res.ok || data?.error) {
     throw new Error(data?.error || `HTTP ${res.status} ${res.statusText}`);
@@ -154,17 +149,15 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export function fetchGitHubSnapshot(
-  forceRefresh = false,
-): Promise<GitHubSnapshot> {
-  const query = forceRefresh ? "?refresh=1" : "";
+export function fetchGitHubSnapshot(forceRefresh = false): Promise<GitHubSnapshot> {
+  const query = forceRefresh ? '?refresh=1' : '';
   return requestJson<GitHubSnapshot>(`/api/github${query}`);
 }
 
 export function refreshGitHubRepo(target?: string): Promise<GitHubSnapshot> {
-  return requestJson<GitHubSnapshot>("/api/github/refresh", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
+  return requestJson<GitHubSnapshot>('/api/github/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(target ? { target } : {}),
   });
 }
@@ -192,9 +185,9 @@ export function summarizeGitHubTotals(repos: GitHubRepoEntry[]): {
     if (!r.data) continue;
     openPrs += r.data.openPrCount;
     openIssues += r.data.openIssueCount;
-    if (r.data.ciSummary === "failing") failingRepos += 1;
-    else if (r.data.ciSummary === "passing") passingRepos += 1;
-    else if (r.data.ciSummary === "running") runningRepos += 1;
+    if (r.data.ciSummary === 'failing') failingRepos += 1;
+    else if (r.data.ciSummary === 'passing') passingRepos += 1;
+    else if (r.data.ciSummary === 'running') runningRepos += 1;
     if ((r.data.commitsSinceRelease ?? 0) > 0) unreleasedRepos += 1;
   }
 
@@ -211,7 +204,7 @@ export function summarizeGitHubTotals(repos: GitHubRepoEntry[]): {
 
 export type GitHubTreeNode =
   | {
-      kind: "repo";
+      kind: 'repo';
       key: string;
       label: string;
       entry: GitHubRepoEntry;
@@ -221,7 +214,7 @@ export type GitHubTreeNode =
       descendantFailingCount: number;
     }
   | {
-      kind: "folder";
+      kind: 'folder';
       key: string;
       label: string;
       fullPath: string;
@@ -237,10 +230,7 @@ interface MutableFolder {
   repos: GitHubTreeNode[];
 }
 
-function compactFolder(
-  folder: MutableFolder,
-  keyPrefix: string,
-): GitHubTreeNode {
+function compactFolder(folder: MutableFolder, keyPrefix: string): GitHubTreeNode {
   let label = folder.name;
   let fullPath = folder.fullPath;
   let cur = folder;
@@ -253,31 +243,28 @@ function compactFolder(
   }
 
   const folderChildren = [...cur.folders.values()]
-    .sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-    )
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
     .map((child) => compactFolder(child, keyPrefix));
 
   const repoChildren = [...cur.repos].sort((a, b) =>
-    a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
+    a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
   );
 
   const children = [...folderChildren, ...repoChildren];
   const descendantRepoCount = children.reduce(
-    (sum, c) =>
-      sum + c.descendantRepoCount + (c.kind === "repo" ? 1 : 0),
-    0,
+    (sum, c) => sum + c.descendantRepoCount + (c.kind === 'repo' ? 1 : 0),
+    0
   );
   const descendantFailingCount = children.reduce(
     (sum, c) =>
       sum +
       c.descendantFailingCount +
-      (c.kind === "repo" && c.entry.data?.ciSummary === "failing" ? 1 : 0),
-    0,
+      (c.kind === 'repo' && c.entry.data?.ciSummary === 'failing' ? 1 : 0),
+    0
   );
 
   return {
-    kind: "folder",
+    kind: 'folder',
     key: `dir:${keyPrefix}:${fullPath}`,
     label,
     fullPath,
@@ -290,13 +277,13 @@ function compactFolder(
 function groupDirectSubmodules(
   parentKey: string,
   parentPath: string | undefined,
-  childNodes: Array<{ relPath: string; node: GitHubTreeNode }>,
+  childNodes: Array<{ relPath: string; node: GitHubTreeNode }>
 ): GitHubTreeNode[] {
   const rootFolders = new Map<string, MutableFolder>();
   const directRepos: GitHubTreeNode[] = [];
 
   for (const { relPath, node } of childNodes) {
-    const segments = relPath.split("/").filter(Boolean);
+    const segments = relPath.split('/').filter(Boolean);
     if (segments.length <= 1) {
       directRepos.push(node);
       continue;
@@ -304,7 +291,7 @@ function groupDirectSubmodules(
 
     const dirSegments = segments.slice(0, -1);
     let currentMap = rootFolders;
-    let prefix = parentPath || "";
+    let prefix = parentPath || '';
     let targetFolder: MutableFolder | null = null;
 
     for (const seg of dirSegments) {
@@ -331,26 +318,22 @@ function groupDirectSubmodules(
   }
 
   const folderNodes = [...rootFolders.values()]
-    .sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-    )
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
     .map((f) => compactFolder(f, parentKey));
 
-  directRepos.sort((a, b) =>
-    a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
-  );
+  directRepos.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
 
   return [...folderNodes, ...directRepos];
 }
 
 export function buildGitHubRepoTree(
   repos: GitHubRepoEntry[],
-  options?: { onlyGitHub?: boolean; search?: string },
+  options?: { onlyGitHub?: boolean; search?: string }
 ): GitHubTreeNode[] {
   if (!repos.length) return [];
 
   const onlyGitHub = options?.onlyGitHub ?? false;
-  const query = (options?.search ?? "").trim().toLowerCase();
+  const query = (options?.search ?? '').trim().toLowerCase();
 
   const matchesEntry = (r: GitHubRepoEntry): boolean => {
     if (onlyGitHub && !r.github) return false;
@@ -358,13 +341,13 @@ export function buildGitHubRepoTree(
     const hay = [
       r.name,
       r.path,
-      r.originUrl || "",
-      r.github?.slug || "",
-      r.data?.primaryBranch || "",
-      r.data?.latestRelease?.tagName || "",
-      r.data?.ciSummary || "",
+      r.originUrl || '',
+      r.github?.slug || '',
+      r.data?.primaryBranch || '',
+      r.data?.latestRelease?.tagName || '',
+      r.data?.ciSummary || '',
     ]
-      .join(" ")
+      .join(' ')
       .toLowerCase();
     return hay.includes(query);
   };
@@ -374,7 +357,7 @@ export function buildGitHubRepoTree(
 
   for (const r of repos) {
     if (r.isRoot) continue;
-    const parentKey = r.parentPath || ".";
+    const parentKey = r.parentPath || '.';
     const list = childrenByParent.get(parentKey) || [];
     list.push(r);
     childrenByParent.set(parentKey, list);
@@ -397,7 +380,7 @@ export function buildGitHubRepoTree(
     const groupedChildren = groupDirectSubmodules(
       entry.id,
       entry.isRoot ? undefined : entry.path,
-      builtChildren,
+      builtChildren
     );
 
     const selfMatches = matchesEntry(entry);
@@ -406,25 +389,22 @@ export function buildGitHubRepoTree(
     }
 
     const descendantRepoCount = groupedChildren.reduce(
-      (sum, c) =>
-        sum + c.descendantRepoCount + (c.kind === "repo" ? 1 : 0),
-      0,
+      (sum, c) => sum + c.descendantRepoCount + (c.kind === 'repo' ? 1 : 0),
+      0
     );
     const descendantFailingCount = groupedChildren.reduce(
       (sum, c) =>
         sum +
         c.descendantFailingCount +
-        (c.kind === "repo" && c.entry.data?.ciSummary === "failing" ? 1 : 0),
-      0,
+        (c.kind === 'repo' && c.entry.data?.ciSummary === 'failing' ? 1 : 0),
+      0
     );
 
-    const segments = entry.path.split("/").filter(Boolean);
-    const label = entry.isRoot
-      ? entry.name
-      : segments[segments.length - 1] || entry.name;
+    const segments = entry.path.split('/').filter(Boolean);
+    const label = entry.isRoot ? entry.name : segments[segments.length - 1] || entry.name;
 
     return {
-      kind: "repo",
+      kind: 'repo',
       key: entry.id,
       label,
       entry,
@@ -441,19 +421,16 @@ export function buildGitHubRepoTree(
   }
 
   // Fallback if no root entry is present
-  const topEntries = childrenByParent.get(".") || [];
+  const topEntries = childrenByParent.get('.') || [];
   const built: Array<{ relPath: string; node: GitHubTreeNode }> = [];
   for (const child of topEntries) {
     const node = buildRepoNode(child);
     if (node) built.push({ relPath: child.path, node });
   }
-  return groupDirectSubmodules(".", undefined, built);
+  return groupDirectSubmodules('.', undefined, built);
 }
 
-export function collectExpandableTreeKeys(
-  nodes: GitHubTreeNode[],
-  out: string[] = [],
-): string[] {
+export function collectExpandableTreeKeys(nodes: GitHubTreeNode[], out: string[] = []): string[] {
   for (const node of nodes) {
     if (node.children.length > 0) {
       out.push(node.key);

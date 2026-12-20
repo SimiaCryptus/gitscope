@@ -65,11 +65,7 @@
         "badge": "Episode 4",
         "title": "GitHub Uberrepo Tree",
         "subtitle": "Inspect PRs, issues, releases, commits since release, and Actions across nested submodules via gh.",
-        "commands": [
-          "git scope",
-          "GitHub",
-          "gh api"
-        ],
+        "commands": ["git scope", "GitHub", "gh api"],
         "theme": "system"
       },
       "id": 1,

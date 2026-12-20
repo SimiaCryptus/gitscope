@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Bot,
   Check,
@@ -27,8 +27,8 @@ import {
   AlertCircle,
   Radio,
   FileText,
-} from "lucide-react";
-import type { ReviewSessionSummary, Snapshot } from "./types";
+} from 'lucide-react';
+import type { ReviewSessionSummary, Snapshot } from './types';
 import {
   buildCliPreview,
   cancelChatTurn,
@@ -49,7 +49,7 @@ import {
   type CreateChatSessionParams,
   type UiChatMessage,
   type UiToolCall,
-} from "./chatApi";
+} from './chatApi';
 
 interface ChatProps {
   snapshot: Snapshot;
@@ -71,116 +71,116 @@ const MODE_CARDS: {
   icon: typeof Bot;
 }[] = [
   {
-    id: "general",
-    title: "General Git",
-    cli: "git chat",
-    desc: "Interactive assistant with full MCP Git command dispatch (`git_run`).",
+    id: 'general',
+    title: 'General Git',
+    cli: 'git chat',
+    desc: 'Interactive assistant with full MCP Git command dispatch (`git_run`).',
     icon: Sparkles,
   },
   {
-    id: "log",
-    title: "History / Log",
-    cli: "git chat log",
-    desc: "Explore commit history, pickaxe search (-S/-G), blame, and Git notes.",
+    id: 'log',
+    title: 'History / Log',
+    cli: 'git chat log',
+    desc: 'Explore commit history, pickaxe search (-S/-G), blame, and Git notes.',
     icon: History,
   },
   {
-    id: "diff",
-    title: "Diff Review",
-    cli: "git chat diff",
-    desc: "Scoped diff review across working tree, staged changes, or branch ranges.",
+    id: 'diff',
+    title: 'Diff Review',
+    cli: 'git chat diff',
+    desc: 'Scoped diff review across working tree, staged changes, or branch ranges.',
     icon: GitCompareArrows,
   },
   {
-    id: "mergetool",
-    title: "Mergetool",
-    cli: "git chat mergetool",
-    desc: "Inspect 3-way merge conflicts and resolve & stage files interactively.",
+    id: 'mergetool',
+    title: 'Mergetool',
+    cli: 'git chat mergetool',
+    desc: 'Inspect 3-way merge conflicts and resolve & stage files interactively.',
     icon: GitMerge,
   },
   {
-    id: "commit",
-    title: "Commit Draft",
-    cli: "git chat commit",
-    desc: "Autogenerate and refine commit messages from staged or working changes.",
+    id: 'commit',
+    title: 'Commit Draft',
+    cli: 'git chat commit',
+    desc: 'Autogenerate and refine commit messages from staged or working changes.',
     icon: GitCommitHorizontal,
   },
   {
-    id: "review",
-    title: "Code Review",
-    cli: "git chat review",
-    desc: "Perform a review, inspect or update comments, recollect onto commits, and chat about findings.",
+    id: 'review',
+    title: 'Code Review',
+    cli: 'git chat review',
+    desc: 'Perform a review, inspect or update comments, recollect onto commits, and chat about findings.',
     icon: MessageSquareText,
   },
   {
-    id: "command",
-    title: "Custom Command",
-    cli: "git chat <cmd>",
-    desc: "Run any Git command, capture its output, and chat about the results.",
+    id: 'command',
+    title: 'Custom Command',
+    cli: 'git chat <cmd>',
+    desc: 'Run any Git command, capture its output, and chat about the results.',
     icon: Terminal,
   },
 ];
 
 const COMMAND_PRESETS = [
-  "status --short --branch",
-  "branch -vv",
-  "stash list",
-  "show HEAD --stat",
-  "reflog -n 20",
-  "shortlog -sn --all",
+  'status --short --branch',
+  'branch -vv',
+  'stash list',
+  'show HEAD --stat',
+  'reflog -n 20',
+  'shortlog -sn --all',
 ];
 
 const STARTER_PROMPTS: Record<ChatMode, string[]> = {
   general: [
-    "Summarize the current repository status and active branches.",
-    "What changed recently on this branch?",
-    "Show me any stashes or untracked files.",
+    'Summarize the current repository status and active branches.',
+    'What changed recently on this branch?',
+    'Show me any stashes or untracked files.',
   ],
   log: [
-    "Summarize the most recent commits and group them by theme.",
-    "Which files have changed the most frequently recently?",
-    "Check if there are any Git notes (including MCS notes) on recent commits.",
+    'Summarize the most recent commits and group them by theme.',
+    'Which files have changed the most frequently recently?',
+    'Check if there are any Git notes (including MCS notes) on recent commits.',
   ],
   diff: [
-    "Give me a concise code review of this diff and highlight any risks.",
-    "Summarize the changes file by file.",
-    "Are there any edge cases, bugs, or missing tests in these changes?",
+    'Give me a concise code review of this diff and highlight any risks.',
+    'Summarize the changes file by file.',
+    'Are there any edge cases, bugs, or missing tests in these changes?',
   ],
   mergetool: [
-    "List all unmerged files and explain each conflict between ours and theirs.",
-    "Inspect the first conflicted file and propose a clean resolution.",
+    'List all unmerged files and explain each conflict between ours and theirs.',
+    'Inspect the first conflicted file and propose a clean resolution.',
   ],
   commit: [
-    "Make the commit message more concise.",
-    "Add a short bulleted body explaining the key changes.",
-    "Rewrite using Conventional Commits format.",
+    'Make the commit message more concise.',
+    'Add a short bulleted body explaining the key changes.',
+    'Rewrite using Conventional Commits format.',
   ],
   review: [
-    "Summarize the existing comments in this review and group them by severity.",
-    "Check whether all review comments still apply against HEAD and suggest updates.",
-    "Perform a thorough code review of HEAD and attach inline comments to the session.",
+    'Summarize the existing comments in this review and group them by severity.',
+    'Check whether all review comments still apply against HEAD and suggest updates.',
+    'Perform a thorough code review of HEAD and attach inline comments to the session.',
   ],
   command: [
-    "Explain the key takeaways from this command output.",
-    "Are there any issues or follow-up actions I should take?",
+    'Explain the key takeaways from this command output.',
+    'Are there any issues or follow-up actions I should take?',
   ],
 };
 
 function modeIcon(mode: ChatMode, size = 14) {
   switch (mode) {
-    case "general":
+    case 'general':
       return <Sparkles size={size} />;
-    case "log":
+    case 'log':
       return <History size={size} />;
-    case "diff":
+    case 'diff':
       return <GitCompareArrows size={size} />;
-    case "mergetool":
+    case 'mergetool':
       return <GitMerge size={size} />;
-    case "commit":
+    case 'commit':
       return <GitCommitHorizontal size={size} />;
-    case "review":
+    case 'review':
       return <MessageSquareText size={size} />;
-    case "command":
+    case 'command':
       return <Terminal size={size} />;
   }
 }
@@ -192,19 +192,19 @@ function formatBytes(n: number): string {
 }
 
 function formatTime(ts: number): string {
-  if (!ts) return "";
+  if (!ts) return '';
   try {
     return new Date(ts).toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
+      hour: '2-digit',
+      minute: '2-digit',
     });
   } catch {
-    return "";
+    return '';
   }
 }
 
 function shortModelName(spec: string): string {
-  const parts = spec.split("::");
+  const parts = spec.split('::');
   return parts.length > 1 ? parts[1] : spec;
 }
 
@@ -224,23 +224,23 @@ function MarkdownContent({
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   const blocks = useMemo(() => {
-    const out: { type: "code" | "text"; lang?: string; content: string }[] = [];
+    const out: { type: 'code' | 'text'; lang?: string; content: string }[] = [];
     const regex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
     let last = 0;
     let match: RegExpExecArray | null;
     while ((match = regex.exec(text)) !== null) {
       if (match.index > last) {
-        out.push({ type: "text", content: text.slice(last, match.index) });
+        out.push({ type: 'text', content: text.slice(last, match.index) });
       }
       out.push({
-        type: "code",
-        lang: match[1] || "text",
-        content: match[2].replace(/\n$/, ""),
+        type: 'code',
+        lang: match[1] || 'text',
+        content: match[2].replace(/\n$/, ''),
       });
       last = match.index + match[0].length;
     }
     if (last < text.length) {
-      out.push({ type: "text", content: text.slice(last) });
+      out.push({ type: 'text', content: text.slice(last) });
     }
     return out;
   }, [text]);
@@ -250,7 +250,7 @@ function MarkdownContent({
     const tokens = line.split(/(`[^`]+`|\*\*[^*]+\*\*|\b[0-9a-f]{7,40}\b)/g);
     return tokens.map((tok, i) => {
       if (!tok) return null;
-      if (tok.startsWith("`") && tok.endsWith("`") && tok.length >= 2) {
+      if (tok.startsWith('`') && tok.endsWith('`') && tok.length >= 2) {
         const inner = tok.slice(1, -1);
         const fullOid = commitOids.get(inner) || commitOids.get(inner.slice(0, 7));
         if (fullOid && /^[0-9a-f]{7,40}$/.test(inner) && onSelectCommit) {
@@ -272,7 +272,7 @@ function MarkdownContent({
           </code>
         );
       }
-      if (tok.startsWith("**") && tok.endsWith("**") && tok.length >= 4) {
+      if (tok.startsWith('**') && tok.endsWith('**') && tok.length >= 4) {
         return <strong key={`${keyPrefix}-${i}`}>{tok.slice(2, -2)}</strong>;
       }
       if (/^[0-9a-f]{7,40}$/.test(tok) && onSelectCommit) {
@@ -298,11 +298,11 @@ function MarkdownContent({
   return (
     <div className="chat-markdown">
       {blocks.map((block, idx) => {
-        if (block.type === "code") {
+        if (block.type === 'code') {
           return (
             <div key={idx} className="chat-code-block">
               <div className="chat-code-header">
-                <span>{block.lang || "text"}</span>
+                <span>{block.lang || 'text'}</span>
                 <button
                   type="button"
                   className="chat-code-copy"
@@ -313,7 +313,7 @@ function MarkdownContent({
                   }}
                 >
                   {copiedIdx === idx ? <Check size={12} /> : <Copy size={12} />}
-                  {copiedIdx === idx ? "Copied" : "Copy"}
+                  {copiedIdx === idx ? 'Copied' : 'Copy'}
                 </button>
               </div>
               <pre>
@@ -323,7 +323,7 @@ function MarkdownContent({
           );
         }
 
-        const lines = block.content.split("\n");
+        const lines = block.content.split('\n');
         const elements: ReactNode[] = [];
         let listItems: ReactNode[] = [];
 
@@ -332,7 +332,7 @@ function MarkdownContent({
             elements.push(
               <ul key={key} className="chat-md-list">
                 {listItems}
-              </ul>,
+              </ul>
             );
             listItems = [];
           }
@@ -353,31 +353,25 @@ function MarkdownContent({
               elements.push(
                 <h3 key={`h-${idx}-${li}`} className="chat-md-h">
                   {content}
-                </h3>,
+                </h3>
               );
             else
               elements.push(
                 <h4 key={`h-${idx}-${li}`} className="chat-md-h">
                   {content}
-                </h4>,
+                </h4>
               );
             return;
           }
           const bulletMatch = trimmed.match(/^[-*]\s+(.*)$/);
           if (bulletMatch) {
             listItems.push(
-              <li key={`li-${idx}-${li}`}>
-                {renderInline(bulletMatch[1], `li-${idx}-${li}`)}
-              </li>,
+              <li key={`li-${idx}-${li}`}>{renderInline(bulletMatch[1], `li-${idx}-${li}`)}</li>
             );
             return;
           }
           flushList(`ul-${idx}-${li}`);
-          elements.push(
-            <p key={`p-${idx}-${li}`}>
-              {renderInline(rawLine, `p-${idx}-${li}`)}
-            </p>,
-          );
+          elements.push(<p key={`p-${idx}-${li}`}>{renderInline(rawLine, `p-${idx}-${li}`)}</p>);
         });
         flushList(`ul-${idx}-end`);
         return <div key={idx}>{elements}</div>;
@@ -396,19 +390,14 @@ function ToolCallCard({ tc }: { tc: UiToolCall }) {
     try {
       return JSON.stringify(tc.arguments ?? {}, null, 2);
     } catch {
-      return String(tc.arguments ?? "");
+      return String(tc.arguments ?? '');
     }
   }, [tc.arguments]);
 
   return (
     <div
       className={
-        "chat-tool-card " +
-        (tc.status === "running"
-          ? "running"
-          : tc.isError
-            ? "error"
-            : "done")
+        'chat-tool-card ' + (tc.status === 'running' ? 'running' : tc.isError ? 'error' : 'done')
       }
     >
       <button
@@ -418,7 +407,7 @@ function ToolCallCard({ tc }: { tc: UiToolCall }) {
       >
         <span className="chat-tool-card-left">
           {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-          {tc.status === "running" ? (
+          {tc.status === 'running' ? (
             <LoaderCircle size={13} className="spin" />
           ) : tc.isError ? (
             <AlertCircle size={13} />
@@ -428,13 +417,13 @@ function ToolCallCard({ tc }: { tc: UiToolCall }) {
           <code>{tc.name}</code>
         </span>
         <span className="chat-tool-card-meta">
-          {tc.status === "running"
-            ? "running…"
+          {tc.status === 'running'
+            ? 'running…'
             : tc.durationMs !== undefined
               ? `${tc.durationMs}ms`
               : tc.isError
-                ? "error"
-                : "done"}
+                ? 'error'
+                : 'done'}
         </span>
       </button>
       {expanded && (
@@ -471,7 +460,7 @@ function CommitDraftCard({
   const [message, setMessage] = useState(draft.formatted);
   const [committing, setCommitting] = useState(false);
   const [committedOid, setCommittedOid] = useState<string | null>(null);
-  const [commitErr, setCommitErr] = useState("");
+  const [commitErr, setCommitErr] = useState('');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -480,7 +469,7 @@ function CommitDraftCard({
 
   async function handleCommit() {
     setCommitting(true);
-    setCommitErr("");
+    setCommitErr('');
     try {
       const res = await executeChatCommit(sessionId, {
         message,
@@ -489,12 +478,8 @@ function CommitDraftCard({
         allowEmpty: draft.allowEmpty,
         pathspecs: draft.pathspecs,
       });
-      setCommittedOid(res.oid || "HEAD");
-      onCommitted(
-        res.oid
-          ? `Committed ${res.oid.slice(0, 7)}`
-          : "Commit created successfully.",
-      );
+      setCommittedOid(res.oid || 'HEAD');
+      onCommitted(res.oid ? `Committed ${res.oid.slice(0, 7)}` : 'Commit created successfully.');
     } catch (e: any) {
       setCommitErr(e?.message || String(e));
     } finally {
@@ -521,12 +506,12 @@ function CommitDraftCard({
           }}
         >
           {copied ? <Check size={12} /> : <Copy size={12} />}
-          {copied ? "Copied" : "Copy"}
+          {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
       <textarea
         className="chat-commit-textarea"
-        rows={Math.min(10, Math.max(3, message.split("\n").length + 1))}
+        rows={Math.min(10, Math.max(3, message.split('\n').length + 1))}
         value={message}
         onChange={(e) => setMessage(e.target.value)}
         disabled={committing}
@@ -539,9 +524,7 @@ function CommitDraftCard({
             Committed ({committedOid.slice(0, 7)})
           </span>
         ) : (
-          <span className="muted">
-            Edit freely, then apply directly or ask chat to revise.
-          </span>
+          <span className="muted">Edit freely, then apply directly or ask chat to revise.</span>
         )}
         <button
           type="button"
@@ -554,7 +537,7 @@ function CommitDraftCard({
           ) : (
             <GitCommitHorizontal size={13} />
           )}
-          {draft.amend ? "Amend Commit" : "Commit Changes"}
+          {draft.amend ? 'Amend Commit' : 'Commit Changes'}
         </button>
       </div>
     </div>
@@ -577,61 +560,57 @@ export function Chat({
   onToast,
 }: ChatProps) {
   const [config, setConfig] = useState<ChatConfig | null>(null);
-  const [configError, setConfigError] = useState("");
+  const [configError, setConfigError] = useState('');
   const [sessions, setSessions] = useState<ChatSessionSummary[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [activeSession, setActiveSession] = useState<ChatSessionDetail | null>(
-    null,
-  );
+  const [activeSession, setActiveSession] = useState<ChatSessionDetail | null>(null);
   const [creatingNew, setCreatingNew] = useState(true);
   const [liveConnected, setLiveConnected] = useState(false);
 
   // Side drawers in active session
-  const [drawer, setDrawer] = useState<"none" | "context" | "tools">("none");
-  const [quickToolName, setQuickToolName] = useState("");
-  const [quickToolArgs, setQuickToolArgs] = useState("{}");
+  const [drawer, setDrawer] = useState<'none' | 'context' | 'tools'>('none');
+  const [quickToolName, setQuickToolName] = useState('');
+  const [quickToolArgs, setQuickToolArgs] = useState('{}');
 
   // New session form state
-  const [mode, setMode] = useState<ChatMode>("general");
-  const [title, setTitle] = useState("");
-  const [model, setModel] = useState("");
+  const [mode, setMode] = useState<ChatMode>('general');
+  const [title, setTitle] = useState('');
+  const [model, setModel] = useState('');
   const [maxBytes, setMaxBytes] = useState(20480);
   const [temperature, setTemperature] = useState(0.2);
-  const [initialPrompt, setInitialPrompt] = useState("");
+  const [initialPrompt, setInitialPrompt] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [replayLlm, setReplayLlm] = useState("");
-  const [recordLlm, setRecordLlm] = useState("");
+  const [replayLlm, setReplayLlm] = useState('');
+  const [recordLlm, setRecordLlm] = useState('');
 
   // Mode-specific form state
-  const [revRange, setRevRange] = useState("");
+  const [revRange, setRevRange] = useState('');
   const [logLimit, setLogLimit] = useState(20);
-  const [logPath, setLogPath] = useState("");
-  const [logAuthor, setLogAuthor] = useState("");
-  const [diffTarget, setDiffTarget] = useState<"working" | "staged" | "range">(
-    "working",
-  );
-  const [baseRef, setBaseRef] = useState("");
-  const [compareRef, setCompareRef] = useState("");
+  const [logPath, setLogPath] = useState('');
+  const [logAuthor, setLogAuthor] = useState('');
+  const [diffTarget, setDiffTarget] = useState<'working' | 'staged' | 'range'>('working');
+  const [baseRef, setBaseRef] = useState('');
+  const [compareRef, setCompareRef] = useState('');
   const [mergeBase, setMergeBase] = useState(false);
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(false);
   const [commitAll, setCommitAll] = useState(false);
   const [commitAmend, setCommitAmend] = useState(false);
   const [commitAllowEmpty, setCommitAllowEmpty] = useState(false);
-  const [reviewSession, setReviewSession] = useState("");
-  const [reviewRev, setReviewRev] = useState("");
+  const [reviewSession, setReviewSession] = useState('');
+  const [reviewRev, setReviewRev] = useState('');
   const [selectedConflicts, setSelectedConflicts] = useState<string[]>([]);
-  const [pathspecsText, setPathspecsText] = useState("");
-  const [extraArgs, setExtraArgs] = useState("");
-  const [gitCommand, setGitCommand] = useState("status --short --branch");
+  const [pathspecsText, setPathspecsText] = useState('');
+  const [extraArgs, setExtraArgs] = useState('');
+  const [gitCommand, setGitCommand] = useState('status --short --branch');
 
   const [submittingNew, setSubmittingNew] = useState(false);
-  const [createError, setCreateError] = useState("");
+  const [createError, setCreateError] = useState('');
   const [copiedCli, setCopiedCli] = useState(false);
 
   // Message composer state
-  const [composer, setComposer] = useState("");
+  const [composer, setComposer] = useState('');
   const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState("");
+  const [sendError, setSendError] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const commitOids = useMemo(() => {
@@ -658,18 +637,15 @@ export function Chat({
     let cancelled = false;
     (async () => {
       try {
-        const [cfg, list] = await Promise.all([
-          fetchChatConfig(),
-          listChatSessions(),
-        ]);
+        const [cfg, list] = await Promise.all([fetchChatConfig(), listChatSessions()]);
         if (cancelled) return;
         setConfig(cfg);
         setMaxBytes(cfg.defaultMaxBytes);
         if (cfg.defaultModel) {
-          setModel((cur) => cur || cfg.defaultModel || "");
+          setModel((cur) => cur || cfg.defaultModel || '');
         } else {
           const firstConfigured = cfg.providers.find(
-            (p) => p.configured && p.id !== "ollama" && p.exampleModels[0],
+            (p) => p.configured && p.id !== 'ollama' && p.exampleModels[0]
           );
           if (firstConfigured?.exampleModels[0]) {
             setModel((cur) => cur || firstConfigured.exampleModels[0]);
@@ -682,7 +658,7 @@ export function Chat({
         }
       } catch (e: any) {
         if (!cancelled) {
-          setConfigError(e?.message || "Failed to load git-chat configuration.");
+          setConfigError(e?.message || 'Failed to load git-chat configuration.');
         }
       }
     })();
@@ -696,8 +672,8 @@ export function Chat({
     if (snapshot.branches.length > 0) {
       if (!baseRef) {
         const mainBranch =
-          snapshot.branches.find((b) => b.name === "main" || b.name === "master")
-            ?.name || snapshot.branches[0].name;
+          snapshot.branches.find((b) => b.name === 'main' || b.name === 'master')?.name ||
+          snapshot.branches[0].name;
         setBaseRef(mainBranch);
       }
       if (!compareRef) {
@@ -714,7 +690,7 @@ export function Chat({
     }
 
     let cancelled = false;
-    setSendError("");
+    setSendError('');
 
     // Fetch initial detail immediately while EventSource connects
     getChatSession(activeId)
@@ -749,7 +725,7 @@ export function Chat({
           }
           const next: ChatSessionDetail = {
             ...prev,
-            status: "running",
+            status: 'running',
             updatedAt: Date.now(),
             messages: msgs,
           };
@@ -815,10 +791,8 @@ export function Chat({
           if (!prev || prev.id !== activeId) return prev;
           return {
             ...prev,
-            status: "error",
-            messages: prev.messages.map((m) =>
-              m.id === messageId ? { ...m, error, hint } : m,
-            ),
+            status: 'error',
+            messages: prev.messages.map((m) => (m.id === messageId ? { ...m, error, hint } : m)),
           };
         });
       },
@@ -845,7 +819,7 @@ export function Chat({
 
   // Auto-scroll to latest message
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [
     activeSession?.messages.length,
     activeSession?.messages[activeSession.messages.length - 1]?.content,
@@ -880,7 +854,7 @@ export function Chat({
       .split(/[\n,]/)
       .map((s) => s.trim())
       .filter(Boolean);
-    if (mode === "mergetool" && selectedConflicts.length > 0) {
+    if (mode === 'mergetool' && selectedConflicts.length > 0) {
       return [...new Set([...selectedConflicts, ...fromText])];
     }
     return fromText;
@@ -897,28 +871,23 @@ export function Chat({
       replayLlm: replayLlm.trim() || undefined,
       recordLlm: recordLlm.trim() || undefined,
       revRange: revRange.trim() || undefined,
-      limit: mode === "log" ? logLimit : undefined,
-      path: mode === "log" ? logPath.trim() || undefined : undefined,
-      author: mode === "log" ? logAuthor.trim() || undefined : undefined,
-      diffTarget: mode === "diff" ? diffTarget : undefined,
-      baseRef: mode === "diff" && diffTarget === "range" ? baseRef : undefined,
-      compareRef:
-        mode === "diff" && diffTarget === "range" ? compareRef : undefined,
-      cached: mode === "diff" && diffTarget === "staged" ? true : undefined,
-      mergeBase: mode === "diff" ? mergeBase : undefined,
-      ignoreWhitespace: mode === "diff" ? ignoreWhitespace : undefined,
-      all: mode === "commit" ? commitAll : undefined,
-      amend: mode === "commit" ? commitAmend : undefined,
-      allowEmpty: mode === "commit" ? commitAllowEmpty : undefined,
-      reviewSession:
-        mode === "review" ? reviewSession.trim() || undefined : undefined,
-      reviewRev: mode === "review" ? reviewRev.trim() || undefined : undefined,
+      limit: mode === 'log' ? logLimit : undefined,
+      path: mode === 'log' ? logPath.trim() || undefined : undefined,
+      author: mode === 'log' ? logAuthor.trim() || undefined : undefined,
+      diffTarget: mode === 'diff' ? diffTarget : undefined,
+      baseRef: mode === 'diff' && diffTarget === 'range' ? baseRef : undefined,
+      compareRef: mode === 'diff' && diffTarget === 'range' ? compareRef : undefined,
+      cached: mode === 'diff' && diffTarget === 'staged' ? true : undefined,
+      mergeBase: mode === 'diff' ? mergeBase : undefined,
+      ignoreWhitespace: mode === 'diff' ? ignoreWhitespace : undefined,
+      all: mode === 'commit' ? commitAll : undefined,
+      amend: mode === 'commit' ? commitAmend : undefined,
+      allowEmpty: mode === 'commit' ? commitAllowEmpty : undefined,
+      reviewSession: mode === 'review' ? reviewSession.trim() || undefined : undefined,
+      reviewRev: mode === 'review' ? reviewRev.trim() || undefined : undefined,
       pathspecs: parsedPathspecs.length > 0 ? parsedPathspecs : undefined,
-      extraArgs:
-        mode === "log" || mode === "diff"
-          ? extraArgs.trim() || undefined
-          : undefined,
-      gitCommand: mode === "command" ? gitCommand.trim() : undefined,
+      extraArgs: mode === 'log' || mode === 'diff' ? extraArgs.trim() || undefined : undefined,
+      gitCommand: mode === 'command' ? gitCommand.trim() : undefined,
     }),
     [
       mode,
@@ -946,7 +915,7 @@ export function Chat({
       parsedPathspecs,
       extraArgs,
       gitCommand,
-    ],
+    ]
   );
 
   const cliPreview = useMemo(() => buildCliPreview(draftParams), [draftParams]);
@@ -958,10 +927,10 @@ export function Chat({
     onConsumePendingLaunch?.();
     setMode(launch.mode);
     if (launch.reviewSession !== undefined) {
-      setReviewSession(launch.reviewSession || "");
+      setReviewSession(launch.reviewSession || '');
     }
     if (launch.reviewRev !== undefined) {
-      setReviewRev(launch.reviewRev || "");
+      setReviewRev(launch.reviewRev || '');
     }
     if (launch.title) {
       setTitle(launch.title);
@@ -969,7 +938,7 @@ export function Chat({
     if (launch.initialPrompt) {
       setInitialPrompt(launch.initialPrompt);
     }
-    setCreateError("");
+    setCreateError('');
     setSubmittingNew(true);
     createChatSession(launch)
       .then((detail) => {
@@ -977,9 +946,9 @@ export function Chat({
         setActiveSession(detail);
         setActiveId(detail.id);
         setCreatingNew(false);
-        setDrawer("none");
-        setTitle("");
-        setInitialPrompt("");
+        setDrawer('none');
+        setTitle('');
+        setInitialPrompt('');
         onToast?.(`Started ${detail.modeLabel} chat session.`);
       })
       .catch((err: any) => {
@@ -994,16 +963,16 @@ export function Chat({
   async function handleCreateSession(e: React.FormEvent) {
     e.preventDefault();
     setSubmittingNew(true);
-    setCreateError("");
+    setCreateError('');
     try {
       const detail = await createChatSession(draftParams);
       syncSessionInList(detail);
       setActiveSession(detail);
       setActiveId(detail.id);
       setCreatingNew(false);
-      setDrawer("none");
-      setTitle("");
-      setInitialPrompt("");
+      setDrawer('none');
+      setTitle('');
+      setInitialPrompt('');
       onToast?.(`Started ${detail.modeLabel} chat session.`);
     } catch (err: any) {
       setCreateError(err?.message || String(err));
@@ -1028,7 +997,7 @@ export function Chat({
         }
       }
     } catch (err: any) {
-      onToast?.(err?.message || "Failed to delete session.");
+      onToast?.(err?.message || 'Failed to delete session.');
     }
   }
 
@@ -1037,10 +1006,10 @@ export function Chat({
     const text = (textOverride ?? composer).trim();
     if (!text) return;
     setSending(true);
-    setSendError("");
+    setSendError('');
     try {
       await sendChatMessage(activeId, text);
-      if (!textOverride) setComposer("");
+      if (!textOverride) setComposer('');
     } catch (err: any) {
       setSendError(err?.message || String(err));
     } finally {
@@ -1058,8 +1027,8 @@ export function Chat({
   }
 
   async function handleRunQuickTool(tool: ChatToolInfo) {
-    const argsStr = quickToolArgs.trim() || "{}";
-    setDrawer("none");
+    const argsStr = quickToolArgs.trim() || '{}';
+    setDrawer('none');
     await handleSend(`/tool ${tool.name} ${argsStr}`);
   }
 
@@ -1069,15 +1038,14 @@ export function Chat({
         <Bot size={28} />
         <h2>Git Chat requires the local git-scope server</h2>
         <p>
-          Launch GitScope via <code>git scope</code> in your repository to use
-          live <code>git chat</code> sessions with MCP tools and your configured
-          LLM provider.
+          Launch GitScope via <code>git scope</code> in your repository to use live{' '}
+          <code>git chat</code> sessions with MCP tools and your configured LLM provider.
         </p>
       </div>
     );
   }
 
-  const isRunning = activeSession?.status === "running";
+  const isRunning = activeSession?.status === 'running';
 
   return (
     <div className="chat-workspace">
@@ -1087,16 +1055,14 @@ export function Chat({
           <div className="chat-sidebar-title">
             <Bot size={15} />
             <span>Sessions</span>
-            {sessions.length > 0 && (
-              <span className="chat-count-badge">{sessions.length}</span>
-            )}
+            {sessions.length > 0 && <span className="chat-count-badge">{sessions.length}</span>}
           </div>
           <button
             type="button"
             className="primary small"
             onClick={() => {
               setCreatingNew(true);
-              setCreateError("");
+              setCreateError('');
             }}
           >
             <MessageSquarePlus size={13} />
@@ -1109,8 +1075,8 @@ export function Chat({
             <div className="chat-sidebar-empty">
               <p>No active chat sessions yet.</p>
               <span className="muted">
-                Choose a <code>git chat</code> mode on the right to start one or
-                more concurrent sessions.
+                Choose a <code>git chat</code> mode on the right to start one or more concurrent
+                sessions.
               </span>
             </div>
           ) : (
@@ -1119,32 +1085,30 @@ export function Chat({
               return (
                 <div
                   key={sess.id}
-                  className={"chat-session-item " + (selected ? "active" : "")}
+                  className={'chat-session-item ' + (selected ? 'active' : '')}
                   onClick={() => {
                     setActiveId(sess.id);
                     setCreatingNew(false);
-                    setDrawer("none");
+                    setDrawer('none');
                   }}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
+                    if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       setActiveId(sess.id);
                       setCreatingNew(false);
-                      setDrawer("none");
+                      setDrawer('none');
                     }
                   }}
                 >
                   <div className="chat-session-item-top">
-                    <span className="chat-session-mode-icon">
-                      {modeIcon(sess.mode, 13)}
-                    </span>
+                    <span className="chat-session-mode-icon">{modeIcon(sess.mode, 13)}</span>
                     <span className="chat-session-title" title={sess.title}>
                       {sess.title}
                     </span>
                     <span
-                      className={"chat-status-dot " + sess.status}
+                      className={'chat-status-dot ' + sess.status}
                       title={`Status: ${sess.status}`}
                     />
                     <button
@@ -1161,14 +1125,12 @@ export function Chat({
                     </button>
                   </div>
                   <div className="chat-session-item-meta">
-                    <span className="chat-session-mode-tag">
-                      {sess.modeLabel}
-                    </span>
+                    <span className="chat-session-mode-tag">{sess.modeLabel}</span>
                     <span className="chat-session-model" title={sess.model}>
                       {shortModelName(sess.model)}
                     </span>
                     <span className="chat-session-count">
-                      {sess.messageCount} msg{sess.messageCount === 1 ? "" : "s"}
+                      {sess.messageCount} msg{sess.messageCount === 1 ? '' : 's'}
                     </span>
                   </div>
                 </div>
@@ -1181,13 +1143,10 @@ export function Chat({
           <button
             type="button"
             className="secondary small"
-            style={{ width: "100%" }}
+            style={{ width: '100%' }}
             onClick={async () => {
               try {
-                const [cfg, list] = await Promise.all([
-                  fetchChatConfig(),
-                  listChatSessions(),
-                ]);
+                const [cfg, list] = await Promise.all([fetchChatConfig(), listChatSessions()]);
                 setConfig(cfg);
                 setSessions(list);
               } catch {
@@ -1204,9 +1163,9 @@ export function Chat({
       {/* Main Content Area: New Session Studio OR Active Realtime Chat */}
       <section className="chat-main">
         {configError && (
-          <div role="alert" className="alert" style={{ margin: "14px 16px 0" }}>
+          <div role="alert" className="alert" style={{ margin: '14px 16px 0' }}>
             <span>{configError}</span>
-            <button onClick={() => setConfigError("")}>
+            <button onClick={() => setConfigError('')}>
               <X size={15} />
             </button>
           </div>
@@ -1221,9 +1180,8 @@ export function Chat({
                   New Git Chat Session
                 </h2>
                 <p className="muted">
-                  Select a <code>git chat</code> mode and configure its
-                  parameters to launch a live MCP-powered session for{" "}
-                  <code>{snapshot.name}</code>.
+                  Select a <code>git chat</code> mode and configure its parameters to launch a live
+                  MCP-powered session for <code>{snapshot.name}</code>.
                 </p>
               </div>
               {sessions.length > 0 && activeId && (
@@ -1240,7 +1198,7 @@ export function Chat({
             {createError && (
               <div role="alert" className="alert">
                 <span>{createError}</span>
-                <button type="button" onClick={() => setCreateError("")}>
+                <button type="button" onClick={() => setCreateError('')}>
                   <X size={15} />
                 </button>
               </div>
@@ -1254,14 +1212,12 @@ export function Chat({
                   const Icon = card.icon;
                   const active = mode === card.id;
                   const conflictCount =
-                    card.id === "mergetool"
-                      ? config?.unmergedFiles.length || 0
-                      : 0;
+                    card.id === 'mergetool' ? config?.unmergedFiles.length || 0 : 0;
                   return (
                     <button
                       key={card.id}
                       type="button"
-                      className={"chat-mode-card " + (active ? "active" : "")}
+                      className={'chat-mode-card ' + (active ? 'active' : '')}
                       onClick={() => setMode(card.id)}
                     >
                       <div className="chat-mode-card-top">
@@ -1269,10 +1225,10 @@ export function Chat({
                           <Icon size={16} />
                         </span>
                         <strong>{card.title}</strong>
-                        {card.id === "mergetool" && conflictCount > 0 && (
+                        {card.id === 'mergetool' && conflictCount > 0 && (
                           <span className="chat-conflict-badge">
                             {conflictCount} conflict
-                            {conflictCount === 1 ? "" : "s"}
+                            {conflictCount === 1 ? '' : 's'}
                           </span>
                         )}
                       </div>
@@ -1288,15 +1244,14 @@ export function Chat({
             <div className="chat-studio-section">
               <div className="chat-section-label">2. Mode Parameters</div>
               <div className="chat-params-panel">
-                {mode === "general" && (
+                {mode === 'general' && (
                   <p className="muted" style={{ margin: 0 }}>
-                    Starts a general repository session with{" "}
-                    <code>git_run</code> MCP command dispatch and an initial{" "}
-                    <code>git status --short --branch</code> snapshot.
+                    Starts a general repository session with <code>git_run</code> MCP command
+                    dispatch and an initial <code>git status --short --branch</code> snapshot.
                   </p>
                 )}
 
-                {mode === "log" && (
+                {mode === 'log' && (
                   <div className="chat-form-grid">
                     <label>
                       Revision / Range (optional)
@@ -1315,9 +1270,7 @@ export function Chat({
                         max={200}
                         value={logLimit}
                         onChange={(e) =>
-                          setLogLimit(
-                            Math.max(1, Math.min(200, Number(e.target.value) || 20)),
-                          )
+                          setLogLimit(Math.max(1, Math.min(200, Number(e.target.value) || 20)))
                         }
                       />
                     </label>
@@ -1349,47 +1302,40 @@ export function Chat({
                   </div>
                 )}
 
-                {mode === "diff" && (
+                {mode === 'diff' && (
                   <div className="chat-diff-params">
                     <div className="chat-diff-scope-row">
                       <span className="chat-inline-label">Diff Scope</span>
-                      <div
-                        className="segmented-toggle"
-                        role="group"
-                        aria-label="Diff target"
-                      >
+                      <div className="segmented-toggle" role="group" aria-label="Diff target">
                         <button
                           type="button"
-                          className={diffTarget === "working" ? "active" : ""}
-                          onClick={() => setDiffTarget("working")}
+                          className={diffTarget === 'working' ? 'active' : ''}
+                          onClick={() => setDiffTarget('working')}
                         >
                           Working tree
                         </button>
                         <button
                           type="button"
-                          className={diffTarget === "staged" ? "active" : ""}
-                          onClick={() => setDiffTarget("staged")}
+                          className={diffTarget === 'staged' ? 'active' : ''}
+                          onClick={() => setDiffTarget('staged')}
                         >
                           Staged (--cached)
                         </button>
                         <button
                           type="button"
-                          className={diffTarget === "range" ? "active" : ""}
-                          onClick={() => setDiffTarget("range")}
+                          className={diffTarget === 'range' ? 'active' : ''}
+                          onClick={() => setDiffTarget('range')}
                         >
                           Branch / Commit range
                         </button>
                       </div>
                     </div>
 
-                    {diffTarget === "range" && (
+                    {diffTarget === 'range' && (
                       <div className="chat-form-grid">
                         <label>
                           Base Ref
-                          <select
-                            value={baseRef}
-                            onChange={(e) => setBaseRef(e.target.value)}
-                          >
+                          <select value={baseRef} onChange={(e) => setBaseRef(e.target.value)}>
                             <option value="">Select base…</option>
                             {allRefs.map((r) => (
                               <option key={r} value={r}>
@@ -1430,17 +1376,19 @@ export function Chat({
                           checked={mergeBase}
                           onChange={(e) => setMergeBase(e.target.checked)}
                         />
-                        <span>Use merge-base (<code>--merge-base</code> / <code>...</code>)</span>
+                        <span>
+                          Use merge-base (<code>--merge-base</code> / <code>...</code>)
+                        </span>
                       </label>
                       <label className="chat-checkbox">
                         <input
                           type="checkbox"
                           checked={ignoreWhitespace}
-                          onChange={(e) =>
-                            setIgnoreWhitespace(e.target.checked)
-                          }
+                          onChange={(e) => setIgnoreWhitespace(e.target.checked)}
                         />
-                        <span>Ignore whitespace (<code>-w</code>)</span>
+                        <span>
+                          Ignore whitespace (<code>-w</code>)
+                        </span>
                       </label>
                     </div>
 
@@ -1466,13 +1414,13 @@ export function Chat({
                   </div>
                 )}
 
-                {mode === "mergetool" && (
+                {mode === 'mergetool' && (
                   <div className="chat-mergetool-params">
                     {config && config.unmergedFiles.length > 0 ? (
                       <>
                         <div className="chat-inline-label">
-                          Detected Unmerged Files ({config.unmergedFiles.length})
-                          — select specific files or leave unchecked for all:
+                          Detected Unmerged Files ({config.unmergedFiles.length}) — select specific
+                          files or leave unchecked for all:
                         </div>
                         <div className="chat-conflict-list">
                           {config.unmergedFiles.map((file) => {
@@ -1486,7 +1434,7 @@ export function Chat({
                                     setSelectedConflicts((prev) =>
                                       e.target.checked
                                         ? [...prev, file]
-                                        : prev.filter((f) => f !== file),
+                                        : prev.filter((f) => f !== file)
                                     )
                                   }
                                 />
@@ -1500,8 +1448,8 @@ export function Chat({
                       <div className="chat-clean-notice">
                         <Check size={14} />
                         <span>
-                          No unmerged files currently detected. You can still
-                          start a mergetool session to check merge status.
+                          No unmerged files currently detected. You can still start a mergetool
+                          session to check merge status.
                         </span>
                       </div>
                     )}
@@ -1516,7 +1464,7 @@ export function Chat({
                   </div>
                 )}
 
-                {mode === "commit" && (
+                {mode === 'commit' && (
                   <div className="chat-commit-params">
                     <div className="chat-checkbox-row">
                       <label className="chat-checkbox">
@@ -1543,9 +1491,7 @@ export function Chat({
                         <input
                           type="checkbox"
                           checked={commitAllowEmpty}
-                          onChange={(e) =>
-                            setCommitAllowEmpty(e.target.checked)
-                          }
+                          onChange={(e) => setCommitAllowEmpty(e.target.checked)}
                         />
                         <span>
                           Allow empty (<code>--allow-empty</code>)
@@ -1564,7 +1510,7 @@ export function Chat({
                   </div>
                 )}
 
-                {mode === "review" && (
+                {mode === 'review' && (
                   <div className="chat-form-grid">
                     <label>
                       Review Session (optional)
@@ -1578,7 +1524,7 @@ export function Chat({
                         {reviewSessions.map((rs) => (
                           <option key={rs.name} value={rs.name}>
                             {rs.name} ({rs.commentCount} comment
-                            {rs.commentCount === 1 ? "" : "s"})
+                            {rs.commentCount === 1 ? '' : 's'})
                           </option>
                         ))}
                       </datalist>
@@ -1595,7 +1541,7 @@ export function Chat({
                   </div>
                 )}
 
-                {mode === "command" && (
+                {mode === 'command' && (
                   <div className="chat-command-params">
                     <label>
                       Git Command (without leading <code>git</code>)
@@ -1611,10 +1557,7 @@ export function Chat({
                         <button
                           key={preset}
                           type="button"
-                          className={
-                            "chat-chip " +
-                            (gitCommand.trim() === preset ? "active" : "")
-                          }
+                          className={'chat-chip ' + (gitCommand.trim() === preset ? 'active' : '')}
                           onClick={() => setGitCommand(preset)}
                         >
                           <code>git {preset}</code>
@@ -1636,7 +1579,7 @@ export function Chat({
                     <input
                       placeholder={
                         config?.defaultModel ||
-                        "e.g. anthropic::claude-sonnet-4-5, openai::gpt-4.1, gemini::gemini-2.5-pro"
+                        'e.g. anthropic::claude-sonnet-4-5, openai::gpt-4.1, gemini::gemini-2.5-pro'
                       }
                       value={model}
                       onChange={(e) => setModel(e.target.value)}
@@ -1649,10 +1592,7 @@ export function Chat({
                     {config.providers.map((p) => (
                       <div key={p.id} className="chat-provider-group">
                         <span
-                          className={
-                            "chat-provider-badge " +
-                            (p.configured ? "ready" : "missing")
-                          }
+                          className={'chat-provider-badge ' + (p.configured ? 'ready' : 'missing')}
                           title={
                             p.configured
                               ? `${p.label} ready (${p.envVar})`
@@ -1666,9 +1606,7 @@ export function Chat({
                           <button
                             key={ex}
                             type="button"
-                            className={
-                              "chat-chip " + (model.trim() === ex ? "active" : "")
-                            }
+                            className={'chat-chip ' + (model.trim() === ex ? 'active' : '')}
                             onClick={() => setModel(ex)}
                           >
                             {shortModelName(ex)}
@@ -1680,16 +1618,16 @@ export function Chat({
                 )}
 
                 <label style={{ marginTop: 12 }}>
-                  {mode === "commit"
-                    ? "Optional Commit Hint"
-                    : "Optional Initial Prompt (sent automatically on launch)"}
+                  {mode === 'commit'
+                    ? 'Optional Commit Hint'
+                    : 'Optional Initial Prompt (sent automatically on launch)'}
                   <textarea
                     className="chat-initial-prompt"
                     rows={2}
                     placeholder={
-                      mode === "commit"
-                        ? "e.g. Emphasize the performance fix or mention issue #42"
-                        : "Ask an opening question, or leave blank to start chatting interactively…"
+                      mode === 'commit'
+                        ? 'e.g. Emphasize the performance fix or mention issue #42'
+                        : 'Ask an opening question, or leave blank to start chatting interactively…'
                     }
                     value={initialPrompt}
                     onChange={(e) => setInitialPrompt(e.target.value)}
@@ -1703,11 +1641,7 @@ export function Chat({
                 >
                   <SlidersHorizontal size={13} />
                   Advanced options (title, context limit, temperature, cassettes)
-                  {showAdvanced ? (
-                    <ChevronDown size={13} />
-                  ) : (
-                    <ChevronRight size={13} />
-                  )}
+                  {showAdvanced ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                 </button>
 
                 {showAdvanced && (
@@ -1728,9 +1662,7 @@ export function Chat({
                         max={config?.maxMaxBytes || 2000000}
                         step={1024}
                         value={maxBytes}
-                        onChange={(e) =>
-                          setMaxBytes(Number(e.target.value) || 20480)
-                        }
+                        onChange={(e) => setMaxBytes(Number(e.target.value) || 20480)}
                       />
                     </label>
                     <label>
@@ -1783,17 +1715,9 @@ export function Chat({
                   {copiedCli ? <Check size={12} /> : <Copy size={12} />}
                 </button>
               </div>
-              <button
-                type="submit"
-                className="primary"
-                disabled={submittingNew}
-              >
-                {submittingNew ? (
-                  <LoaderCircle size={15} className="spin" />
-                ) : (
-                  <Play size={15} />
-                )}
-                {submittingNew ? "Starting session…" : "Start Chat Session"}
+              <button type="submit" className="primary" disabled={submittingNew}>
+                {submittingNew ? <LoaderCircle size={15} className="spin" /> : <Play size={15} />}
+                {submittingNew ? 'Starting session…' : 'Start Chat Session'}
               </button>
             </div>
 
@@ -1821,39 +1745,29 @@ export function Chat({
                 <h2 className="chat-conv-title" title={activeSession.title}>
                   {activeSession.title}
                 </h2>
-                <code
-                  className="chat-conv-cmd"
-                  title={activeSession.commandDisplay}
-                >
+                <code className="chat-conv-cmd" title={activeSession.commandDisplay}>
                   {activeSession.commandDisplay}
                 </code>
               </div>
               <div className="chat-conv-header-right">
                 <span
-                  className={"chat-live-pill " + (liveConnected ? "live" : "")}
+                  className={'chat-live-pill ' + (liveConnected ? 'live' : '')}
                   title={
                     liveConnected
-                      ? "Realtime SSE stream connected"
-                      : "Reconnecting to realtime stream…"
+                      ? 'Realtime SSE stream connected'
+                      : 'Reconnecting to realtime stream…'
                   }
                 >
                   <Radio size={12} />
-                  {liveConnected ? "Live" : "Syncing"}
+                  {liveConnected ? 'Live' : 'Syncing'}
                 </span>
-                <span
-                  className="chat-model-pill"
-                  title={`Model: ${activeSession.model}`}
-                >
+                <span className="chat-model-pill" title={`Model: ${activeSession.model}`}>
                   {shortModelName(activeSession.model)}
                 </span>
                 <button
                   type="button"
-                  className={
-                    "secondary small " + (drawer === "context" ? "active-filter-btn" : "")
-                  }
-                  onClick={() =>
-                    setDrawer((d) => (d === "context" ? "none" : "context"))
-                  }
+                  className={'secondary small ' + (drawer === 'context' ? 'active-filter-btn' : '')}
+                  onClick={() => setDrawer((d) => (d === 'context' ? 'none' : 'context'))}
                 >
                   <FileText size={13} />
                   Context
@@ -1861,12 +1775,8 @@ export function Chat({
                 {activeSession.tools.length > 0 && (
                   <button
                     type="button"
-                    className={
-                      "secondary small " + (drawer === "tools" ? "active-filter-btn" : "")
-                    }
-                    onClick={() =>
-                      setDrawer((d) => (d === "tools" ? "none" : "tools"))
-                    }
+                    className={'secondary small ' + (drawer === 'tools' ? 'active-filter-btn' : '')}
+                    onClick={() => setDrawer((d) => (d === 'tools' ? 'none' : 'tools'))}
                   >
                     <Wrench size={13} />
                     Tools ({activeSession.tools.length})
@@ -1880,51 +1790,41 @@ export function Chat({
                 <div className="chat-messages-scroll">
                   {activeSession.messages.length === 0 ? (
                     <div className="chat-empty-conv">
-                      <div className="chat-empty-icon">
-                        {modeIcon(activeSession.mode, 22)}
-                      </div>
+                      <div className="chat-empty-icon">{modeIcon(activeSession.mode, 22)}</div>
                       <h3>{activeSession.title}</h3>
                       <p className="muted">{activeSession.contextSummary}</p>
                       {activeSession.mcpServerName && (
                         <div className="chat-mcp-connected-pill">
                           <Wrench size={12} />
-                          MCP server <code>{activeSession.mcpServerName}</code>{" "}
-                          connected ({activeSession.tools.length} tool
-                          {activeSession.tools.length === 1 ? "" : "s"})
+                          MCP server <code>{activeSession.mcpServerName}</code> connected (
+                          {activeSession.tools.length} tool
+                          {activeSession.tools.length === 1 ? '' : 's'})
                         </div>
                       )}
                       <div className="chat-starter-grid">
-                        {(STARTER_PROMPTS[activeSession.mode] || []).map(
-                          (prompt) => (
-                            <button
-                              key={prompt}
-                              type="button"
-                              className="chat-starter-card"
-                              disabled={isRunning || sending}
-                              onClick={() => handleSend(prompt)}
-                            >
-                              <span>{prompt}</span>
-                              <Send size={12} />
-                            </button>
-                          ),
-                        )}
+                        {(STARTER_PROMPTS[activeSession.mode] || []).map((prompt) => (
+                          <button
+                            key={prompt}
+                            type="button"
+                            className="chat-starter-card"
+                            disabled={isRunning || sending}
+                            onClick={() => handleSend(prompt)}
+                          >
+                            <span>{prompt}</span>
+                            <Send size={12} />
+                          </button>
+                        ))}
                       </div>
                     </div>
                   ) : (
                     activeSession.messages.map((msg: UiChatMessage) => (
-                      <div key={msg.id} className={"chat-msg " + msg.role}>
+                      <div key={msg.id} className={'chat-msg ' + msg.role}>
                         <div className="chat-msg-avatar">
-                          {msg.role === "user" ? (
-                            <GitBranch size={13} />
-                          ) : (
-                            <Bot size={14} />
-                          )}
+                          {msg.role === 'user' ? <GitBranch size={13} /> : <Bot size={14} />}
                         </div>
                         <div className="chat-msg-bubble">
                           <div className="chat-msg-meta">
-                            <strong>
-                              {msg.role === "user" ? "You" : "git-chat"}
-                            </strong>
+                            <strong>{msg.role === 'user' ? 'You' : 'git-chat'}</strong>
                             <span>{formatTime(msg.timestamp)}</span>
                           </div>
 
@@ -1942,17 +1842,13 @@ export function Chat({
                               commitOids={commitOids}
                               onSelectCommit={onSelectCommit}
                             />
-                          ) : msg.role === "assistant" &&
-                            !msg.error &&
-                            isRunning ? (
+                          ) : msg.role === 'assistant' && !msg.error && isRunning ? (
                             <div className="chat-thinking">
                               <LoaderCircle size={14} className="spin" />
                               <span>
-                                {msg.toolCalls?.some(
-                                  (t) => t.status === "running",
-                                )
-                                  ? "Executing MCP tool…"
-                                  : "Thinking…"}
+                                {msg.toolCalls?.some((t) => t.status === 'running')
+                                  ? 'Executing MCP tool…'
+                                  : 'Thinking…'}
                               </span>
                             </div>
                           ) : null}
@@ -1973,11 +1869,7 @@ export function Chat({
                               <AlertCircle size={14} />
                               <div>
                                 <div>{msg.error}</div>
-                                {msg.hint && (
-                                  <div className="chat-msg-hint">
-                                    Hint: {msg.hint}
-                                  </div>
-                                )}
+                                {msg.hint && <div className="chat-msg-hint">Hint: {msg.hint}</div>}
                               </div>
                             </div>
                           )}
@@ -2001,14 +1893,14 @@ export function Chat({
                       rows={2}
                       placeholder={
                         isRunning
-                          ? "Assistant is working… click Stop to cancel"
-                          : "Ask a question, or type /tools, /context, or /tool <name> {json}… (Enter to send, Shift+Enter for newline)"
+                          ? 'Assistant is working… click Stop to cancel'
+                          : 'Ask a question, or type /tools, /context, or /tool <name> {json}… (Enter to send, Shift+Enter for newline)'
                       }
                       value={composer}
                       disabled={isRunning}
                       onChange={(e) => setComposer(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
+                        if (e.key === 'Enter' && !e.shiftKey) {
                           e.preventDefault();
                           if (!isRunning && !sending && composer.trim()) {
                             handleSend();
@@ -2022,7 +1914,7 @@ export function Chat({
                           type="button"
                           className="chat-slash-btn"
                           disabled={isRunning}
-                          onClick={() => handleSend("/context")}
+                          onClick={() => handleSend('/context')}
                         >
                           /context
                         </button>
@@ -2031,7 +1923,7 @@ export function Chat({
                             type="button"
                             className="chat-slash-btn"
                             disabled={isRunning}
-                            onClick={() => handleSend("/tools")}
+                            onClick={() => handleSend('/tools')}
                           >
                             /tools
                           </button>
@@ -2067,53 +1959,45 @@ export function Chat({
               </div>
 
               {/* Optional Right Drawer: Context or MCP Tools */}
-              {drawer !== "none" && (
+              {drawer !== 'none' && (
                 <aside className="chat-drawer">
                   <div className="chat-drawer-header">
                     <strong>
-                      {drawer === "context" ? (
+                      {drawer === 'context' ? (
                         <>
                           <FileCode2 size={14} /> Initial Context
                         </>
                       ) : (
                         <>
-                          <Wrench size={14} /> MCP Tools (
-                          {activeSession.tools.length})
+                          <Wrench size={14} /> MCP Tools ({activeSession.tools.length})
                         </>
                       )}
                     </strong>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      onClick={() => setDrawer("none")}
-                    >
+                    <button type="button" className="icon-button" onClick={() => setDrawer('none')}>
                       <X size={15} />
                     </button>
                   </div>
                   <div className="chat-drawer-body">
-                    {drawer === "context" ? (
+                    {drawer === 'context' ? (
                       <>
                         <div className="chat-drawer-meta">
                           <div>
-                            <span className="muted">Summary:</span>{" "}
-                            {activeSession.contextSummary}
+                            <span className="muted">Summary:</span> {activeSession.contextSummary}
                           </div>
                           <div>
-                            <span className="muted">Budget:</span>{" "}
-                            {formatBytes(activeSession.totalContextBytes)} /{" "}
+                            <span className="muted">Budget:</span>{' '}
+                            {formatBytes(activeSession.totalContextBytes)} /{' '}
                             {formatBytes(activeSession.maxBytes)}
-                            {activeSession.truncated && " (truncated)"}
+                            {activeSession.truncated && ' (truncated)'}
                           </div>
                           {activeSession.mcpServerName && (
                             <div>
-                              <span className="muted">MCP Server:</span>{" "}
+                              <span className="muted">MCP Server:</span>{' '}
                               <code>{activeSession.mcpServerName}</code>
                             </div>
                           )}
                         </div>
-                        <pre className="chat-context-pre">
-                          {activeSession.initialContext}
-                        </pre>
+                        <pre className="chat-context-pre">{activeSession.initialContext}</pre>
                       </>
                     ) : (
                       <div className="chat-tools-drawer-list">
@@ -2128,14 +2012,14 @@ export function Chat({
                                   className="secondary small"
                                   onClick={() => {
                                     if (isOpen) {
-                                      setQuickToolName("");
+                                      setQuickToolName('');
                                     } else {
                                       setQuickToolName(tool.name);
-                                      setQuickToolArgs("{}");
+                                      setQuickToolArgs('{}');
                                     }
                                   }}
                                 >
-                                  {isOpen ? "Close" : "Run"}
+                                  {isOpen ? 'Close' : 'Run'}
                                 </button>
                               </div>
                               <p className="muted">{tool.description}</p>
@@ -2147,9 +2031,7 @@ export function Chat({
                                       rows={3}
                                       className="chat-commit-textarea"
                                       value={quickToolArgs}
-                                      onChange={(e) =>
-                                        setQuickToolArgs(e.target.value)
-                                      }
+                                      onChange={(e) => setQuickToolArgs(e.target.value)}
                                     />
                                   </label>
                                   <button

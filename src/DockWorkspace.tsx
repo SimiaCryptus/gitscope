@@ -1,10 +1,4 @@
-import {
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-  type ReactNode,
-} from "react";
+import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import {
   GripVertical,
   Maximize2,
@@ -17,7 +11,7 @@ import {
   Pin,
   X,
   Plus,
-} from "lucide-react";
+} from 'lucide-react';
 
 export interface DockPanelConfig {
   id: string;
@@ -36,11 +30,11 @@ export interface DockLayoutPreset {
 }
 
 export type LayoutNode =
-  | { type: "panel"; id: string }
+  | { type: 'panel'; id: string }
   | {
-      type: "split";
+      type: 'split';
       id: string;
-      direction: "row" | "column";
+      direction: 'row' | 'column';
       ratio: number;
       a: LayoutNode;
       b: LayoutNode;
@@ -55,7 +49,7 @@ export interface FloatingWindow {
   z: number;
 }
 
-type DropZone = "left" | "right" | "top" | "bottom" | "center";
+type DropZone = 'left' | 'right' | 'top' | 'bottom' | 'center';
 
 interface PersistedLayout {
   root: LayoutNode | null;
@@ -64,66 +58,66 @@ interface PersistedLayout {
 }
 
 function uid() {
-  return "s_" + Math.random().toString(36).slice(2, 9);
+  return 's_' + Math.random().toString(36).slice(2, 9);
 }
 
 export function createDefaultHistoryLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "root-col",
-    direction: "column",
+    type: 'split',
+    id: 'root-col',
+    direction: 'column',
     ratio: 0.56,
     a: {
-      type: "split",
-      id: "top-row",
-      direction: "row",
+      type: 'split',
+      id: 'top-row',
+      direction: 'row',
       ratio: 0.68,
-      a: { type: "panel", id: "graph" },
-      b: { type: "panel", id: "inspector" },
+      a: { type: 'panel', id: 'graph' },
+      b: { type: 'panel', id: 'inspector' },
     },
-    b: { type: "panel", id: "diff" },
+    b: { type: 'panel', id: 'diff' },
   };
 }
 
 function createColumnsLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "cols-outer",
-    direction: "row",
+    type: 'split',
+    id: 'cols-outer',
+    direction: 'row',
     ratio: 0.4,
-    a: { type: "panel", id: "graph" },
+    a: { type: 'panel', id: 'graph' },
     b: {
-      type: "split",
-      id: "cols-inner",
-      direction: "row",
+      type: 'split',
+      id: 'cols-inner',
+      direction: 'row',
       ratio: 0.38,
-      a: { type: "panel", id: "inspector" },
-      b: { type: "panel", id: "diff" },
+      a: { type: 'panel', id: 'inspector' },
+      b: { type: 'panel', id: 'diff' },
     },
   };
 }
 
 function createStackedLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "stack-outer",
-    direction: "column",
+    type: 'split',
+    id: 'stack-outer',
+    direction: 'column',
     ratio: 0.4,
-    a: { type: "panel", id: "graph" },
+    a: { type: 'panel', id: 'graph' },
     b: {
-      type: "split",
-      id: "stack-inner",
-      direction: "column",
+      type: 'split',
+      id: 'stack-inner',
+      direction: 'column',
       ratio: 0.42,
-      a: { type: "panel", id: "inspector" },
-      b: { type: "panel", id: "diff" },
+      a: { type: 'panel', id: 'inspector' },
+      b: { type: 'panel', id: 'diff' },
     },
   };
 }
 
 function collectIds(node: LayoutNode | null, out = new Set<string>()): Set<string> {
   if (!node) return out;
-  if (node.type === "panel") {
+  if (node.type === 'panel') {
     out.add(node.id);
   } else {
     collectIds(node.a, out);
@@ -134,7 +128,7 @@ function collectIds(node: LayoutNode | null, out = new Set<string>()): Set<strin
 
 function removePanel(node: LayoutNode | null, id: string): LayoutNode | null {
   if (!node) return null;
-  if (node.type === "panel") return node.id === id ? null : node;
+  if (node.type === 'panel') return node.id === id ? null : node;
   const a = removePanel(node.a, id);
   const b = removePanel(node.b, id);
   if (!a && !b) return null;
@@ -145,9 +139,9 @@ function removePanel(node: LayoutNode | null, id: string): LayoutNode | null {
 }
 
 function swapPanels(node: LayoutNode, idA: string, idB: string): LayoutNode {
-  if (node.type === "panel") {
-    if (node.id === idA) return { type: "panel", id: idB };
-    if (node.id === idB) return { type: "panel", id: idA };
+  if (node.type === 'panel') {
+    if (node.id === idA) return { type: 'panel', id: idB };
+    if (node.id === idB) return { type: 'panel', id: idA };
     return node;
   }
   return {
@@ -161,15 +155,15 @@ function insertRelative(
   node: LayoutNode,
   targetId: string,
   insertId: string,
-  zone: Exclude<DropZone, "center">,
+  zone: Exclude<DropZone, 'center'>
 ): LayoutNode {
-  if (node.type === "panel") {
+  if (node.type === 'panel') {
     if (node.id !== targetId) return node;
-    const direction = zone === "left" || zone === "right" ? "row" : "column";
-    const inserted: LayoutNode = { type: "panel", id: insertId };
-    const before = zone === "left" || zone === "top";
+    const direction = zone === 'left' || zone === 'right' ? 'row' : 'column';
+    const inserted: LayoutNode = { type: 'panel', id: insertId };
+    const before = zone === 'left' || zone === 'top';
     return {
-      type: "split",
+      type: 'split',
       id: uid(),
       direction,
       ratio: 0.5,
@@ -187,10 +181,10 @@ function insertRelative(
 function updateSplitRatio(
   node: LayoutNode | null,
   splitId: string,
-  ratio: number,
+  ratio: number
 ): LayoutNode | null {
   if (!node) return null;
-  if (node.type === "panel") return node;
+  if (node.type === 'panel') return node;
   if (node.id === splitId) {
     return { ...node, ratio: Math.min(0.85, Math.max(0.15, ratio)) };
   }
@@ -200,10 +194,7 @@ function updateSplitRatio(
   return { ...node, a: a!, b: b! };
 }
 
-function loadPersistedLayout(
-  storageKey: string,
-  expectedIds: string[],
-): PersistedLayout | null {
+function loadPersistedLayout(storageKey: string, expectedIds: string[]): PersistedLayout | null {
   try {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return null;
@@ -219,10 +210,7 @@ function loadPersistedLayout(
       if (present.has(h)) return null;
       present.add(h);
     }
-    if (
-      present.size !== expectedIds.length ||
-      expectedIds.some((id) => !present.has(id))
-    ) {
+    if (present.size !== expectedIds.length || expectedIds.some((id) => !present.has(id))) {
       return null;
     }
     return { root: parsed.root, floating, hidden };
@@ -233,7 +221,7 @@ function loadPersistedLayout(
 
 export function DockWorkspace({
   panels,
-  storageKey = "gitscope-history-dock-v2",
+  storageKey = 'gitscope-history-dock-v2',
   defaultLayout = createDefaultHistoryLayout,
   presets,
 }: {
@@ -244,9 +232,7 @@ export function DockWorkspace({
 }) {
   const panelMap = new Map(panels.map((p) => [p.id, p]));
   const expectedIds = panels.map((p) => p.id);
-  const defaultHiddenIds = panels
-    .filter((p) => p.defaultHidden)
-    .map((p) => p.id);
+  const defaultHiddenIds = panels.filter((p) => p.defaultHidden).map((p) => p.id);
 
   const [root, setRoot] = useState<LayoutNode | null>(() => {
     const saved = loadPersistedLayout(storageKey, expectedIds);
@@ -267,22 +253,19 @@ export function DockWorkspace({
     zone: DropZone;
   } | null>(null);
   const [isMobile, setIsMobile] = useState(
-    () => typeof window !== "undefined" && window.innerWidth <= 768,
+    () => typeof window !== 'undefined' && window.innerWidth <= 768
   );
   const zCounter = useRef(60);
 
   useEffect(() => {
     const onResize = () => setIsMobile(window.innerWidth <= 768);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
 
   useEffect(() => {
     try {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({ root, floating, hidden }),
-      );
+      localStorage.setItem(storageKey, JSON.stringify({ root, floating, hidden }));
     } catch {
       // Ignore storage quota errors
     }
@@ -305,13 +288,13 @@ export function DockWorkspace({
   const showPanel = (id: string) => {
     setHidden((prev) => prev.filter((h) => h !== id));
     setRoot((prev) => {
-      if (!prev) return { type: "panel", id };
+      if (!prev) return { type: 'panel', id };
       return {
-        type: "split",
+        type: 'split',
         id: uid(),
-        direction: "column",
+        direction: 'column',
         ratio: 0.24,
-        a: { type: "panel", id },
+        a: { type: 'panel', id },
         b: prev,
       };
     });
@@ -326,30 +309,23 @@ export function DockWorkspace({
     const height = Math.min(480, Math.max(300, window.innerHeight * 0.5));
     const x = Math.max(24, Math.round((window.innerWidth - width) / 2 + offset));
     const y = Math.max(76, Math.round((window.innerHeight - height) / 2 + offset));
-    setFloating((prev) => [
-      ...prev,
-      { id, x, y, width, height, z: ++zCounter.current },
-    ]);
+    setFloating((prev) => [...prev, { id, x, y, width, height, z: ++zCounter.current }]);
   };
 
-  const dockFloatingPanel = (
-    id: string,
-    targetId?: string,
-    zone: DropZone = "right",
-  ) => {
+  const dockFloatingPanel = (id: string, targetId?: string, zone: DropZone = 'right') => {
     setFloating((prev) => prev.filter((f) => f.id !== id));
     setRoot((prev) => {
-      if (!prev) return { type: "panel", id };
-      if (targetId && zone !== "center") {
+      if (!prev) return { type: 'panel', id };
+      if (targetId && zone !== 'center') {
         return insertRelative(prev, targetId, id, zone);
       }
       return {
-        type: "split",
+        type: 'split',
         id: uid(),
-        direction: "row",
+        direction: 'row',
         ratio: 0.65,
         a: prev,
-        b: { type: "panel", id },
+        b: { type: 'panel', id },
       };
     });
   };
@@ -362,76 +338,67 @@ export function DockWorkspace({
 
     const wasFloating = floating.some((f) => f.id === dragId);
     if (wasFloating) {
-      dockFloatingPanel(dragId, targetId, zone === "center" ? "right" : zone);
+      dockFloatingPanel(dragId, targetId, zone === 'center' ? 'right' : zone);
       return;
     }
 
     setRoot((prev) => {
-      if (!prev) return { type: "panel", id: dragId };
-      if (zone === "center") {
+      if (!prev) return { type: 'panel', id: dragId };
+      if (zone === 'center') {
         return swapPanels(prev, dragId, targetId);
       }
       const withoutDragged = removePanel(prev, dragId);
-      if (!withoutDragged) return { type: "panel", id: dragId };
+      if (!withoutDragged) return { type: 'panel', id: dragId };
       return insertRelative(withoutDragged, targetId, dragId, zone);
     });
   };
 
   const startSplitResize = useCallback(
-    (
-      splitId: string,
-      direction: "row" | "column",
-      e: React.PointerEvent<HTMLDivElement>,
-    ) => {
+    (splitId: string, direction: 'row' | 'column', e: React.PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
       const splitEl = e.currentTarget.parentElement;
       if (!splitEl) return;
       const rect = splitEl.getBoundingClientRect();
-      document.body.style.cursor =
-        direction === "row" ? "col-resize" : "row-resize";
-      document.body.style.userSelect = "none";
+      document.body.style.cursor = direction === 'row' ? 'col-resize' : 'row-resize';
+      document.body.style.userSelect = 'none';
 
       const onMove = (ev: PointerEvent) => {
         const nextRatio =
-          direction === "row"
+          direction === 'row'
             ? (ev.clientX - rect.left) / rect.width
             : (ev.clientY - rect.top) / rect.height;
         setRoot((prev) => updateSplitRatio(prev, splitId, nextRatio));
       };
       const onUp = () => {
-        document.body.style.cursor = "";
-        document.body.style.userSelect = "";
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
       };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
     },
-    [],
+    []
   );
 
-  const computeDropZone = (
-    e: React.DragEvent<HTMLElement>,
-  ): DropZone => {
+  const computeDropZone = (e: React.DragEvent<HTMLElement>): DropZone => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width;
     const y = (e.clientY - rect.top) / rect.height;
-    if (x < 0.25) return "left";
-    if (x > 0.75) return "right";
-    if (y < 0.25) return "top";
-    if (y > 0.75) return "bottom";
-    return "center";
+    if (x < 0.25) return 'left';
+    if (x > 0.75) return 'right';
+    if (y < 0.25) return 'top';
+    if (y > 0.75) return 'bottom';
+    return 'center';
   };
 
   const bringToFront = (id: string) => {
     const nextZ = ++zCounter.current;
-    setFloating((prev) =>
-      prev.map((f) => (f.id === id ? { ...f, z: nextZ } : f)),
-    );
+    setFloating((prev) => prev.map((f) => (f.id === id ? { ...f, z: nextZ } : f)));
   };
 
   const startFloatDrag = (id: string, e: React.PointerEvent<HTMLElement>) => {
-    if ((e.target as HTMLElement).closest("button, input, select")) return;
+    if ((e.target as HTMLElement).closest('button, input, select')) return;
     e.preventDefault();
     bringToFront(id);
     const win = floating.find((f) => f.id === id);
@@ -440,34 +407,23 @@ export function DockWorkspace({
     const startY = e.clientY;
     const origX = win.x;
     const origY = win.y;
-    document.body.style.userSelect = "none";
+    document.body.style.userSelect = 'none';
 
     const onMove = (ev: PointerEvent) => {
-      const nextX = Math.max(
-        8,
-        Math.min(window.innerWidth - 120, origX + (ev.clientX - startX)),
-      );
-      const nextY = Math.max(
-        56,
-        Math.min(window.innerHeight - 60, origY + (ev.clientY - startY)),
-      );
-      setFloating((prev) =>
-        prev.map((f) => (f.id === id ? { ...f, x: nextX, y: nextY } : f)),
-      );
+      const nextX = Math.max(8, Math.min(window.innerWidth - 120, origX + (ev.clientX - startX)));
+      const nextY = Math.max(56, Math.min(window.innerHeight - 60, origY + (ev.clientY - startY)));
+      setFloating((prev) => prev.map((f) => (f.id === id ? { ...f, x: nextX, y: nextY } : f)));
     };
     const onUp = () => {
-      document.body.style.userSelect = "";
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
+      document.body.style.userSelect = '';
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
     };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   };
 
-  const startFloatResize = (
-    id: string,
-    e: React.PointerEvent<HTMLDivElement>,
-  ) => {
+  const startFloatResize = (id: string, e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
     bringToFront(id);
@@ -477,56 +433,48 @@ export function DockWorkspace({
     const startY = e.clientY;
     const origW = win.width;
     const origH = win.height;
-    document.body.style.userSelect = "none";
+    document.body.style.userSelect = 'none';
 
     const onMove = (ev: PointerEvent) => {
       const nextW = Math.max(280, origW + (ev.clientX - startX));
       const nextH = Math.max(220, origH + (ev.clientY - startY));
       setFloating((prev) =>
-        prev.map((f) =>
-          f.id === id ? { ...f, width: nextW, height: nextH } : f,
-        ),
+        prev.map((f) => (f.id === id ? { ...f, width: nextW, height: nextH } : f))
       );
     };
     const onUp = () => {
-      document.body.style.userSelect = "";
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
+      document.body.style.userSelect = '';
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
     };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   };
 
   const renderPanel = (id: string, isFloating = false) => {
     const panel = panelMap.get(id);
     if (!panel) return null;
-    const isDropHere =
-      !isFloating && draggingId && draggingId !== id && dropTarget?.id === id;
+    const isDropHere = !isFloating && draggingId && draggingId !== id && dropTarget?.id === id;
     const isMaximized = maximizedId === id;
 
     return (
       <section
         key={panel.id}
         className={
-          "dock-panel " +
-          (draggingId === id ? "is-dragging " : "") +
-          (isFloating ? "is-floating " : "")
+          'dock-panel ' +
+          (draggingId === id ? 'is-dragging ' : '') +
+          (isFloating ? 'is-floating ' : '')
         }
         data-panel-id={panel.id}
         onDragOver={(e) => {
           if (isFloating || !draggingId || draggingId === id) return;
           e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
+          e.dataTransfer.dropEffect = 'move';
           const zone = computeDropZone(e);
-          setDropTarget((cur) =>
-            cur?.id === id && cur.zone === zone ? cur : { id, zone },
-          );
+          setDropTarget((cur) => (cur?.id === id && cur.zone === zone ? cur : { id, zone }));
         }}
         onDragLeave={(e) => {
-          if (
-            !e.currentTarget.contains(e.relatedTarget as Node | null) &&
-            dropTarget?.id === id
-          ) {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dropTarget?.id === id) {
             setDropTarget(null);
           }
         }}
@@ -540,31 +488,25 @@ export function DockWorkspace({
           className="dock-panel-header"
           draggable={!isMobile && !isFloating}
           onDragStart={(e) => {
-            if ((e.target as HTMLElement).closest("button, input, select")) {
+            if ((e.target as HTMLElement).closest('button, input, select')) {
               e.preventDefault();
               return;
             }
             setDraggingId(id);
-            e.dataTransfer.effectAllowed = "move";
-            e.dataTransfer.setData("text/plain", id);
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', id);
           }}
           onDragEnd={() => {
             setDraggingId(null);
             setDropTarget(null);
           }}
-          onPointerDown={
-            isFloating ? (e) => startFloatDrag(id, e) : undefined
-          }
+          onPointerDown={isFloating ? (e) => startFloatDrag(id, e) : undefined}
         >
           <div className="dock-panel-title">
             {!isMobile && (
               <span
                 className="dock-drag-handle"
-                title={
-                  isFloating
-                    ? "Drag to move window"
-                    : "Drag panel header to dock or swap"
-                }
+                title={isFloating ? 'Drag to move window' : 'Drag panel header to dock or swap'}
               >
                 <GripVertical size={13} />
               </span>
@@ -600,21 +542,13 @@ export function DockWorkspace({
                     <button
                       type="button"
                       className="dock-ctrl-btn"
-                      title={isMaximized ? "Restore layout" : "Maximize panel"}
+                      title={isMaximized ? 'Restore layout' : 'Maximize panel'}
                       aria-label={
-                        isMaximized
-                          ? `Restore ${panel.title}`
-                          : `Maximize ${panel.title}`
+                        isMaximized ? `Restore ${panel.title}` : `Maximize ${panel.title}`
                       }
-                      onClick={() =>
-                        setMaximizedId(isMaximized ? null : id)
-                      }
+                      onClick={() => setMaximizedId(isMaximized ? null : id)}
                     >
-                      {isMaximized ? (
-                        <Minimize2 size={13} />
-                      ) : (
-                        <Maximize2 size={13} />
-                      )}
+                      {isMaximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
                     </button>
                   </>
                 )}
@@ -634,11 +568,7 @@ export function DockWorkspace({
         <div className="dock-panel-body">{panel.content}</div>
         {isDropHere && dropTarget && (
           <div className={`dock-drop-overlay zone-${dropTarget.zone}`}>
-            <span>
-              {dropTarget.zone === "center"
-                ? "Swap panels"
-                : `Dock ${dropTarget.zone}`}
-            </span>
+            <span>{dropTarget.zone === 'center' ? 'Swap panels' : `Dock ${dropTarget.zone}`}</span>
           </div>
         )}
       </section>
@@ -646,19 +576,16 @@ export function DockWorkspace({
   };
 
   const renderNode = (node: LayoutNode): ReactNode => {
-    if (node.type === "panel") {
+    if (node.type === 'panel') {
       return (
         <div className="dock-leaf" key={node.id}>
           {renderPanel(node.id, false)}
         </div>
       );
     }
-    const isRow = node.direction === "row";
+    const isRow = node.direction === 'row';
     return (
-      <div
-        key={node.id}
-        className={`dock-split dock-split-${node.direction}`}
-      >
+      <div key={node.id} className={`dock-split dock-split-${node.direction}`}>
         <div
           className="dock-pane"
           style={{
@@ -669,14 +596,12 @@ export function DockWorkspace({
         </div>
         <div
           role="separator"
-          aria-orientation={isRow ? "vertical" : "horizontal"}
+          aria-orientation={isRow ? 'vertical' : 'horizontal'}
           aria-label="Resize panels"
           title="Drag to resize · double-click to equalize"
           className={`dock-splitter dock-splitter-${node.direction}`}
           onPointerDown={(e) => startSplitResize(node.id, node.direction, e)}
-          onDoubleClick={() =>
-            setRoot((prev) => updateSplitRatio(prev, node.id, 0.5))
-          }
+          onDoubleClick={() => setRoot((prev) => updateSplitRatio(prev, node.id, 0.5))}
         />
         <div
           className="dock-pane"
@@ -765,20 +690,20 @@ export function DockWorkspace({
           {(
             presets || [
               {
-                label: "Default",
-                title: "Default layout",
+                label: 'Default',
+                title: 'Default layout',
                 icon: <PanelBottom size={13} />,
                 layout: defaultLayout,
               },
               {
-                label: "Columns",
-                title: "Three-column layout",
+                label: 'Columns',
+                title: 'Three-column layout',
                 icon: <Columns3 size={13} />,
                 layout: createColumnsLayout,
               },
               {
-                label: "Stacked",
-                title: "Stacked layout",
+                label: 'Stacked',
+                title: 'Stacked layout',
                 icon: <Rows3 size={13} />,
                 layout: createStackedLayout,
               },

@@ -86,7 +86,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     if (!res.ok) {
       throw new Error(text || `HTTP ${res.status} ${res.statusText}`);
     }
-    throw new Error("Invalid JSON response from git-scope server");
+    throw new Error('Invalid JSON response from git-scope server');
   }
   if (!res.ok || data?.error) {
     throw new Error(data?.error || `HTTP ${res.status} ${res.statusText}`);
@@ -95,66 +95,54 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export function fetchWatchersSnapshot(): Promise<WatchersSnapshot> {
-  return requestJson<WatchersSnapshot>("/api/watchers");
+  return requestJson<WatchersSnapshot>('/api/watchers');
 }
 
-export function startWatcher(
-  req: StartWatcherRequest,
-): Promise<WatcherActionResponse> {
-  return requestJson<WatcherActionResponse>("/api/watchers/start", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
+export function startWatcher(req: StartWatcherRequest): Promise<WatcherActionResponse> {
+  return requestJson<WatcherActionResponse>('/api/watchers/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
   });
 }
 
 export function stopWatcher(id: string): Promise<WatcherActionResponse> {
-  return requestJson<WatcherActionResponse>(
-    `/api/watchers/${encodeURIComponent(id)}/stop`,
-    { method: "POST" },
-  );
+  return requestJson<WatcherActionResponse>(`/api/watchers/${encodeURIComponent(id)}/stop`, {
+    method: 'POST',
+  });
 }
 
 export function flushWatcher(id: string): Promise<WatcherActionResponse> {
-  return requestJson<WatcherActionResponse>(
-    `/api/watchers/${encodeURIComponent(id)}/flush`,
-    { method: "POST" },
-  );
+  return requestJson<WatcherActionResponse>(`/api/watchers/${encodeURIComponent(id)}/flush`, {
+    method: 'POST',
+  });
 }
 
 export function syncWatcher(id: string): Promise<WatcherActionResponse> {
-  return requestJson<WatcherActionResponse>(
-    `/api/watchers/${encodeURIComponent(id)}/sync`,
-    { method: "POST" },
-  );
+  return requestJson<WatcherActionResponse>(`/api/watchers/${encodeURIComponent(id)}/sync`, {
+    method: 'POST',
+  });
 }
 
 export function restartWatcher(
   id: string,
-  req: RestartWatcherRequest = {},
+  req: RestartWatcherRequest = {}
 ): Promise<WatcherActionResponse> {
-  return requestJson<WatcherActionResponse>(
-    `/api/watchers/${encodeURIComponent(id)}/restart`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(req),
-    },
-  );
+  return requestJson<WatcherActionResponse>(`/api/watchers/${encodeURIComponent(id)}/restart`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  });
 }
 
 export function deleteWatcher(id: string): Promise<WatcherActionResponse> {
-  return requestJson<WatcherActionResponse>(
-    `/api/watchers/${encodeURIComponent(id)}`,
-    { method: "DELETE" },
-  );
+  return requestJson<WatcherActionResponse>(`/api/watchers/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
 }
 
-export function fetchWatcherLogs(
-  id: string,
-  lines = 200,
-): Promise<WatcherLogsResponse> {
+export function fetchWatcherLogs(id: string, lines = 200): Promise<WatcherLogsResponse> {
   return requestJson<WatcherLogsResponse>(
-    `/api/watchers/${encodeURIComponent(id)}/logs?lines=${encodeURIComponent(String(lines))}`,
+    `/api/watchers/${encodeURIComponent(id)}/logs?lines=${encodeURIComponent(String(lines))}`
   );
 }

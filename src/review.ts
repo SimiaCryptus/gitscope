@@ -4,39 +4,37 @@ import type {
   ReviewComment,
   ReviewCommentSide,
   ReviewSessionNotePayload,
-} from "./types";
+} from './types';
 
-export const REVIEW_NOTES_PREFIX = "refs/notes/review/";
-export const REVIEW_NOTE_SUFFIX = ".json";
+export const REVIEW_NOTES_PREFIX = 'refs/notes/review/';
+export const REVIEW_NOTE_SUFFIX = '.json';
 
 /**
  * Validates and normalizes a review session name so it maps safely to
  * `refs/notes/review/<name>.json`.
  */
 export function normalizeReviewSessionName(raw: string): string {
-  let name = (raw || "").trim();
+  let name = (raw || '').trim();
   if (name.startsWith(REVIEW_NOTES_PREFIX)) {
     name = name.slice(REVIEW_NOTES_PREFIX.length);
-  } else if (name.startsWith("review/")) {
-    name = name.slice("review/".length);
+  } else if (name.startsWith('review/')) {
+    name = name.slice('review/'.length);
   }
   if (name.endsWith(REVIEW_NOTE_SUFFIX)) {
     name = name.slice(0, -REVIEW_NOTE_SUFFIX.length);
   }
   name = name.trim();
   if (!name) {
-    throw Error("Enter a name for the review session.");
+    throw Error('Enter a name for the review session.');
   }
   if (
     !/^[a-zA-Z0-9._-]+$/.test(name) ||
-    name.startsWith(".") ||
-    name.endsWith(".") ||
-    name.includes("..") ||
-    name.endsWith(".lock")
+    name.startsWith('.') ||
+    name.endsWith('.') ||
+    name.includes('..') ||
+    name.endsWith('.lock')
   ) {
-    throw Error(
-      "Use letters, numbers, hyphens, underscores, or dots for the review session name.",
-    );
+    throw Error('Use letters, numbers, hyphens, underscores, or dots for the review session name.');
   }
   return name;
 }
@@ -49,7 +47,7 @@ export function reviewSessionRef(sessionName: string): string {
 export function parseReviewNotePayload(
   rawText: string,
   fallbackSession: string,
-  fallbackCommitOid: string,
+  fallbackCommitOid: string
 ): ReviewComment[] {
   if (!rawText || !rawText.trim()) return [];
   let parsed: any;
@@ -65,42 +63,32 @@ export function parseReviewNotePayload(
       : [];
   const comments: ReviewComment[] = [];
   for (const item of rawList) {
-    if (!item || typeof item !== "object") continue;
-    const path = typeof item.path === "string" ? item.path : "";
-    const body = typeof item.body === "string" ? item.body : "";
+    if (!item || typeof item !== 'object') continue;
+    const path = typeof item.path === 'string' ? item.path : '';
+    const body = typeof item.body === 'string' ? item.body : '';
     if (!path || !body.trim()) continue;
     const startLine = Math.max(1, Math.floor(Number(item.startLine) || 1));
     const startColumn = Math.max(1, Math.floor(Number(item.startColumn) || 1));
     const endLine = Math.max(startLine, Math.floor(Number(item.endLine) || startLine));
     const endColumn = Math.max(1, Math.floor(Number(item.endColumn) || startColumn));
-    const side: ReviewCommentSide =
-      item.side === "original" ? "original" : "modified";
+    const side: ReviewCommentSide = item.side === 'original' ? 'original' : 'modified';
     comments.push({
       id:
-        typeof item.id === "string" && item.id
+        typeof item.id === 'string' && item.id
           ? item.id
           : `${fallbackSession}-${fallbackCommitOid}-${path}-${startLine}-${comments.length}`,
-      session:
-        typeof item.session === "string" && item.session
-          ? item.session
-          : fallbackSession,
+      session: typeof item.session === 'string' && item.session ? item.session : fallbackSession,
       commitOid:
-        typeof item.commitOid === "string" && item.commitOid
-          ? item.commitOid
-          : fallbackCommitOid,
+        typeof item.commitOid === 'string' && item.commitOid ? item.commitOid : fallbackCommitOid,
       path,
       startLine,
       startColumn,
       endLine,
       endColumn,
       side,
-      selectedText:
-        typeof item.selectedText === "string" ? item.selectedText : undefined,
+      selectedText: typeof item.selectedText === 'string' ? item.selectedText : undefined,
       body,
-      author:
-        typeof item.author === "string" && item.author
-          ? item.author
-          : "GitScope User",
+      author: typeof item.author === 'string' && item.author ? item.author : 'GitScope User',
       createdAt: Number(item.createdAt) || 0,
       updatedAt: item.updatedAt ? Number(item.updatedAt) : undefined,
     });
@@ -111,7 +99,7 @@ export function parseReviewNotePayload(
 export function serializeReviewNotePayload(
   session: string,
   commitOid: string,
-  comments: ReviewComment[],
+  comments: ReviewComment[]
 ): string {
   const payload: ReviewSessionNotePayload = {
     version: 1,
@@ -143,14 +131,14 @@ export function filterCommentsForSourceView(
     commitOid: string;
     path: string;
     activeSession: string | null;
-  },
+  }
 ): ReviewComment[] {
   if (!opts.commitOid || !opts.path) return [];
   return allComments.filter((c) => {
     if (opts.activeSession && c.session !== opts.activeSession) return false;
     if (c.path !== opts.path) return false;
     if (c.commitOid !== opts.commitOid) return false;
-    return c.side !== "original";
+    return c.side !== 'original';
   });
 }
 
@@ -164,7 +152,7 @@ export function filterCommentsForDiffView(
     originalCommitOid?: string;
     path: string;
     activeSession: string | null;
-  },
+  }
 ): { original: ReviewComment[]; modified: ReviewComment[] } {
   if (!opts.modifiedCommitOid || !opts.path) {
     return { original: [], modified: [] };
@@ -175,7 +163,7 @@ export function filterCommentsForDiffView(
     if (opts.activeSession && c.session !== opts.activeSession) continue;
     if (c.path !== opts.path) continue;
     if (c.commitOid === opts.modifiedCommitOid) {
-      if (c.side === "original") {
+      if (c.side === 'original') {
         original.push(c);
       } else {
         modified.push(c);
@@ -184,7 +172,7 @@ export function filterCommentsForDiffView(
       opts.originalCommitOid &&
       opts.originalCommitOid !== opts.modifiedCommitOid &&
       c.commitOid === opts.originalCommitOid &&
-      c.side !== "original"
+      c.side !== 'original'
     ) {
       original.push(c);
     }
@@ -206,27 +194,28 @@ function indexToLineCol(text: string, index: number): [number, number] {
 }
 
 function extractSpanText(content: string, comment: ReviewComment): string {
-  const lines = content.split("\n");
+  const lines = content.split('\n');
   const startIdx = comment.startLine - 1;
-  if (startIdx < 0 || startIdx >= lines.length) return "";
+  if (startIdx < 0 || startIdx >= lines.length) return '';
   const endIdx = Math.min(lines.length - 1, Math.max(startIdx, comment.endLine - 1));
   const out: string[] = [];
   for (let idx = startIdx; idx <= endIdx; idx++) {
     const line = lines[idx];
-    const colStart = idx === startIdx ? Math.max(0, Math.min(line.length, comment.startColumn - 1)) : 0;
+    const colStart =
+      idx === startIdx ? Math.max(0, Math.min(line.length, comment.startColumn - 1)) : 0;
     const colEnd =
       idx === endIdx
         ? Math.max(colStart, Math.min(line.length, comment.endColumn - 1))
         : line.length;
     out.push(line.slice(colStart, colEnd));
   }
-  return out.join("\n");
+  return out.join('\n');
 }
 
 function findClosestExactSpan(
   haystack: string,
   needle: string,
-  preferredStartLine: number,
+  preferredStartLine: number
 ): [number, number, number, number] | null {
   if (!needle) return null;
   let bestDist = Infinity;
@@ -250,11 +239,11 @@ function findClosestExactSpan(
 function findClosestTrimmedLinesSpan(
   haystack: string,
   needle: string,
-  preferredStartLine: number,
+  preferredStartLine: number
 ): [number, number, number, number] | null {
-  const needleLines = needle.split("\n").map((l) => l.trim());
+  const needleLines = needle.split('\n').map((l) => l.trim());
   if (!needleLines.length || needleLines.every((l) => !l)) return null;
-  const hayLines = haystack.split("\n");
+  const hayLines = haystack.split('\n');
   if (needleLines.length > hayLines.length) return null;
   let bestDist = Infinity;
   let best: [number, number, number, number] | null = null;
@@ -301,7 +290,7 @@ export function screenCommentForTarget(
   comment: ReviewComment,
   targetCommitOid: string,
   targetSession: string,
-  targetFileContent: string | null,
+  targetFileContent: string | null
 ): { kept: ReviewComment | null; outcome: RecollectCommentOutcome } {
   const oldSpan = formatReviewSpan(comment);
   const bodyPreview = comment.body.slice(0, 120);
@@ -314,16 +303,16 @@ export function screenCommentForTarget(
         path: comment.path,
         oldCommitOid: comment.commitOid,
         oldSpan,
-        status: "dropped",
-        reason: "File does not exist in target commit.",
+        status: 'dropped',
+        reason: 'File does not exist in target commit.',
         bodyPreview,
       },
     };
   }
 
-  const content = targetFileContent.replace(/\r\n/g, "\n");
-  const lines = content.split("\n");
-  const sel = comment.selectedText?.replace(/\r\n/g, "\n");
+  const content = targetFileContent.replace(/\r\n/g, '\n');
+  const lines = content.split('\n');
+  const sel = comment.selectedText?.replace(/\r\n/g, '\n');
 
   if (sel && sel.trim()) {
     const atOrig = extractSpanText(content, comment);
@@ -336,7 +325,7 @@ export function screenCommentForTarget(
           oldCommitOid: comment.commitOid,
           oldSpan,
           newSpan: oldSpan,
-          status: "unchanged",
+          status: 'unchanged',
           bodyPreview,
         },
       };
@@ -358,7 +347,7 @@ export function screenCommentForTarget(
         sc !== comment.startColumn ||
         el !== comment.endLine ||
         ec !== comment.endColumn;
-      const status: RecollectCommentStatus = moved ? "relocated" : "unchanged";
+      const status: RecollectCommentStatus = moved ? 'relocated' : 'unchanged';
       return {
         kept: {
           ...comment,
@@ -376,9 +365,7 @@ export function screenCommentForTarget(
           oldSpan,
           newSpan,
           status,
-          reason: moved
-            ? "Code span moved in target commit; relocated automatically."
-            : undefined,
+          reason: moved ? 'Code span moved in target commit; relocated automatically.' : undefined,
           bodyPreview,
         },
       };
@@ -391,8 +378,8 @@ export function screenCommentForTarget(
         path: comment.path,
         oldCommitOid: comment.commitOid,
         oldSpan,
-        status: "dropped",
-        reason: "Selected code excerpt no longer exists in target commit.",
+        status: 'dropped',
+        reason: 'Selected code excerpt no longer exists in target commit.',
         bodyPreview,
       },
     };
@@ -416,7 +403,7 @@ export function screenCommentForTarget(
         oldCommitOid: comment.commitOid,
         oldSpan,
         newSpan: formatReviewSpan(next),
-        status: "unchanged",
+        status: 'unchanged',
         bodyPreview,
       },
     };
@@ -429,7 +416,7 @@ export function screenCommentForTarget(
       path: comment.path,
       oldCommitOid: comment.commitOid,
       oldSpan,
-      status: "dropped",
+      status: 'dropped',
       reason: `Line span exceeds target file length (${lines.length} lines).`,
       bodyPreview,
     },

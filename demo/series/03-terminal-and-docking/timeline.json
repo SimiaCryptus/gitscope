@@ -65,11 +65,7 @@
         "badge": "Episode 3",
         "title": "Dockable Workspace & Terminal",
         "subtitle": "Customize split layouts, float panels, and run Git commands inside GitScope.",
-        "commands": [
-          "Columns / Float",
-          "Terminal",
-          "git log"
-        ],
+        "commands": ["Columns / Float", "Terminal", "git log"],
         "theme": "system"
       },
       "id": 1,

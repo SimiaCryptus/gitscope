@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -18,16 +18,16 @@ import {
   Sparkles,
   Trash2,
   X,
-} from "lucide-react";
-import { Code } from "./Editor";
+} from 'lucide-react';
+import { Code } from './Editor';
 import {
   DockWorkspace,
   type DockLayoutPreset,
   type DockPanelConfig,
   type LayoutNode,
-} from "./DockWorkspace";
-import { rpc, rpcCancelable } from "./store";
-import { normalizeReviewSessionName } from "./review";
+} from './DockWorkspace';
+import { rpc, rpcCancelable } from './store';
+import { normalizeReviewSessionName } from './review';
 import type {
   RecollectReviewReport,
   RecollectReviewResponse,
@@ -35,7 +35,7 @@ import type {
   ReviewData,
   ReviewSessionSummary,
   Snapshot,
-} from "./types";
+} from './types';
 
 interface ReviewTabProps {
   snapshot: Snapshot;
@@ -55,74 +55,74 @@ interface ReviewTabProps {
 
 function createDefaultReviewLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "rv-root-row",
-    direction: "row",
+    type: 'split',
+    id: 'rv-root-row',
+    direction: 'row',
     ratio: 0.22,
-    a: { type: "panel", id: "sessions" },
+    a: { type: 'panel', id: 'sessions' },
     b: {
-      type: "split",
-      id: "rv-main-row",
-      direction: "row",
+      type: 'split',
+      id: 'rv-main-row',
+      direction: 'row',
       ratio: 0.42,
-      a: { type: "panel", id: "comments" },
-      b: { type: "panel", id: "preview" },
+      a: { type: 'panel', id: 'comments' },
+      b: { type: 'panel', id: 'preview' },
     },
   };
 }
 
 function createSplitReviewLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "rv-split-outer",
-    direction: "row",
+    type: 'split',
+    id: 'rv-split-outer',
+    direction: 'row',
     ratio: 0.24,
-    a: { type: "panel", id: "sessions" },
+    a: { type: 'panel', id: 'sessions' },
     b: {
-      type: "split",
-      id: "rv-split-inner",
-      direction: "column",
+      type: 'split',
+      id: 'rv-split-inner',
+      direction: 'column',
       ratio: 0.45,
-      a: { type: "panel", id: "comments" },
-      b: { type: "panel", id: "preview" },
+      a: { type: 'panel', id: 'comments' },
+      b: { type: 'panel', id: 'preview' },
     },
   };
 }
 
 function createStackedReviewLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "rv-stack-outer",
-    direction: "column",
+    type: 'split',
+    id: 'rv-stack-outer',
+    direction: 'column',
     ratio: 0.26,
-    a: { type: "panel", id: "sessions" },
+    a: { type: 'panel', id: 'sessions' },
     b: {
-      type: "split",
-      id: "rv-stack-inner",
-      direction: "column",
+      type: 'split',
+      id: 'rv-stack-inner',
+      direction: 'column',
       ratio: 0.48,
-      a: { type: "panel", id: "comments" },
-      b: { type: "panel", id: "preview" },
+      a: { type: 'panel', id: 'comments' },
+      b: { type: 'panel', id: 'preview' },
     },
   };
 }
 
 const reviewPresets: DockLayoutPreset[] = [
   {
-    label: "Default",
-    title: "Three-column review layout",
+    label: 'Default',
+    title: 'Three-column review layout',
     icon: <Columns3 size={13} />,
     layout: createDefaultReviewLayout,
   },
   {
-    label: "Split",
-    title: "Sidebar + stacked comments & code view",
+    label: 'Split',
+    title: 'Sidebar + stacked comments & code view',
     icon: <PanelLeft size={13} />,
     layout: createSplitReviewLayout,
   },
   {
-    label: "Stacked",
-    title: "Stacked layout",
+    label: 'Stacked',
+    title: 'Stacked layout',
     icon: <Rows3 size={13} />,
     layout: createStackedReviewLayout,
   },
@@ -144,16 +144,16 @@ export function ReviewTab({
   onToast,
 }: ReviewTabProps) {
   const [selectedSession, setSelectedSession] = useState<string>(
-    () => activeReviewSession || reviewSessions[0]?.name || "",
+    () => activeReviewSession || reviewSessions[0]?.name || ''
   );
-  const [commitFilter, setCommitFilter] = useState<string>("");
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [selectedCommentId, setSelectedCommentId] = useState<string>("");
+  const [commitFilter, setCommitFilter] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedCommentId, setSelectedCommentId] = useState<string>('');
   const [scrollTick, setScrollTick] = useState<number>(0);
 
   // Inline edit state for comment list
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState<string>("");
+  const [editDraft, setEditDraft] = useState<string>('');
   const [editBusy, setEditBusy] = useState(false);
 
   // Code preview state for the selected comment's file
@@ -167,42 +167,31 @@ export function ReviewTab({
   }>({
     loading: false,
     exists: false,
-    content: "",
-    path: "",
-    commitOid: "",
+    content: '',
+    path: '',
+    commitOid: '',
   });
 
   // Recollect panel state
   const [showRecollect, setShowRecollect] = useState(false);
-  const [recollectMode, setRecollectMode] = useState<"in-place" | "fork">(
-    "in-place",
-  );
-  const [targetCommit, setTargetCommit] = useState<string>(
-    snapshot.head || "HEAD",
-  );
-  const [forkName, setForkName] = useState<string>("");
+  const [recollectMode, setRecollectMode] = useState<'in-place' | 'fork'>('in-place');
+  const [targetCommit, setTargetCommit] = useState<string>(snapshot.head || 'HEAD');
+  const [forkName, setForkName] = useState<string>('');
   const [recollectBusy, setRecollectBusy] = useState(false);
-  const [recollectError, setRecollectError] = useState("");
-  const [recollectReport, setRecollectReport] =
-    useState<RecollectReviewReport | null>(null);
+  const [recollectError, setRecollectError] = useState('');
+  const [recollectReport, setRecollectReport] = useState<RecollectReviewReport | null>(null);
 
   // Keep selectedSession valid as reviewSessions change
   useEffect(() => {
-    if (
-      selectedSession &&
-      reviewSessions.some((s) => s.name === selectedSession)
-    ) {
+    if (selectedSession && reviewSessions.some((s) => s.name === selectedSession)) {
       return;
     }
-    if (
-      activeReviewSession &&
-      reviewSessions.some((s) => s.name === activeReviewSession)
-    ) {
+    if (activeReviewSession && reviewSessions.some((s) => s.name === activeReviewSession)) {
       setSelectedSession(activeReviewSession);
     } else if (reviewSessions.length > 0) {
       setSelectedSession(reviewSessions[0].name);
     } else {
-      setSelectedSession("");
+      setSelectedSession('');
     }
   }, [reviewSessions, activeReviewSession, selectedSession]);
 
@@ -217,7 +206,7 @@ export function ReviewTab({
     const map = new Map<string, { subject: string; author: string }>();
     for (const c of snapshot.commits) {
       map.set(c.oid, {
-        subject: c.message.split("\n")[0] || "(no subject)",
+        subject: c.message.split('\n')[0] || '(no subject)',
         author: c.author,
       });
     }
@@ -245,16 +234,14 @@ export function ReviewTab({
     return map;
   }, [reviewSessions, reviewComments]);
 
-  const currentMeta = selectedSession
-    ? sessionMeta.get(selectedSession)
-    : undefined;
+  const currentMeta = selectedSession ? sessionMeta.get(selectedSession) : undefined;
 
   const sessionCommits = useMemo(() => {
     if (!currentMeta) return [];
     return Array.from(currentMeta.commits.entries()).map(([oid, count]) => ({
       oid,
       count,
-      subject: commitLookup.get(oid)?.subject || "(commit outside history window)",
+      subject: commitLookup.get(oid)?.subject || '(commit outside history window)',
     }));
   }, [currentMeta, commitLookup]);
 
@@ -265,8 +252,7 @@ export function ReviewTab({
       if (c.session !== selectedSession) return false;
       if (commitFilter && c.commitOid !== commitFilter) return false;
       if (q) {
-        const hay =
-          `${c.path}\n${c.body}\n${c.author}\n${c.selectedText || ""}`.toLowerCase();
+        const hay = `${c.path}\n${c.body}\n${c.author}\n${c.selectedText || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -288,17 +274,14 @@ export function ReviewTab({
       .map(([path, items]) => ({
         path,
         comments: [...items].sort(
-          (a, b) => a.startLine - b.startLine || a.startColumn - b.startColumn,
+          (a, b) => a.startLine - b.startLine || a.startColumn - b.startColumn
         ),
       }));
   }, [filteredComments]);
 
   const selectedComment = useMemo(() => {
     if (!filteredComments.length) return null;
-    return (
-      filteredComments.find((c) => c.id === selectedCommentId) ||
-      filteredComments[0]
-    );
+    return filteredComments.find((c) => c.id === selectedCommentId) || filteredComments[0];
   }, [filteredComments, selectedCommentId]);
 
   // Comments visible in the preview pane for the selected comment's file & commit
@@ -308,7 +291,7 @@ export function ReviewTab({
       (c) =>
         c.session === selectedComment.session &&
         c.commitOid === selectedComment.commitOid &&
-        c.path === selectedComment.path,
+        c.path === selectedComment.path
     );
   }, [reviewComments, selectedComment]);
 
@@ -318,9 +301,9 @@ export function ReviewTab({
       setPreviewState({
         loading: false,
         exists: false,
-        content: "",
-        path: "",
-        commitOid: "",
+        content: '',
+        path: '',
+        commitOid: '',
       });
       return;
     }
@@ -335,9 +318,9 @@ export function ReviewTab({
       error: undefined,
     }));
     const req = rpcCancelable<{ exists: boolean; content: string }>(
-      "fileAtCommit",
+      'fileAtCommit',
       targetPath,
-      targetOid,
+      targetOid
     );
     req.promise
       .then((res) => {
@@ -345,7 +328,7 @@ export function ReviewTab({
         setPreviewState({
           loading: false,
           exists: res.exists,
-          content: res.content || "",
+          content: res.content || '',
           path: targetPath,
           commitOid: targetOid,
         });
@@ -355,7 +338,7 @@ export function ReviewTab({
         setPreviewState({
           loading: false,
           exists: false,
-          content: "",
+          content: '',
           path: targetPath,
           commitOid: targetOid,
           error: err?.message || String(err),
@@ -369,26 +352,24 @@ export function ReviewTab({
 
   async function runRecollect(dryRun: boolean) {
     if (!selectedSession) return;
-    setRecollectError("");
+    setRecollectError('');
     let normalizedFork: string | undefined;
-    if (recollectMode === "fork") {
+    if (recollectMode === 'fork') {
       try {
         normalizedFork = normalizeReviewSessionName(forkName);
       } catch (e: any) {
-        setRecollectError(e?.message || "Enter a valid name for the forked review.");
+        setRecollectError(e?.message || 'Enter a valid name for the forked review.');
         return;
       }
       if (normalizedFork === selectedSession) {
-        setRecollectError(
-          "Fork session name must differ from the source session name.",
-        );
+        setRecollectError('Fork session name must differ from the source session name.');
         return;
       }
     }
-    const rev = targetCommit.trim() || snapshot.head || "HEAD";
+    const rev = targetCommit.trim() || snapshot.head || 'HEAD';
     setRecollectBusy(true);
     try {
-      const res = await rpc<RecollectReviewResponse>("recollectReview", {
+      const res = await rpc<RecollectReviewResponse>('recollectReview', {
         session: selectedSession,
         targetCommitOid: rev,
         forkSession: normalizedFork,
@@ -397,16 +378,16 @@ export function ReviewTab({
       setRecollectReport(res.report);
       if (!dryRun) {
         onUpdateReviewData(res.reviewData);
-        setCommitFilter("");
+        setCommitFilter('');
         if (res.report.forked) {
           setSelectedSession(res.report.targetSession);
-          setForkName("");
+          setForkName('');
           onToast?.(
-            `Forked "${res.report.sourceSession}" -> "${res.report.targetSession}" on ${res.report.targetCommitOid.slice(0, 7)} (${res.report.keptCount} kept, ${res.report.droppedCount} dropped).`,
+            `Forked "${res.report.sourceSession}" -> "${res.report.targetSession}" on ${res.report.targetCommitOid.slice(0, 7)} (${res.report.keptCount} kept, ${res.report.droppedCount} dropped).`
           );
         } else {
           onToast?.(
-            `Consolidated "${res.report.sourceSession}" onto ${res.report.targetCommitOid.slice(0, 7)} (${res.report.keptCount} kept, ${res.report.droppedCount} dropped).`,
+            `Consolidated "${res.report.sourceSession}" onto ${res.report.targetCommitOid.slice(0, 7)} (${res.report.keptCount} kept, ${res.report.droppedCount} dropped).`
           );
         }
       }
@@ -430,14 +411,14 @@ export function ReviewTab({
 
   const panels: DockPanelConfig[] = [
     {
-      id: "sessions",
-      title: "Reviews",
+      id: 'sessions',
+      title: 'Reviews',
       icon: <MessageSquareText size={15} />,
       headerExtra: (
         <div className="review-dock-header-extra">
           <span className="muted">
             {reviewSessions.length} session
-            {reviewSessions.length === 1 ? "" : "s"}
+            {reviewSessions.length === 1 ? '' : 's'}
           </span>
           <button
             type="button"
@@ -459,9 +440,8 @@ export function ReviewTab({
               <div className="review-tab-empty-sidebar">
                 <p>No existing reviews found in this repository.</p>
                 <p className="muted">
-                  Reviews are stored in Git notes under{" "}
-                  <code>refs/notes/review/*.json</code>. Create one from the
-                  History view, <code>git review start</code>, or{" "}
+                  Reviews are stored in Git notes under <code>refs/notes/review/*.json</code>.
+                  Create one from the History view, <code>git review start</code>, or{' '}
                   <code>git chat review</code>.
                 </p>
               </div>
@@ -475,15 +455,13 @@ export function ReviewTab({
                   <button
                     key={rs.name}
                     type="button"
-                    className={
-                      "review-tab-session-item " + (isSelected ? "active" : "")
-                    }
+                    className={'review-tab-session-item ' + (isSelected ? 'active' : '')}
                     onClick={() => {
                       setSelectedSession(rs.name);
-                      setCommitFilter("");
-                      setSelectedCommentId("");
+                      setCommitFilter('');
+                      setSelectedCommentId('');
                       setRecollectReport(null);
-                      setRecollectError("");
+                      setRecollectError('');
                     }}
                   >
                     <div className="review-tab-session-item-top">
@@ -493,11 +471,11 @@ export function ReviewTab({
                     <div className="review-tab-session-item-meta">
                       <span>
                         {rs.commentCount} comment
-                        {rs.commentCount === 1 ? "" : "s"}
+                        {rs.commentCount === 1 ? '' : 's'}
                       </span>
                       <span>·</span>
                       <span>
-                        {commitCount} commit{commitCount === 1 ? "" : "s"}
+                        {commitCount} commit{commitCount === 1 ? '' : 's'}
                       </span>
                     </div>
                   </button>
@@ -516,9 +494,7 @@ export function ReviewTab({
                     onChatAboutReview(
                       selectedSession,
                       commitFilter ||
-                        (sessionCommits.length === 1
-                          ? sessionCommits[0].oid
-                          : undefined),
+                        (sessionCommits.length === 1 ? sessionCommits[0].oid : undefined)
                     )
                   }
                 >
@@ -528,12 +504,10 @@ export function ReviewTab({
               )}
               <button
                 type="button"
-                className={
-                  "secondary small " + (showRecollect ? "active" : "")
-                }
+                className={'secondary small ' + (showRecollect ? 'active' : '')}
                 onClick={() => {
                   setShowRecollect((v) => !v);
-                  setRecollectError("");
+                  setRecollectError('');
                 }}
               >
                 <Layers size={14} />
@@ -548,15 +522,11 @@ export function ReviewTab({
                     onToast?.(`Ended active review “${selectedSession}”.`);
                   } else {
                     onActivateSession(selectedSession);
-                    onToast?.(
-                      `Activated “${selectedSession}” for commenting in History.`,
-                    );
+                    onToast?.(`Activated “${selectedSession}” for commenting in History.`);
                   }
                 }}
               >
-                {activeReviewSession === selectedSession
-                  ? "Deactivate"
-                  : "Activate"}
+                {activeReviewSession === selectedSession ? 'Deactivate' : 'Activate'}
               </button>
             </div>
           )}
@@ -564,8 +534,8 @@ export function ReviewTab({
       ),
     },
     {
-      id: "comments",
-      title: selectedSession ? `Comments · ${selectedSession}` : "Comments",
+      id: 'comments',
+      title: selectedSession ? `Comments · ${selectedSession}` : 'Comments',
       icon: <Layers size={15} />,
       headerExtra: selectedSession ? (
         <span className="muted">
@@ -577,15 +547,14 @@ export function ReviewTab({
           <MessageSquareText size={32} />
           <h2>Inspect existing code reviews</h2>
           <p className="muted">
-            Select a review session to inspect comments across commits, verify
-            or edit findings, consolidate or fork a review onto a target commit,
-            or open an AI review chat.
+            Select a review session to inspect comments across commits, verify or edit findings,
+            consolidate or fork a review onto a target commit, or open an AI review chat.
           </p>
           {isServerMode && onChatAboutReview && (
             <button
               type="button"
               className="primary"
-              onClick={() => onChatAboutReview("", snapshot.head || undefined)}
+              onClick={() => onChatAboutReview('', snapshot.head || undefined)}
             >
               <Sparkles size={15} />
               Open `git chat review`
@@ -600,14 +569,12 @@ export function ReviewTab({
               <div className="review-recollect-head">
                 <div>
                   <strong>
-                    <Layers size={14} /> Recollect “{selectedSession}” onto a
-                    target commit
+                    <Layers size={14} /> Recollect “{selectedSession}” onto a target commit
                   </strong>
                   <p className="muted">
-                    Every comment is screened against the target commit&apos;s
-                    files: matching spans are kept, shifted code is
-                    automatically relocated, and removed/inapplicable comments
-                    are dropped.
+                    Every comment is screened against the target commit&apos;s files: matching spans
+                    are kept, shifted code is automatically relocated, and removed/inapplicable
+                    comments are dropped.
                   </p>
                 </div>
                 <button
@@ -624,16 +591,15 @@ export function ReviewTab({
                 <div className="review-recollect-mode-toggle">
                   <label
                     className={
-                      "review-mode-option " +
-                      (recollectMode === "in-place" ? "selected" : "")
+                      'review-mode-option ' + (recollectMode === 'in-place' ? 'selected' : '')
                     }
                   >
                     <input
                       type="radio"
                       name="recollectMode"
-                      checked={recollectMode === "in-place"}
+                      checked={recollectMode === 'in-place'}
                       onChange={() => {
-                        setRecollectMode("in-place");
+                        setRecollectMode('in-place');
                         setRecollectReport(null);
                       }}
                     />
@@ -642,23 +608,19 @@ export function ReviewTab({
                         <Layers size={13} /> Consolidate in-place
                       </b>
                       <span>
-                        Replaces/removes notes on other commits in{" "}
-                        <code>{selectedSession}</code>.
+                        Replaces/removes notes on other commits in <code>{selectedSession}</code>.
                       </span>
                     </div>
                   </label>
                   <label
-                    className={
-                      "review-mode-option " +
-                      (recollectMode === "fork" ? "selected" : "")
-                    }
+                    className={'review-mode-option ' + (recollectMode === 'fork' ? 'selected' : '')}
                   >
                     <input
                       type="radio"
                       name="recollectMode"
-                      checked={recollectMode === "fork"}
+                      checked={recollectMode === 'fork'}
                       onChange={() => {
-                        setRecollectMode("fork");
+                        setRecollectMode('fork');
                         setRecollectReport(null);
                         if (!forkName) {
                           setForkName(`${selectedSession}-recollected`);
@@ -670,8 +632,8 @@ export function ReviewTab({
                         <GitFork size={13} /> Fork review
                       </b>
                       <span>
-                        Creates a new review session on the target commit;
-                        preserves <code>{selectedSession}</code> untouched.
+                        Creates a new review session on the target commit; preserves{' '}
+                        <code>{selectedSession}</code> untouched.
                       </span>
                     </div>
                   </label>
@@ -687,9 +649,7 @@ export function ReviewTab({
                       placeholder="HEAD or commit OID"
                     />
                     <datalist id="review-recollect-commits">
-                      <option value="HEAD">
-                        HEAD ({snapshot.head.slice(0, 7)})
-                      </option>
+                      <option value="HEAD">HEAD ({snapshot.head.slice(0, 7)})</option>
                       {snapshot.branches.map((b) => (
                         <option key={`br-${b.name}`} value={b.name}>
                           branch {b.name} ({b.oid.slice(0, 7)})
@@ -697,13 +657,13 @@ export function ReviewTab({
                       ))}
                       {snapshot.commits.slice(0, 40).map((c) => (
                         <option key={c.oid} value={c.oid}>
-                          {c.oid.slice(0, 7)} — {c.message.split("\n")[0]}
+                          {c.oid.slice(0, 7)} — {c.message.split('\n')[0]}
                         </option>
                       ))}
                     </datalist>
                   </label>
 
-                  {recollectMode === "fork" && (
+                  {recollectMode === 'fork' && (
                     <label>
                       New forked review session name
                       <input
@@ -736,14 +696,12 @@ export function ReviewTab({
                     >
                       {recollectBusy ? (
                         <LoaderCircle size={13} className="spin" />
-                      ) : recollectMode === "fork" ? (
+                      ) : recollectMode === 'fork' ? (
                         <GitFork size={13} />
                       ) : (
                         <Check size={13} />
                       )}
-                      {recollectMode === "fork"
-                        ? "Fork onto commit"
-                        : "Consolidate in-place"}
+                      {recollectMode === 'fork' ? 'Fork onto commit' : 'Consolidate in-place'}
                     </button>
                   </div>
                 </div>
@@ -759,14 +717,9 @@ export function ReviewTab({
               {recollectReport && (
                 <div className="review-recollect-report">
                   <div className="review-recollect-summary">
-                    <span className="pill">
-                      {recollectReport.dryRun ? "Preview" : "Applied"}
-                    </span>
+                    <span className="pill">{recollectReport.dryRun ? 'Preview' : 'Applied'}</span>
                     <span>
-                      Target:{" "}
-                      <code>
-                        {recollectReport.targetCommitOid.slice(0, 10)}
-                      </code>
+                      Target: <code>{recollectReport.targetCommitOid.slice(0, 10)}</code>
                     </span>
                     <span className="review-stat keep">
                       {recollectReport.unchangedCount} unchanged
@@ -774,47 +727,35 @@ export function ReviewTab({
                     <span className="review-stat move">
                       {recollectReport.relocatedCount} relocated
                     </span>
-                    <span className="review-stat drop">
-                      {recollectReport.droppedCount} dropped
-                    </span>
+                    <span className="review-stat drop">{recollectReport.droppedCount} dropped</span>
                     {recollectReport.removedNoteCommits.length > 0 && (
                       <span className="muted">
-                        {recollectReport.dryRun ? "Will remove" : "Removed"}{" "}
-                        notes from{" "}
+                        {recollectReport.dryRun ? 'Will remove' : 'Removed'} notes from{' '}
                         {recollectReport.removedNoteCommits.length} other commit
-                        {recollectReport.removedNoteCommits.length === 1
-                          ? ""
-                          : "s"}
+                        {recollectReport.removedNoteCommits.length === 1 ? '' : 's'}
                       </span>
                     )}
                   </div>
                   {recollectReport.outcomes.length > 0 && (
                     <div className="review-recollect-outcomes">
                       {recollectReport.outcomes.map((o) => (
-                        <div
-                          key={o.commentId}
-                          className={`review-outcome-row ${o.status}`}
-                        >
+                        <div key={o.commentId} className={`review-outcome-row ${o.status}`}>
                           <span className={`review-outcome-badge ${o.status}`}>
-                            {o.status === "unchanged"
-                              ? "KEEP"
-                              : o.status === "relocated"
-                                ? "MOVED"
-                                : "DROP"}
+                            {o.status === 'unchanged'
+                              ? 'KEEP'
+                              : o.status === 'relocated'
+                                ? 'MOVED'
+                                : 'DROP'}
                           </span>
                           <code>{o.path}</code>
                           <code className="muted">
-                            {o.status === "relocated" && o.newSpan
+                            {o.status === 'relocated' && o.newSpan
                               ? `${o.oldSpan} → ${o.newSpan}`
                               : o.newSpan || o.oldSpan}
                           </code>
-                          <span className="review-outcome-body">
-                            {o.bodyPreview}
-                          </span>
+                          <span className="review-outcome-body">{o.bodyPreview}</span>
                           {o.reason && (
-                            <span className="review-outcome-reason muted">
-                              {o.reason}
-                            </span>
+                            <span className="review-outcome-reason muted">{o.reason}</span>
                           )}
                         </div>
                       ))}
@@ -830,10 +771,8 @@ export function ReviewTab({
             <div className="review-commit-chips">
               <button
                 type="button"
-                className={
-                  "review-commit-chip " + (!commitFilter ? "active" : "")
-                }
-                onClick={() => setCommitFilter("")}
+                className={'review-commit-chip ' + (!commitFilter ? 'active' : '')}
+                onClick={() => setCommitFilter('')}
               >
                 All commits ({currentMeta?.total || 0})
               </button>
@@ -841,14 +780,9 @@ export function ReviewTab({
                 <button
                   key={sc.oid}
                   type="button"
-                  className={
-                    "review-commit-chip " +
-                    (commitFilter === sc.oid ? "active" : "")
-                  }
+                  className={'review-commit-chip ' + (commitFilter === sc.oid ? 'active' : '')}
                   title={`${sc.oid} — ${sc.subject}`}
-                  onClick={() =>
-                    setCommitFilter(commitFilter === sc.oid ? "" : sc.oid)
-                  }
+                  onClick={() => setCommitFilter(commitFilter === sc.oid ? '' : sc.oid)}
                 >
                   <GitCommitHorizontal size={12} />
                   <code>{sc.oid.slice(0, 7)}</code>
@@ -878,9 +812,7 @@ export function ReviewTab({
                   <div className="review-file-group-header">
                     <FileCode2 size={13} />
                     <code>{group.path}</code>
-                    <span className="review-file-group-count">
-                      {group.comments.length}
-                    </span>
+                    <span className="review-file-group-count">{group.comments.length}</span>
                   </div>
                   <div className="review-file-group-items">
                     {group.comments.map((c) => {
@@ -890,8 +822,7 @@ export function ReviewTab({
                         <div
                           key={c.id}
                           className={
-                            "review-tab-comment-card streamlined " +
-                            (isSelected ? "selected" : "")
+                            'review-tab-comment-card streamlined ' + (isSelected ? 'selected' : '')
                           }
                           onClick={() => {
                             setSelectedCommentId(c.id);
@@ -938,9 +869,7 @@ export function ReviewTab({
                             </div>
                           ) : (
                             <div className="review-tab-comment-row">
-                              <div className="review-tab-comment-body">
-                                {c.body}
-                              </div>
+                              <div className="review-tab-comment-body">{c.body}</div>
                               <div
                                 className="review-tab-comment-actions"
                                 onClick={(e) => e.stopPropagation()}
@@ -979,14 +908,12 @@ export function ReviewTab({
       ),
     },
     {
-      id: "preview",
-      title: "Code view",
+      id: 'preview',
+      title: 'Code view',
       icon: <FileCode2 size={15} />,
       headerExtra: selectedComment ? (
         <div className="review-dock-header-extra">
-          <code className="review-dock-preview-path">
-            {selectedComment.path}
-          </code>
+          <code className="review-dock-preview-path">{selectedComment.path}</code>
           <span className="muted">@</span>
           <code>{selectedComment.commitOid.slice(0, 7)}</code>
           <button
@@ -1018,8 +945,8 @@ export function ReviewTab({
                 </div>
               ) : !previewState.exists ? (
                 <div className="review-tab-empty-preview muted">
-                  File <code>{selectedComment.path}</code> does not exist at
-                  commit <code>{selectedComment.commitOid.slice(0, 7)}</code>.
+                  File <code>{selectedComment.path}</code> does not exist at commit{' '}
+                  <code>{selectedComment.commitOid.slice(0, 7)}</code>.
                 </div>
               ) : (
                 <Code

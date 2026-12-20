@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -25,25 +25,17 @@ import {
   Search,
   Trash2,
   X,
-} from "lucide-react";
+} from 'lucide-react';
 import {
   DockWorkspace,
   type DockLayoutPreset,
   type DockPanelConfig,
   type LayoutNode,
-} from "./DockWorkspace";
-import {
-  buildRemoteCommitUrl,
-  loadCustomProviderRules,
-  matchRemoteUrl,
-} from "./remoteProviders";
-import { deriveSubmodulePathFromUrl } from "./submodules";
-import {
-  fetchGitHubSnapshot,
-  type GitHubRepoEntry,
-  type GitHubSnapshot,
-} from "./githubApi";
-import { rpc } from "./store";
+} from './DockWorkspace';
+import { buildRemoteCommitUrl, loadCustomProviderRules, matchRemoteUrl } from './remoteProviders';
+import { deriveSubmodulePathFromUrl } from './submodules';
+import { fetchGitHubSnapshot, type GitHubRepoEntry, type GitHubSnapshot } from './githubApi';
+import { rpc } from './store';
 import type {
   GitSubmoduleInfo,
   GitSubmodulesSnapshot,
@@ -51,40 +43,40 @@ import type {
   SubmoduleAncestorInfo,
   SubmoduleLogSnapshot,
   SubmoduleStatusKind,
-} from "./types";
+} from './types';
 
 function createDefaultSubmodulesLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "sub-root-row",
-    direction: "row",
+    type: 'split',
+    id: 'sub-root-row',
+    direction: 'row',
     ratio: 0.36,
-    a: { type: "panel", id: "submodules-list" },
-    b: { type: "panel", id: "submodules-detail" },
+    a: { type: 'panel', id: 'submodules-list' },
+    b: { type: 'panel', id: 'submodules-detail' },
   };
 }
 
 function createStackedSubmodulesLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "sub-stack-col",
-    direction: "column",
+    type: 'split',
+    id: 'sub-stack-col',
+    direction: 'column',
     ratio: 0.4,
-    a: { type: "panel", id: "submodules-list" },
-    b: { type: "panel", id: "submodules-detail" },
+    a: { type: 'panel', id: 'submodules-list' },
+    b: { type: 'panel', id: 'submodules-detail' },
   };
 }
 
 const submodulesPresets: DockLayoutPreset[] = [
   {
-    label: "Default",
-    title: "Side-by-side submodules list and inspector",
+    label: 'Default',
+    title: 'Side-by-side submodules list and inspector',
     icon: <Columns2 size={13} />,
     layout: createDefaultSubmodulesLayout,
   },
   {
-    label: "Stacked",
-    title: "Stacked submodules list and inspector",
+    label: 'Stacked',
+    title: 'Stacked submodules list and inspector',
     icon: <Rows2 size={13} />,
     layout: createStackedSubmodulesLayout,
   },
@@ -92,48 +84,48 @@ const submodulesPresets: DockLayoutPreset[] = [
 
 function statusLabel(status: SubmoduleStatusKind): string {
   switch (status) {
-    case "clean":
-      return "Clean";
-    case "uninitialized":
-      return "Uninitialized";
-    case "modified":
-      return "Modified OID";
-    case "dirty":
-      return "Dirty";
-    case "missing-gitlink":
-      return "Uncommitted";
-    case "untracked-gitlink":
-      return "Untracked gitlink";
+    case 'clean':
+      return 'Clean';
+    case 'uninitialized':
+      return 'Uninitialized';
+    case 'modified':
+      return 'Modified OID';
+    case 'dirty':
+      return 'Dirty';
+    case 'missing-gitlink':
+      return 'Uncommitted';
+    case 'untracked-gitlink':
+      return 'Untracked gitlink';
   }
 }
 
 function statusDescription(sm: GitSubmoduleInfo): string {
   switch (sm.status) {
-    case "clean":
-      return "Submodule is initialized and checked out at the exact commit recorded in HEAD.";
-    case "uninitialized":
-      return "Submodule is declared in the repository but not yet cloned locally.";
-    case "modified":
-      return "Checked-out commit inside the submodule differs from the gitlink recorded in HEAD.";
-    case "dirty":
-      return "Submodule working directory has uncommitted local changes.";
-    case "missing-gitlink":
-      return "Listed in .gitmodules, but not yet recorded as a 160000 gitlink commit in HEAD.";
-    case "untracked-gitlink":
-      return "Gitlink exists in HEAD tree, but no matching entry was found in .gitmodules.";
+    case 'clean':
+      return 'Submodule is initialized and checked out at the exact commit recorded in HEAD.';
+    case 'uninitialized':
+      return 'Submodule is declared in the repository but not yet cloned locally.';
+    case 'modified':
+      return 'Checked-out commit inside the submodule differs from the gitlink recorded in HEAD.';
+    case 'dirty':
+      return 'Submodule working directory has uncommitted local changes.';
+    case 'missing-gitlink':
+      return 'Listed in .gitmodules, but not yet recorded as a 160000 gitlink commit in HEAD.';
+    case 'untracked-gitlink':
+      return 'Gitlink exists in HEAD tree, but no matching entry was found in .gitmodules.';
   }
 }
 
 function formatCommitTime(epochSeconds: number): string {
-  if (!epochSeconds) return "";
+  if (!epochSeconds) return '';
   try {
     return new Date(epochSeconds * 1000).toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
     });
   } catch {
-    return "";
+    return '';
   }
 }
 
@@ -149,7 +141,7 @@ interface SubmodulesProps {
 export function Submodules({
   snapshot,
   isServerMode,
-  proxyBase = "/git",
+  proxyBase = '/git',
   onRefreshRepo,
   onSwitchRepo,
   onToast,
@@ -157,26 +149,26 @@ export function Submodules({
   const [subSnap, setSubSnap] = useState<GitSubmodulesSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [selectedKey, setSelectedKey] = useState<string>("");
-  const [copiedId, setCopiedId] = useState("");
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [selectedKey, setSelectedKey] = useState<string>('');
+  const [copiedId, setCopiedId] = useState('');
   const [recursiveMode, setRecursiveMode] = useState(true);
 
   // Add submodule form
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newUrl, setNewUrl] = useState("");
-  const [newPath, setNewPath] = useState("");
-  const [newBranch, setNewBranch] = useState("");
+  const [newUrl, setNewUrl] = useState('');
+  const [newPath, setNewPath] = useState('');
+  const [newBranch, setNewBranch] = useState('');
   const [newShallow, setNewShallow] = useState(true);
   const [newCloneNow, setNewCloneNow] = useState(true);
 
   // Edit submodule form
   const [editing, setEditing] = useState(false);
-  const [editUrl, setEditUrl] = useState("");
-  const [editBranch, setEditBranch] = useState("");
-  const [editUpdate, setEditUpdate] = useState("");
-  const [editIgnore, setEditIgnore] = useState("");
+  const [editUrl, setEditUrl] = useState('');
+  const [editBranch, setEditBranch] = useState('');
+  const [editUpdate, setEditUpdate] = useState('');
+  const [editIgnore, setEditIgnore] = useState('');
   const [editShallow, setEditShallow] = useState(false);
 
   // Submodule commit log
@@ -211,13 +203,13 @@ export function Submodules({
 
   async function loadSubmodules() {
     setLoading(true);
-    setError("");
+    setError('');
     try {
-      const data = await rpc<GitSubmodulesSnapshot>("listSubmodules");
+      const data = await rpc<GitSubmodulesSnapshot>('listSubmodules');
       setSubSnap(data);
       setSelectedKey((prev) => {
         if (prev && data.submodules.some((s) => s.fullPath === prev)) return prev;
-        return data.submodules[0]?.fullPath || "";
+        return data.submodules[0]?.fullPath || '';
       });
     } catch (e: any) {
       setError(e?.message || String(e));
@@ -235,12 +227,9 @@ export function Submodules({
   // Order ancestors outermost -> immediate parent for breadcrumb display
   const orderedAncestors = useMemo(
     () => [...ancestors].sort((a, b) => b.depth - a.depth),
-    [ancestors],
+    [ancestors]
   );
-  const immediateParent = useMemo(
-    () => ancestors.find((a) => a.depth === 1) || null,
-    [ancestors],
-  );
+  const immediateParent = useMemo(() => ancestors.find((a) => a.depth === 1) || null, [ancestors]);
 
   const filteredSubmodules = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -250,15 +239,15 @@ export function Submodules({
         sm.name,
         sm.path,
         sm.fullPath,
-        sm.parentPath || "",
+        sm.parentPath || '',
         sm.url,
-        sm.resolvedUrl || "",
-        sm.branch || "",
+        sm.resolvedUrl || '',
+        sm.branch || '',
         sm.status,
-        sm.recordedOid || "",
-        sm.checkedOutOid || "",
+        sm.recordedOid || '',
+        sm.checkedOutOid || '',
       ]
-        .join(" ")
+        .join(' ')
         .toLowerCase();
       return hay.includes(q);
     });
@@ -266,9 +255,7 @@ export function Submodules({
 
   const selected = useMemo(() => {
     if (!submodules.length) return null;
-    return (
-      submodules.find((s) => s.fullPath === selectedKey) || submodules[0]
-    );
+    return submodules.find((s) => s.fullPath === selectedKey) || submodules[0];
   }, [submodules, selectedKey]);
 
   useEffect(() => {
@@ -278,9 +265,9 @@ export function Submodules({
       return;
     }
     setEditUrl(selected.url);
-    setEditBranch(selected.branch || "");
-    setEditUpdate(selected.update || "");
-    setEditIgnore(selected.ignore || "");
+    setEditBranch(selected.branch || '');
+    setEditUpdate(selected.update || '');
+    setEditIgnore(selected.ignore || '');
     setEditShallow(Boolean(selected.shallow));
     setEditing(false);
 
@@ -290,7 +277,7 @@ export function Submodules({
     }
     let active = true;
     setLogLoading(true);
-    rpc<SubmoduleLogSnapshot>("submoduleLog", selected.fullPath, 15)
+    rpc<SubmoduleLogSnapshot>('submoduleLog', selected.fullPath, 15)
       .then((data) => {
         if (active) setSubLog(data);
       })
@@ -322,7 +309,7 @@ export function Submodules({
         headOid: selected.checkedOutOid || selected.recordedOid || undefined,
         defaultBranch: selected.branch || undefined,
       },
-      customRules,
+      customRules
     );
   }, [selected, customRules]);
 
@@ -331,35 +318,32 @@ export function Submodules({
     return matchRemoteUrl(newUrl.trim(), {}, customRules);
   }, [newUrl, customRules]);
 
-  const derivedAddPath = useMemo(
-    () => deriveSubmodulePathFromUrl(newUrl),
-    [newUrl],
-  );
+  const derivedAddPath = useMemo(() => deriveSubmodulePathFromUrl(newUrl), [newUrl]);
 
   async function copyText(text: string, id: string, label: string) {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
       onToast?.(`Copied ${label}`);
-      setTimeout(() => setCopiedId((prev) => (prev === id ? "" : prev)), 1600);
+      setTimeout(() => setCopiedId((prev) => (prev === id ? '' : prev)), 1600);
     } catch {
-      onToast?.("Clipboard unavailable");
+      onToast?.('Clipboard unavailable');
     }
   }
 
   async function runAction(
     fn: () => Promise<GitSubmodulesSnapshot>,
     toastMsg: string,
-    refreshRepo = false,
+    refreshRepo = false
   ) {
     setBusy(true);
-    setError("");
+    setError('');
     try {
       const next = await fn();
       setSubSnap(next);
       setSelectedKey((prev) => {
         if (prev && next.submodules.some((s) => s.fullPath === prev)) return prev;
-        return next.submodules[0]?.fullPath || "";
+        return next.submodules[0]?.fullPath || '';
       });
       onToast?.(toastMsg);
       if (refreshRepo) {
@@ -375,7 +359,7 @@ export function Submodules({
   async function handleSwitchRepo(repoPath: string, label: string) {
     if (!onSwitchRepo) return;
     setBusy(true);
-    setError("");
+    setError('');
     try {
       await onSwitchRepo(repoPath);
       onToast?.(`Switched to ${label}`);
@@ -392,7 +376,7 @@ export function Submodules({
     const targetPath = newPath.trim() || derivedAddPath;
     await runAction(
       () =>
-        rpc<GitSubmodulesSnapshot>("addSubmodule", {
+        rpc<GitSubmodulesSnapshot>('addSubmodule', {
           url: newUrl.trim(),
           path: targetPath || undefined,
           branch: newBranch.trim() || undefined,
@@ -401,11 +385,11 @@ export function Submodules({
           proxyBase,
         }),
       `Added submodule ${targetPath || newUrl.trim()}`,
-      true,
+      true
     );
-    setNewUrl("");
-    setNewPath("");
-    setNewBranch("");
+    setNewUrl('');
+    setNewPath('');
+    setNewBranch('');
     setShowAddForm(false);
   }
 
@@ -414,7 +398,7 @@ export function Submodules({
     if (!selected || !editUrl.trim()) return;
     await runAction(
       () =>
-        rpc<GitSubmodulesSnapshot>("editSubmodule", {
+        rpc<GitSubmodulesSnapshot>('editSubmodule', {
           name: selected.name,
           fullPath: selected.fullPath,
           parentPath: selected.parentPath,
@@ -426,23 +410,23 @@ export function Submodules({
           syncConfig: true,
         }),
       `Updated submodule "${selected.fullPath}"`,
-      true,
+      true
     );
     setEditing(false);
   }
 
   async function handleRemove(sm: GitSubmoduleInfo) {
     const ok = window.confirm(
-      `Remove submodule "${sm.fullPath}" from .gitmodules, .git/config, and working tree?`,
+      `Remove submodule "${sm.fullPath}" from .gitmodules, .git/config, and working tree?`
     );
     if (!ok) return;
     await runAction(
       () =>
-        rpc<GitSubmodulesSnapshot>("removeSubmodule", sm.fullPath, {
+        rpc<GitSubmodulesSnapshot>('removeSubmodule', sm.fullPath, {
           removeFiles: true,
         }),
       `Removed submodule "${sm.fullPath}"`,
-      true,
+      true
     );
   }
 
@@ -462,7 +446,7 @@ export function Submodules({
           <button
             type="button"
             className="icon-btn"
-            onClick={() => setError("")}
+            onClick={() => setError('')}
             aria-label="Dismiss error"
           >
             <X size={13} />
@@ -494,9 +478,7 @@ export function Submodules({
           {addPreviewMatch && (
             <div className="remotes-url-preview">
               <span className="pill">{addPreviewMatch.providerLabel}</span>
-              <span>
-                {addPreviewMatch.displayPath || addPreviewMatch.parsed.host}
-              </span>
+              <span>{addPreviewMatch.displayPath || addPreviewMatch.parsed.host}</span>
             </div>
           )}
           <input
@@ -506,7 +488,7 @@ export function Submodules({
             placeholder={
               derivedAddPath
                 ? `Path (default: ${derivedAddPath})`
-                : "Submodule path (e.g. libs/core)"
+                : 'Submodule path (e.g. libs/core)'
             }
             aria-label="Submodule path"
           />
@@ -536,23 +518,11 @@ export function Submodules({
             </label>
           </div>
           <div className="remotes-form-actions">
-            <button
-              type="submit"
-              className="primary"
-              disabled={busy || !newUrl.trim()}
-            >
-              {busy ? (
-                <LoaderCircle size={13} className="spin" />
-              ) : (
-                <Plus size={13} />
-              )}
+            <button type="submit" className="primary" disabled={busy || !newUrl.trim()}>
+              {busy ? <LoaderCircle size={13} className="spin" /> : <Plus size={13} />}
               Add submodule
             </button>
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              disabled={busy}
-            >
+            <button type="button" onClick={() => setShowAddForm(false)} disabled={busy}>
               Cancel
             </button>
           </div>
@@ -582,15 +552,11 @@ export function Submodules({
             <Boxes size={22} />
             <p>
               {submodules.length === 0
-                ? "No submodules in this repository."
-                : "No submodules match your filter."}
+                ? 'No submodules in this repository.'
+                : 'No submodules match your filter.'}
             </p>
             {submodules.length === 0 && (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => setShowAddForm(true)}
-              >
+              <button type="button" className="primary" onClick={() => setShowAddForm(true)}>
                 <Plus size={13} /> Add submodule
               </button>
             )}
@@ -598,16 +564,13 @@ export function Submodules({
         ) : (
           filteredSubmodules.map((sm) => {
             const active = selected?.fullPath === sm.fullPath;
-            const shortOid = (sm.checkedOutOid || sm.recordedOid || "").slice(
-              0,
-              7,
-            );
+            const shortOid = (sm.checkedOutOid || sm.recordedOid || '').slice(0, 7);
             const indentPx = Math.min(sm.depth, 5) * 16;
             return (
               <button
                 key={sm.fullPath}
                 type="button"
-                className={`submodule-list-item ${active ? "active" : ""} ${sm.depth > 0 ? "is-nested" : ""}`}
+                className={`submodule-list-item ${active ? 'active' : ''} ${sm.depth > 0 ? 'is-nested' : ''}`}
                 style={indentPx ? { paddingLeft: `${12 + indentPx}px` } : undefined}
                 onClick={() => setSelectedKey(sm.fullPath)}
               >
@@ -625,12 +588,10 @@ export function Submodules({
                   </span>
                 </div>
                 <div className="submodule-list-url" title={sm.url}>
-                  {sm.url || "(no URL in .gitmodules)"}
+                  {sm.url || '(no URL in .gitmodules)'}
                 </div>
                 <div className="submodule-list-meta">
-                  {shortOid && (
-                    <span className="mono submodule-oid-chip">{shortOid}</span>
-                  )}
+                  {shortOid && <span className="mono submodule-oid-chip">{shortOid}</span>}
                   {sm.branch && (
                     <span className="submodule-branch-chip">
                       <GitBranch size={11} /> {sm.branch}
@@ -641,9 +602,7 @@ export function Submodules({
                       <Layers size={11} /> {sm.nestedCount} nested
                     </span>
                   ) : null}
-                  {sm.dirty && (
-                    <span className="submodule-dirty-chip">dirty</span>
-                  )}
+                  {sm.dirty && <span className="submodule-dirty-chip">dirty</span>}
                 </div>
               </button>
             );
@@ -654,7 +613,7 @@ export function Submodules({
       <div className="remotes-list-footer">
         <span className="submodules-footer-summary">
           {initializedCount}/{submodules.length} initialized
-          {nestedTotal > 0 ? ` · ${nestedTotal} nested` : ""}
+          {nestedTotal > 0 ? ` · ${nestedTotal} nested` : ''}
         </span>
         {submodules.length > 0 && (
           <div className="submodules-footer-actions">
@@ -675,15 +634,15 @@ export function Submodules({
               onClick={() =>
                 void runAction(
                   () =>
-                    rpc<GitSubmodulesSnapshot>("updateSubmodule", {
+                    rpc<GitSubmodulesSnapshot>('updateSubmodule', {
                       init: true,
                       recursive: recursiveMode,
                       proxyBase,
                     }),
                   recursiveMode
-                    ? "Updated all submodules recursively"
-                    : "Updated direct submodules",
-                  true,
+                    ? 'Updated all submodules recursively'
+                    : 'Updated direct submodules',
+                  true
                 )
               }
               title="Initialize and update all submodules"
@@ -696,10 +655,10 @@ export function Submodules({
               onClick={() =>
                 void runAction(
                   () =>
-                    rpc<GitSubmodulesSnapshot>("syncSubmodule", undefined, {
+                    rpc<GitSubmodulesSnapshot>('syncSubmodule', undefined, {
                       recursive: recursiveMode,
                     }),
-                  "Synced submodule URLs",
+                  'Synced submodule URLs'
                 )
               }
               title="Sync URLs from .gitmodules to .git/config and submodule remotes"
@@ -729,14 +688,10 @@ export function Submodules({
           <h3>Submodule Inspector</h3>
           <p>
             {orderedAncestors.length > 0
-              ? `This repository is nested inside ${orderedAncestors.map((a) => a.name).join(" / ")} and has no child submodules yet.`
-              : "Track nested Git repositories declared in .gitmodules and 160000 gitlink tree entries."}
+              ? `This repository is nested inside ${orderedAncestors.map((a) => a.name).join(' / ')} and has no child submodules yet.`
+              : 'Track nested Git repositories declared in .gitmodules and 160000 gitlink tree entries.'}
           </p>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setShowAddForm(true)}
-          >
+          <button type="button" className="primary" onClick={() => setShowAddForm(true)}>
             <Plus size={14} /> Add submodule
           </button>
         </div>
@@ -748,12 +703,8 @@ export function Submodules({
                 <span className={`submodule-status-pill status-${selected.status}`}>
                   {statusLabel(selected.status)}
                 </span>
-                {selected.depth > 0 && (
-                  <span className="pill">Depth {selected.depth}</span>
-                )}
-                {selectedMatch && (
-                  <span className="pill">{selectedMatch.providerLabel}</span>
-                )}
+                {selected.depth > 0 && <span className="pill">Depth {selected.depth}</span>}
+                {selectedMatch && <span className="pill">{selectedMatch.providerLabel}</span>}
                 {selected.configured ? (
                   <span className="pill">Configured</span>
                 ) : (
@@ -763,7 +714,7 @@ export function Submodules({
               <h2>{selected.fullPath}</h2>
               {selected.parentPath && (
                 <p className="submodules-hero-subtitle">
-                  Nested inside <code>{selected.parentPath}</code> (relative path:{" "}
+                  Nested inside <code>{selected.parentPath}</code> (relative path:{' '}
                   <code>{selected.path}</code>)
                 </p>
               )}
@@ -775,22 +726,17 @@ export function Submodules({
               <p className="submodules-hero-desc">{statusDescription(selected)}</p>
             </div>
             <div className="remotes-hero-actions">
-              {isServerMode &&
-                selected.initialized &&
-                selected.repoPath &&
-                onSwitchRepo && (
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      void handleSwitchRepo(selected.repoPath!, selected.fullPath)
-                    }
-                    title="Open this submodule as the active GitScope repository"
-                  >
-                    <ArrowUpRight size={13} /> Open repo
-                  </button>
-                )}
+              {isServerMode && selected.initialized && selected.repoPath && onSwitchRepo && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => void handleSwitchRepo(selected.repoPath!, selected.fullPath)}
+                  title="Open this submodule as the active GitScope repository"
+                >
+                  <ArrowUpRight size={13} /> Open repo
+                </button>
+              )}
               {!selected.configured && (
                 <button
                   type="button"
@@ -798,12 +744,10 @@ export function Submodules({
                   onClick={() =>
                     void runAction(
                       () =>
-                        rpc<GitSubmodulesSnapshot>(
-                          "initSubmodule",
-                          selected.fullPath,
-                          { recursive: recursiveMode },
-                        ),
-                      `Initialized "${selected.fullPath}"`,
+                        rpc<GitSubmodulesSnapshot>('initSubmodule', selected.fullPath, {
+                          recursive: recursiveMode,
+                        }),
+                      `Initialized "${selected.fullPath}"`
                     )
                   }
                 >
@@ -812,14 +756,12 @@ export function Submodules({
               )}
               <button
                 type="button"
-                className={
-                  isServerMode && selected.initialized ? undefined : "primary"
-                }
+                className={isServerMode && selected.initialized ? undefined : 'primary'}
                 disabled={busy || !(selected.resolvedUrl || selected.url)}
                 onClick={() =>
                   void runAction(
                     () =>
-                      rpc<GitSubmodulesSnapshot>("updateSubmodule", {
+                      rpc<GitSubmodulesSnapshot>('updateSubmodule', {
                         nameOrPath: selected.fullPath,
                         init: true,
                         remote: false,
@@ -829,21 +771,17 @@ export function Submodules({
                     selected.initialized
                       ? `Updated "${selected.fullPath}"`
                       : `Cloned "${selected.fullPath}"`,
-                    true,
+                    true
                   )
                 }
                 title={
                   selected.initialized
-                    ? "Fetch and checkout recorded commit"
-                    : "Clone and initialize this submodule"
+                    ? 'Fetch and checkout recorded commit'
+                    : 'Clone and initialize this submodule'
                 }
               >
-                {busy ? (
-                  <LoaderCircle size={13} className="spin" />
-                ) : (
-                  <Download size={13} />
-                )}
-                {selected.initialized ? "Update" : "Clone / Init"}
+                {busy ? <LoaderCircle size={13} className="spin" /> : <Download size={13} />}
+                {selected.initialized ? 'Update' : 'Clone / Init'}
               </button>
               {selected.initialized && (
                 <button
@@ -852,7 +790,7 @@ export function Submodules({
                   onClick={() =>
                     void runAction(
                       () =>
-                        rpc<GitSubmodulesSnapshot>("updateSubmodule", {
+                        rpc<GitSubmodulesSnapshot>('updateSubmodule', {
                           nameOrPath: selected.fullPath,
                           init: true,
                           remote: true,
@@ -860,7 +798,7 @@ export function Submodules({
                           proxyBase,
                         }),
                       `Updated "${selected.fullPath}" to latest remote commit`,
-                      true,
+                      true
                     )
                   }
                   title="Fetch and checkout latest commit from tracked remote branch"
@@ -874,12 +812,10 @@ export function Submodules({
                 onClick={() =>
                   void runAction(
                     () =>
-                      rpc<GitSubmodulesSnapshot>(
-                        "syncSubmodule",
-                        selected.fullPath,
-                        { recursive: recursiveMode },
-                      ),
-                    `Synced URL for "${selected.fullPath}"`,
+                      rpc<GitSubmodulesSnapshot>('syncSubmodule', selected.fullPath, {
+                        recursive: recursiveMode,
+                      }),
+                    `Synced URL for "${selected.fullPath}"`
                   )
                 }
                 title="Sync URL from .gitmodules into .git/config and submodule origin"
@@ -969,11 +905,7 @@ export function Submodules({
                 <button type="submit" className="primary" disabled={busy}>
                   Save &amp; Sync
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing(false)}
-                  disabled={busy}
-                >
+                <button type="button" onClick={() => setEditing(false)} disabled={busy}>
                   Cancel
                 </button>
               </div>
@@ -997,19 +929,11 @@ export function Submodules({
                       type="button"
                       className="icon-btn"
                       onClick={() =>
-                        void copyText(
-                          selected.recordedOid!,
-                          "recorded-oid",
-                          "recorded OID",
-                        )
+                        void copyText(selected.recordedOid!, 'recorded-oid', 'recorded OID')
                       }
                       title="Copy full commit OID"
                     >
-                      {copiedId === "recorded-oid" ? (
-                        <Check size={12} />
-                      ) : (
-                        <Copy size={12} />
-                      )}
+                      {copiedId === 'recorded-oid' ? <Check size={12} /> : <Copy size={12} />}
                     </button>
                     {recordedCommitUrl && (
                       <a
@@ -1025,9 +949,7 @@ export function Submodules({
                   </div>
                 </div>
               ) : (
-                <div className="submodules-oid-empty">
-                  Not yet committed to parent HEAD
-                </div>
+                <div className="submodules-oid-empty">Not yet committed to parent HEAD</div>
               )}
             </div>
 
@@ -1054,17 +976,13 @@ export function Submodules({
                         onClick={() =>
                           void copyText(
                             selected.checkedOutOid!,
-                            "checkedout-oid",
-                            "checked-out OID",
+                            'checkedout-oid',
+                            'checked-out OID'
                           )
                         }
                         title="Copy full commit OID"
                       >
-                        {copiedId === "checkedout-oid" ? (
-                          <Check size={12} />
-                        ) : (
-                          <Copy size={12} />
-                        )}
+                        {copiedId === 'checkedout-oid' ? <Check size={12} /> : <Copy size={12} />}
                       </button>
                       {checkedOutCommitUrl && (
                         <a
@@ -1080,15 +998,11 @@ export function Submodules({
                     </div>
                   </div>
                   {selected.checkedOutMessage && (
-                    <div className="submodules-oid-message">
-                      {selected.checkedOutMessage}
-                    </div>
+                    <div className="submodules-oid-message">{selected.checkedOutMessage}</div>
                   )}
                 </>
               ) : (
-                <div className="submodules-oid-empty">
-                  Not initialized locally
-                </div>
+                <div className="submodules-oid-empty">Not initialized locally</div>
               )}
             </div>
           </div>
@@ -1113,34 +1027,32 @@ export function Submodules({
                       href={`${d.url}/pulls`}
                       target="_blank"
                       rel="noreferrer"
-                      style={{ textDecoration: "none" }}
+                      style={{ textDecoration: 'none' }}
                     >
-                      {d.openPrCount} PR{d.openPrCount === 1 ? "" : "s"}
+                      {d.openPrCount} PR{d.openPrCount === 1 ? '' : 's'}
                     </a>
                     <a
                       className="gh-mini-pill"
                       href={`${d.url}/issues`}
                       target="_blank"
                       rel="noreferrer"
-                      style={{ textDecoration: "none" }}
+                      style={{ textDecoration: 'none' }}
                     >
-                      {d.openIssueCount} issue{d.openIssueCount === 1 ? "" : "s"}
+                      {d.openIssueCount} issue{d.openIssueCount === 1 ? '' : 's'}
                     </a>
                     {(d.latestRelease || d.latestTag) && (
                       <span className="gh-mini-pill">
                         {d.latestRelease?.tagName || d.latestTag}
-                        {typeof d.commitsSinceRelease === "number" && (
+                        {typeof d.commitsSinceRelease === 'number' && (
                           <span
-                            className={`gh-since-delta ${d.commitsSinceRelease > 0 ? "ahead" : ""}`}
+                            className={`gh-since-delta ${d.commitsSinceRelease > 0 ? 'ahead' : ''}`}
                           >
                             +{d.commitsSinceRelease}
                           </span>
                         )}
                       </span>
                     )}
-                    <span className={`gh-ci-badge ${d.ciSummary}`}>
-                      CI: {d.ciSummary}
-                    </span>
+                    <span className={`gh-ci-badge ${d.ciSummary}`}>CI: {d.ciSummary}</span>
                   </div>
                 </div>
               );
@@ -1164,21 +1076,15 @@ export function Submodules({
               )}
               <dt>URL</dt>
               <dd className="submodules-url-cell">
-                <code>{selected.url || "—"}</code>
+                <code>{selected.url || '—'}</code>
                 {selected.url && (
                   <button
                     type="button"
                     className="icon-btn"
-                    onClick={() =>
-                      void copyText(selected.url, "sub-url", "submodule URL")
-                    }
+                    onClick={() => void copyText(selected.url, 'sub-url', 'submodule URL')}
                     title="Copy URL"
                   >
-                    {copiedId === "sub-url" ? (
-                      <Check size={12} />
-                    ) : (
-                      <Copy size={12} />
-                    )}
+                    {copiedId === 'sub-url' ? <Check size={12} /> : <Copy size={12} />}
                   </button>
                 )}
               </dd>
@@ -1206,10 +1112,10 @@ export function Submodules({
                   </dd>
                 </>
               )}
-              {typeof selected.shallow === "boolean" && (
+              {typeof selected.shallow === 'boolean' && (
                 <>
                   <dt>Shallow</dt>
-                  <dd>{selected.shallow ? "true" : "false"}</dd>
+                  <dd>{selected.shallow ? 'true' : 'false'}</dd>
                 </>
               )}
               {selected.ignore && (
@@ -1273,18 +1179,10 @@ export function Submodules({
                       : null;
                     return (
                       <li key={c.oid} className="submodules-commit-row">
-                        <code className="mono submodules-commit-oid">
-                          {c.oid.slice(0, 7)}
-                        </code>
-                        <span className="submodules-commit-msg">
-                          {c.message.split("\n")[0]}
-                        </span>
-                        <span className="submodules-commit-author">
-                          {c.author}
-                        </span>
-                        <span className="submodules-commit-date">
-                          {formatCommitTime(c.time)}
-                        </span>
+                        <code className="mono submodules-commit-oid">{c.oid.slice(0, 7)}</code>
+                        <span className="submodules-commit-msg">{c.message.split('\n')[0]}</span>
+                        <span className="submodules-commit-author">{c.author}</span>
+                        <span className="submodules-commit-date">{formatCommitTime(c.time)}</span>
                         {commitUrl && (
                           <a
                             href={commitUrl}
@@ -1310,8 +1208,7 @@ export function Submodules({
 
           {isServerMode && (
             <p className="submodules-server-note">
-              Tip: You can also run <code>git submodule</code> commands in the
-              Terminal view.
+              Tip: You can also run <code>git submodule</code> commands in the Terminal view.
             </p>
           )}
         </div>
@@ -1321,7 +1218,7 @@ export function Submodules({
 
   const panels: DockPanelConfig[] = [
     {
-      id: "submodules-list",
+      id: 'submodules-list',
       title: `Submodules (${submodules.length})`,
       icon: <Boxes size={14} />,
       headerExtra: (
@@ -1334,7 +1231,7 @@ export function Submodules({
             title="Refresh submodules"
             aria-label="Refresh submodules"
           >
-            <RefreshCw size={13} className={loading ? "spin" : ""} />
+            <RefreshCw size={13} className={loading ? 'spin' : ''} />
           </button>
           <button
             type="button"
@@ -1351,8 +1248,8 @@ export function Submodules({
       content: listPanel,
     },
     {
-      id: "submodules-detail",
-      title: selected ? selected.fullPath : "Submodule details",
+      id: 'submodules-detail',
+      title: selected ? selected.fullPath : 'Submodule details',
       icon: <FolderGit2 size={14} />,
       content: detailPanel,
     },
@@ -1388,16 +1285,11 @@ export function Submodules({
                       </span>
                     )}
                     {anc.head && (
-                      <code className="mono submodules-ancestor-oid">
-                        {anc.head.slice(0, 7)}
-                      </code>
+                      <code className="mono submodules-ancestor-oid">{anc.head.slice(0, 7)}</code>
                     )}
                   </button>
                 ) : (
-                  <span
-                    className="submodules-ancestor-chip static"
-                    title={anc.repoPath}
-                  >
+                  <span className="submodules-ancestor-chip static" title={anc.repoPath}>
                     <FolderGit2 size={12} />
                     <strong>{anc.name}</strong>
                   </span>

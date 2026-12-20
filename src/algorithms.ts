@@ -1,43 +1,30 @@
-import { merge } from "node-diff3";
-import type { Commit, McsMetadata } from "./types";
+import { merge } from 'node-diff3';
+import type { Commit, McsMetadata } from './types';
 export function safePath(path: string) {
   if (
     !path ||
     path.length > 240 ||
-    path.startsWith("/") ||
-    path.includes("\\") ||
-    path.split("/").some((p) => !p || p === "." || p === "..") ||
-    path.includes("\0") ||
-    path.split("/").some((p) => p.toLowerCase() === ".git")
+    path.startsWith('/') ||
+    path.includes('\\') ||
+    path.split('/').some((p) => !p || p === '.' || p === '..') ||
+    path.includes('\0') ||
+    path.split('/').some((p) => p.toLowerCase() === '.git')
   )
-    throw Error(
-      "Use a relative file path outside .git, without .. or empty segments.",
-    );
+    throw Error('Use a relative file path outside .git, without .. or empty segments.');
   return path;
 }
-export function mergeText(
-  base: string | null,
-  ours: string | null,
-  theirs: string | null,
-) {
+export function mergeText(base: string | null, ours: string | null, theirs: string | null) {
   if (ours === theirs) return { clean: true, result: ours };
   if (ours === base) return { clean: true, result: theirs };
   if (theirs === base) return { clean: true, result: ours };
-  if (ours === null || theirs === null)
-    return { clean: false, result: ours ?? theirs };
-  const r = merge(
-    ours.split("\n"),
-    (base ?? "").split("\n"),
-    theirs.split("\n"),
-  );
-  return { clean: !r.conflict, result: r.result.join("\n") };
+  if (ours === null || theirs === null) return { clean: false, result: ours ?? theirs };
+  const r = merge(ours.split('\n'), (base ?? '').split('\n'), theirs.split('\n'));
+  return { clean: !r.conflict, result: r.result.join('\n') };
 }
 export function topo(commits: Commit[]) {
   const map = new Map(commits.map((c) => [c.oid, c]));
   const children = new Map<string, number>();
-  commits.forEach((c) =>
-    c.parents.forEach((p) => children.set(p, (children.get(p) || 0) + 1)),
-  );
+  commits.forEach((c) => c.parents.forEach((p) => children.set(p, (children.get(p) || 0) + 1)));
   const queue = commits.filter((c) => !children.get(c.oid));
   const result: Commit[] = [];
   while (queue.length) {
@@ -57,15 +44,15 @@ export function layout(commits: Commit[]) {
   const nodes = commits.map((c, index) => {
     let lane = lanes.indexOf(c.oid);
     if (lane < 0) {
-      lane = lanes.indexOf("");
+      lane = lanes.indexOf('');
       if (lane < 0) lane = lanes.length;
       lanes[lane] = c.oid;
     }
-    lanes[lane] = "";
+    lanes[lane] = '';
     c.parents.forEach((p, i) => {
       if (!present.has(p)) return;
       if (!lanes.includes(p)) {
-        let target = i === 0 ? lane : lanes.indexOf("");
+        let target = i === 0 ? lane : lanes.indexOf('');
         if (target < 0) target = lanes.length;
         lanes[target] = p;
       }
@@ -99,10 +86,7 @@ export function ancestorCommits(commits: Commit[], tipOid: string): Commit[] {
       parents: c.parents.filter((p) => reachable.has(p)),
     }));
 }
-export function filterCommitGraph(
-  commits: Commit[],
-  matchingOids: Set<string>,
-): Commit[] {
+export function filterCommitGraph(commits: Commit[], matchingOids: Set<string>): Commit[] {
   const byOid = new Map(commits.map((c) => [c.oid, c]));
   const memo = new Map<string, string[]>();
 
@@ -154,8 +138,8 @@ export function filterCommitGraph(
 }
 export function tokenize(input: string) {
   const parts = input.match(/"[^"\n]*"|'[^'\n]*'|[^\s]+/g) || [];
-  if (parts.join("").split('"').length % 2 === 0) throw Error("Unclosed quote");
-  return parts.map((p) => p.replace(/^["']|["']$/g, ""));
+  if (parts.join('').split('"').length % 2 === 0) throw Error('Unclosed quote');
+  return parts.map((p) => p.replace(/^["']|["']$/g, ''));
 }
 
 const MCS_HEADER_LINE_RE = /^#\s*mcs:([a-z0-9-]+)\s+(.+?)\s*$/i;
@@ -166,8 +150,8 @@ export function parseMcsHeader(text: string): McsMetadata | null {
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trim();
     if (!trimmed) continue;
-    if (i === 0 && trimmed.startsWith("#!")) continue;
-    if (!trimmed.startsWith("#")) break;
+    if (i === 0 && trimmed.startsWith('#!')) continue;
+    if (!trimmed.startsWith('#')) break;
     const match = MCS_HEADER_LINE_RE.exec(trimmed);
     if (match) {
       fields[match[1].toLowerCase()] = match[2];
@@ -181,11 +165,11 @@ export function parseMcsHeader(text: string): McsMetadata | null {
     return Number.isFinite(n) ? n : undefined;
   };
 
-  const baselineCost = parseNum("baseline-cost");
-  const bodyCost = parseNum("body-cost");
-  const residualCost = parseNum("residual-cost");
-  const totalCost = parseNum("total-cost");
-  let ratio = parseNum("ratio");
+  const baselineCost = parseNum('baseline-cost');
+  const bodyCost = parseNum('body-cost');
+  const residualCost = parseNum('residual-cost');
+  const totalCost = parseNum('total-cost');
+  let ratio = parseNum('ratio');
 
   if (
     ratio === undefined &&
@@ -224,12 +208,10 @@ export function formatMcsTooltip(mcs: McsMetadata): string {
     `MCS compression: ${formatCompressionPct(mcs.compressionPct)} (ratio ${mcs.ratio.toFixed(4)})`,
   ];
   if (mcs.totalCost !== undefined && mcs.baselineCost !== undefined) {
-    const unit = mcs.metric ? ` ${mcs.metric}` : "";
-    parts.push(
-      `${mcs.totalCost.toLocaleString()} / ${mcs.baselineCost.toLocaleString()}${unit}`,
-    );
+    const unit = mcs.metric ? ` ${mcs.metric}` : '';
+    parts.push(`${mcs.totalCost.toLocaleString()} / ${mcs.baselineCost.toLocaleString()}${unit}`);
   }
   if (mcs.tools) parts.push(`tools: ${mcs.tools}`);
   if (mcs.model) parts.push(`model: ${mcs.model}`);
-  return parts.join(" · ");
+  return parts.join(' · ');
 }

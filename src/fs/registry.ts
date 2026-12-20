@@ -1,4 +1,4 @@
-import type { HttpMountInfo, RemoteInfo, WorkspaceBackendKind } from "../types";
+import type { HttpMountInfo, RemoteInfo, WorkspaceBackendKind } from '../types';
 
 export type WorkspaceRecord = {
   id: string;
@@ -8,7 +8,7 @@ export type WorkspaceRecord = {
   remote?: RemoteInfo;
   httpMount?: HttpMountInfo;
   handle?: FileSystemDirectoryHandle;
-  permissionMode?: "read" | "readwrite";
+  permissionMode?: 'read' | 'readwrite';
   lastOpenedAt?: number;
 };
 
@@ -19,8 +19,8 @@ export interface WorkspaceRegistry {
   delete(id: string): Promise<void>;
 }
 
-const DB_NAME = "gitscope-workspaces-v1";
-const STORE_NAME = "workspaces";
+const DB_NAME = 'gitscope-workspaces-v1';
+const STORE_NAME = 'workspaces';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -28,11 +28,11 @@ function openDb(): Promise<IDBDatabase> {
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "id" });
+        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("Failed to open workspace registry"));
+    req.onerror = () => reject(req.error || new Error('Failed to open workspace registry'));
   });
 }
 
@@ -47,7 +47,7 @@ export class IndexedDBWorkspaceRegistry implements WorkspaceRegistry {
   async list(): Promise<WorkspaceRecord[]> {
     const db = await this.db();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readonly");
+      const tx = db.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).getAll();
       req.onsuccess = () => resolve((req.result as WorkspaceRecord[]) || []);
       req.onerror = () => reject(req.error);
@@ -57,7 +57,7 @@ export class IndexedDBWorkspaceRegistry implements WorkspaceRegistry {
   async get(id: string): Promise<WorkspaceRecord | undefined> {
     const db = await this.db();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readonly");
+      const tx = db.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).get(id);
       req.onsuccess = () => resolve(req.result as WorkspaceRecord | undefined);
       req.onerror = () => reject(req.error);
@@ -67,7 +67,7 @@ export class IndexedDBWorkspaceRegistry implements WorkspaceRegistry {
   async put(record: WorkspaceRecord): Promise<void> {
     const db = await this.db();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
+      const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put(record);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
@@ -77,7 +77,7 @@ export class IndexedDBWorkspaceRegistry implements WorkspaceRegistry {
   async delete(id: string): Promise<void> {
     const db = await this.db();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
+      const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).delete(id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
@@ -106,7 +106,7 @@ export class MemoryWorkspaceRegistry implements WorkspaceRegistry {
 }
 
 export function createDefaultRegistry(): WorkspaceRegistry {
-  if (typeof indexedDB !== "undefined") {
+  if (typeof indexedDB !== 'undefined') {
     return new IndexedDBWorkspaceRegistry();
   }
   return new MemoryWorkspaceRegistry();
@@ -118,18 +118,18 @@ export function createDefaultRegistry(): WorkspaceRegistry {
  */
 export async function requestLocalWorkspacePermission(
   id: string,
-  mode: "read" | "readwrite" = "readwrite",
-): Promise<"granted" | "denied" | "prompt"> {
+  mode: 'read' | 'readwrite' = 'readwrite'
+): Promise<'granted' | 'denied' | 'prompt'> {
   const registry = createDefaultRegistry();
   const record = await registry.get(id);
-  if (!record?.handle) throw new Error("Local folder handle not found.");
+  if (!record?.handle) throw new Error('Local folder handle not found.');
   const handle = record.handle as any;
-  if (typeof handle.queryPermission === "function") {
+  if (typeof handle.queryPermission === 'function') {
     const current = await handle.queryPermission({ mode });
-    if (current === "granted") return "granted";
+    if (current === 'granted') return 'granted';
   }
-  if (typeof handle.requestPermission === "function") {
+  if (typeof handle.requestPermission === 'function') {
     return await handle.requestPermission({ mode });
   }
-  return "granted";
+  return 'granted';
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -23,13 +23,13 @@ import {
   SlidersHorizontal,
   Trash2,
   X,
-} from "lucide-react";
+} from 'lucide-react';
 import {
   DockWorkspace,
   type DockLayoutPreset,
   type DockPanelConfig,
   type LayoutNode,
-} from "./DockWorkspace";
+} from './DockWorkspace';
 import {
   BUILTIN_PROVIDER_RULES,
   PROVIDER_LABELS,
@@ -43,109 +43,105 @@ import {
   type RemoteLinkCategory,
   type RemoteProviderId,
   type RemoteProviderRule,
-} from "./remoteProviders";
-import { rpc } from "./store";
-import type {
-  GitRemoteDetail,
-  GitRemotesSnapshot,
-  Snapshot,
-} from "./types";
+} from './remoteProviders';
+import { rpc } from './store';
+import type { GitRemoteDetail, GitRemotesSnapshot, Snapshot } from './types';
 
 function createDefaultRemotesLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "rem-root-row",
-    direction: "row",
+    type: 'split',
+    id: 'rem-root-row',
+    direction: 'row',
     ratio: 0.34,
-    a: { type: "panel", id: "remotes-list" },
-    b: { type: "panel", id: "remotes-detail" },
+    a: { type: 'panel', id: 'remotes-list' },
+    b: { type: 'panel', id: 'remotes-detail' },
   };
 }
 
 function createStackedRemotesLayout(): LayoutNode {
   return {
-    type: "split",
-    id: "rem-stack-col",
-    direction: "column",
+    type: 'split',
+    id: 'rem-stack-col',
+    direction: 'column',
     ratio: 0.4,
-    a: { type: "panel", id: "remotes-list" },
-    b: { type: "panel", id: "remotes-detail" },
+    a: { type: 'panel', id: 'remotes-list' },
+    b: { type: 'panel', id: 'remotes-detail' },
   };
 }
 
 const remotesPresets: DockLayoutPreset[] = [
   {
-    label: "Default",
-    title: "Side-by-side remotes list and links",
+    label: 'Default',
+    title: 'Side-by-side remotes list and links',
     icon: <Columns2 size={13} />,
     layout: createDefaultRemotesLayout,
   },
   {
-    label: "Stacked",
-    title: "Stacked remotes list and links",
+    label: 'Stacked',
+    title: 'Stacked remotes list and links',
     icon: <Rows2 size={13} />,
     layout: createStackedRemotesLayout,
   },
 ];
 
 const CUSTOM_RULE_PROVIDERS: {
-  id: Exclude<RemoteProviderId, "generic">;
+  id: Exclude<RemoteProviderId, 'generic'>;
   label: string;
 }[] = [
-  { id: "github", label: "GitHub / GitHub Enterprise" },
-  { id: "gitlab", label: "GitLab (self-hosted)" },
-  { id: "bitbucket", label: "Bitbucket" },
-  { id: "gitea", label: "Gitea / Forgejo" },
-  { id: "codeberg", label: "Codeberg" },
-  { id: "azure-devops", label: "Azure DevOps" },
-  { id: "sourcehut", label: "SourceHut" },
-  { id: "googlesource", label: "Gitiles / Google Source" },
+  { id: 'github', label: 'GitHub / GitHub Enterprise' },
+  { id: 'gitlab', label: 'GitLab (self-hosted)' },
+  { id: 'bitbucket', label: 'Bitbucket' },
+  { id: 'gitea', label: 'Gitea / Forgejo' },
+  { id: 'codeberg', label: 'Codeberg' },
+  { id: 'azure-devops', label: 'Azure DevOps' },
+  { id: 'sourcehut', label: 'SourceHut' },
+  { id: 'googlesource', label: 'Gitiles / Google Source' },
 ];
 
 const TEST_URL_SAMPLES = [
-  { label: "GitHub SSH", url: "git@github.com:octocat/hello-world.git" },
+  { label: 'GitHub SSH', url: 'git@github.com:octocat/hello-world.git' },
   {
-    label: "GitLab Nested",
-    url: "https://gitlab.com/acme/platform/core-api.git",
+    label: 'GitLab Nested',
+    url: 'https://gitlab.com/acme/platform/core-api.git',
   },
   {
-    label: "Bitbucket",
-    url: "git@bitbucket.org:teamspace/mobile-app.git",
+    label: 'Bitbucket',
+    url: 'git@bitbucket.org:teamspace/mobile-app.git',
   },
   {
-    label: "Azure DevOps",
-    url: "git@ssh.dev.azure.com:v3/contoso/web-platform/frontend",
+    label: 'Azure DevOps',
+    url: 'git@ssh.dev.azure.com:v3/contoso/web-platform/frontend',
   },
-  { label: "Codeberg", url: "https://codeberg.org/forgejo/forgejo.git" },
+  { label: 'Codeberg', url: 'https://codeberg.org/forgejo/forgejo.git' },
 ];
 
 function linkCategoryIcon(category: RemoteLinkCategory) {
   switch (category) {
-    case "repository":
+    case 'repository':
       return <Globe size={14} />;
-    case "collaboration":
+    case 'collaboration':
       return <GitPullRequest size={14} />;
-    case "code":
+    case 'code':
       return <Code2 size={14} />;
-    case "ci":
+    case 'ci':
       return <PlayCircle size={14} />;
-    case "history":
+    case 'history':
       return <History size={14} />;
   }
 }
 
 function linkCategoryLabel(category: RemoteLinkCategory): string {
   switch (category) {
-    case "repository":
-      return "Repository";
-    case "collaboration":
-      return "Collaboration";
-    case "code":
-      return "Code";
-    case "ci":
-      return "CI / CD";
-    case "history":
-      return "History";
+    case 'repository':
+      return 'Repository';
+    case 'collaboration':
+      return 'Collaboration';
+    case 'code':
+      return 'Code';
+    case 'ci':
+      return 'CI / CD';
+    case 'history':
+      return 'History';
   }
 }
 
@@ -164,64 +160,55 @@ export function Remotes({
   onSelectCommit,
   onToast,
 }: RemotesProps) {
-  const [remotesSnap, setRemotesSnap] = useState<GitRemotesSnapshot | null>(
-    null,
-  );
+  const [remotesSnap, setRemotesSnap] = useState<GitRemotesSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [selectedName, setSelectedName] = useState<string>("");
-  const [detailTab, setDetailTab] = useState<"details" | "rules">("details");
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [selectedName, setSelectedName] = useState<string>('');
+  const [detailTab, setDetailTab] = useState<'details' | 'rules'>('details');
 
   // Context branch for generated links (defaults to current checked-out branch)
-  const [contextBranch, setContextBranch] = useState<string>(
-    snapshot.branch || "",
-  );
-  const [linkCategoryFilter, setLinkCategoryFilter] = useState<
-    RemoteLinkCategory | "all"
-  >("all");
-  const [copiedId, setCopiedId] = useState<string>("");
+  const [contextBranch, setContextBranch] = useState<string>(snapshot.branch || '');
+  const [linkCategoryFilter, setLinkCategoryFilter] = useState<RemoteLinkCategory | 'all'>('all');
+  const [copiedId, setCopiedId] = useState<string>('');
 
   // Add remote form
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newUrl, setNewUrl] = useState("");
-  const [newPushUrl, setNewPushUrl] = useState("");
+  const [newName, setNewName] = useState('');
+  const [newUrl, setNewUrl] = useState('');
+  const [newPushUrl, setNewPushUrl] = useState('');
 
   // Edit remote form
   const [editingRemote, setEditingRemote] = useState(false);
-  const [editUrl, setEditUrl] = useState("");
-  const [editPushUrl, setEditPushUrl] = useState("");
+  const [editUrl, setEditUrl] = useState('');
+  const [editPushUrl, setEditPushUrl] = useState('');
 
   // Custom provider rules
   const [customRules, setCustomRules] = useState<RemoteProviderRule[]>(() =>
-    loadCustomProviderRules(),
+    loadCustomProviderRules()
   );
-  const [ruleName, setRuleName] = useState("");
-  const [rulePattern, setRulePattern] = useState("");
-  const [ruleProvider, setRuleProvider] =
-    useState<Exclude<RemoteProviderId, "generic">>("github");
-  const [ruleWebBase, setRuleWebBase] = useState("");
+  const [ruleName, setRuleName] = useState('');
+  const [rulePattern, setRulePattern] = useState('');
+  const [ruleProvider, setRuleProvider] = useState<Exclude<RemoteProviderId, 'generic'>>('github');
+  const [ruleWebBase, setRuleWebBase] = useState('');
 
   // Live URL tester
-  const [testerUrl, setTesterUrl] = useState(
-    "git@github.com:octocat/hello-world.git",
-  );
+  const [testerUrl, setTesterUrl] = useState('git@github.com:octocat/hello-world.git');
 
   useEffect(() => {
-    setContextBranch(snapshot.branch || "");
+    setContextBranch(snapshot.branch || '');
   }, [snapshot.id, snapshot.branch]);
 
   async function loadRemotes() {
     setLoading(true);
-    setError("");
+    setError('');
     try {
-      const data = await rpc<GitRemotesSnapshot>("listRemotes");
+      const data = await rpc<GitRemotesSnapshot>('listRemotes');
       setRemotesSnap(data);
       setSelectedName((prev) => {
         if (prev && data.remotes.some((r) => r.name === prev)) return prev;
-        return data.remotes[0]?.name || "";
+        return data.remotes[0]?.name || '';
       });
     } catch (e: any) {
       setError(e?.message || String(e));
@@ -238,8 +225,7 @@ export function Remotes({
 
   const matchedRemotes = useMemo(() => {
     return remotes.map((remote) => {
-      const effectiveBranch =
-        contextBranch || remote.headBranch || snapshot.branch || undefined;
+      const effectiveBranch = contextBranch || remote.headBranch || snapshot.branch || undefined;
       const match = matchRemoteUrl(
         remote.fetchUrl,
         {
@@ -247,7 +233,7 @@ export function Remotes({
           headOid: snapshot.head || undefined,
           defaultBranch: remote.headBranch || undefined,
         },
-        customRules,
+        customRules
       );
       const pushMatch = remote.pushUrl
         ? matchRemoteUrl(
@@ -257,7 +243,7 @@ export function Remotes({
               headOid: snapshot.head || undefined,
               defaultBranch: remote.headBranch || undefined,
             },
-            customRules,
+            customRules
           )
         : null;
       return { remote, match, pushMatch };
@@ -271,12 +257,12 @@ export function Remotes({
       const hay = [
         remote.name,
         remote.fetchUrl,
-        remote.pushUrl || "",
+        remote.pushUrl || '',
         match.providerLabel,
-        match.displayPath || "",
+        match.displayPath || '',
         match.parsed.host,
       ]
-        .join(" ")
+        .join(' ')
         .toLowerCase();
       return hay.includes(q);
     });
@@ -284,10 +270,7 @@ export function Remotes({
 
   const selectedEntry = useMemo(() => {
     if (!matchedRemotes.length) return null;
-    return (
-      matchedRemotes.find((item) => item.remote.name === selectedName) ||
-      matchedRemotes[0]
-    );
+    return matchedRemotes.find((item) => item.remote.name === selectedName) || matchedRemotes[0];
   }, [matchedRemotes, selectedName]);
 
   useEffect(() => {
@@ -296,13 +279,9 @@ export function Remotes({
       return;
     }
     setEditUrl(selectedEntry.remote.fetchUrl);
-    setEditPushUrl(selectedEntry.remote.pushUrl || "");
+    setEditPushUrl(selectedEntry.remote.pushUrl || '');
     setEditingRemote(false);
-  }, [
-    selectedEntry?.remote.name,
-    selectedEntry?.remote.fetchUrl,
-    selectedEntry?.remote.pushUrl,
-  ]);
+  }, [selectedEntry?.remote.name, selectedEntry?.remote.fetchUrl, selectedEntry?.remote.pushUrl]);
 
   const addPreviewMatch = useMemo(() => {
     if (!newUrl.trim()) return null;
@@ -314,11 +293,11 @@ export function Remotes({
     return matchRemoteUrl(
       testerUrl.trim(),
       {
-        branch: contextBranch || snapshot.branch || "main",
+        branch: contextBranch || snapshot.branch || 'main',
         headOid: snapshot.head || undefined,
-        defaultBranch: "main",
+        defaultBranch: 'main',
       },
-      customRules,
+      customRules
     );
   }, [testerUrl, contextBranch, snapshot.branch, snapshot.head, customRules]);
 
@@ -341,10 +320,8 @@ export function Remotes({
 
   const filteredLinks = useMemo<RemoteLink[]>(() => {
     if (!selectedEntry) return [];
-    if (linkCategoryFilter === "all") return selectedEntry.match.links;
-    return selectedEntry.match.links.filter(
-      (l) => l.category === linkCategoryFilter,
-    );
+    if (linkCategoryFilter === 'all') return selectedEntry.match.links;
+    return selectedEntry.match.links.filter((l) => l.category === linkCategoryFilter);
   }, [selectedEntry, linkCategoryFilter]);
 
   async function copyText(text: string, id: string, label: string) {
@@ -353,10 +330,10 @@ export function Remotes({
       setCopiedId(id);
       onToast?.(`Copied ${label} to clipboard.`);
       setTimeout(() => {
-        setCopiedId((cur) => (cur === id ? "" : cur));
+        setCopiedId((cur) => (cur === id ? '' : cur));
       }, 1500);
     } catch {
-      onToast?.("Unable to access clipboard.");
+      onToast?.('Unable to access clipboard.');
     }
   }
 
@@ -364,20 +341,20 @@ export function Remotes({
     e.preventDefault();
     if (!newName.trim() || !newUrl.trim()) return;
     setBusy(true);
-    setError("");
+    setError('');
     try {
       const updated = await rpc<GitRemotesSnapshot>(
-        "addRemote",
+        'addRemote',
         newName.trim(),
         newUrl.trim(),
-        newPushUrl.trim() || null,
+        newPushUrl.trim() || null
       );
       setRemotesSnap(updated);
       setSelectedName(newName.trim());
-      setDetailTab("details");
-      setNewName("");
-      setNewUrl("");
-      setNewPushUrl("");
+      setDetailTab('details');
+      setNewName('');
+      setNewUrl('');
+      setNewPushUrl('');
       setShowAddForm(false);
       onToast?.(`Added remote "${newName.trim()}".`);
       await onRefreshRepo?.();
@@ -392,13 +369,13 @@ export function Remotes({
     e.preventDefault();
     if (!selectedEntry || !editUrl.trim()) return;
     setBusy(true);
-    setError("");
+    setError('');
     try {
       const updated = await rpc<GitRemotesSnapshot>(
-        "updateRemote",
+        'updateRemote',
         selectedEntry.remote.name,
         editUrl.trim(),
-        editPushUrl.trim() || null,
+        editPushUrl.trim() || null
       );
       setRemotesSnap(updated);
       setEditingRemote(false);
@@ -416,11 +393,11 @@ export function Remotes({
       return;
     }
     setBusy(true);
-    setError("");
+    setError('');
     try {
-      const updated = await rpc<GitRemotesSnapshot>("deleteRemote", remote.name);
+      const updated = await rpc<GitRemotesSnapshot>('deleteRemote', remote.name);
       setRemotesSnap(updated);
-      setSelectedName(updated.remotes[0]?.name || "");
+      setSelectedName(updated.remotes[0]?.name || '');
       onToast?.(`Removed remote "${remote.name}".`);
       await onRefreshRepo?.();
     } catch (err: any) {
@@ -432,13 +409,13 @@ export function Remotes({
 
   async function handleFetchRemote(remote: GitRemoteDetail) {
     setBusy(true);
-    setError("");
+    setError('');
     try {
-      const proxyBase = (import.meta as any).env?.VITE_GIT_PROXY_URL || "/git";
+      const proxyBase = (import.meta as any).env?.VITE_GIT_PROXY_URL || '/git';
       if (isServerMode) {
-        await rpc("fetchRemote", remote.name);
+        await rpc('fetchRemote', remote.name);
       } else {
-        await rpc("fetchRemote", { remote: remote.name, proxyBase });
+        await rpc('fetchRemote', { remote: remote.name, proxyBase });
       }
       await loadRemotes();
       await onRefreshRepo?.();
@@ -466,9 +443,9 @@ export function Remotes({
     const next = [nextRule, ...customRules];
     setCustomRules(next);
     saveCustomProviderRules(next);
-    setRuleName("");
-    setRulePattern("");
-    setRuleWebBase("");
+    setRuleName('');
+    setRulePattern('');
+    setRuleWebBase('');
     onToast?.(`Added custom provider rule "${name}".`);
   }
 
@@ -476,13 +453,13 @@ export function Remotes({
     const next = customRules.filter((r) => r.id !== id);
     setCustomRules(next);
     saveCustomProviderRules(next);
-    onToast?.("Removed custom provider rule.");
+    onToast?.('Removed custom provider rule.');
   }
 
   const panels: DockPanelConfig[] = [
     {
-      id: "remotes-list",
-      title: "Remotes",
+      id: 'remotes-list',
+      title: 'Remotes',
       icon: <Globe size={14} />,
       headerExtra: (
         <div className="remotes-header-extra">
@@ -502,7 +479,7 @@ export function Remotes({
             disabled={loading || busy}
             onClick={() => void loadRemotes()}
           >
-            <RefreshCw size={13} className={loading ? "spin" : ""} />
+            <RefreshCw size={13} className={loading ? 'spin' : ''} />
           </button>
         </div>
       ),
@@ -516,7 +493,7 @@ export function Remotes({
                 type="button"
                 className="icon-btn"
                 aria-label="Dismiss error"
-                onClick={() => setError("")}
+                onClick={() => setError('')}
               >
                 <X size={13} />
               </button>
@@ -558,14 +535,10 @@ export function Remotes({
               />
               {addPreviewMatch && (
                 <div className="remotes-url-preview">
-                  <span
-                    className={`remote-provider-pill provider-${addPreviewMatch.provider}`}
-                  >
+                  <span className={`remote-provider-pill provider-${addPreviewMatch.provider}`}>
                     {addPreviewMatch.providerLabel}
                   </span>
-                  {addPreviewMatch.displayPath && (
-                    <code>{addPreviewMatch.displayPath}</code>
-                  )}
+                  {addPreviewMatch.displayPath && <code>{addPreviewMatch.displayPath}</code>}
                 </div>
               )}
               <div className="remotes-form-actions">
@@ -611,15 +584,11 @@ export function Remotes({
                 <Globe size={22} />
                 <p>
                   {remotes.length === 0
-                    ? "No Git remotes configured in this repository yet."
-                    : "No remotes match your filter."}
+                    ? 'No Git remotes configured in this repository yet.'
+                    : 'No remotes match your filter.'}
                 </p>
                 {remotes.length === 0 && (
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() => setShowAddForm(true)}
-                  >
+                  <button type="button" className="small" onClick={() => setShowAddForm(true)}>
                     <Plus size={13} /> Add first remote
                   </button>
                 )}
@@ -627,23 +596,20 @@ export function Remotes({
             ) : (
               filteredRemotes.map(({ remote, match }) => {
                 const isSelected =
-                  detailTab === "details" &&
-                  selectedEntry?.remote.name === remote.name;
+                  detailTab === 'details' && selectedEntry?.remote.name === remote.name;
                 return (
                   <div
                     key={remote.name}
-                    className={`remote-item-card${isSelected ? " active" : ""}`}
+                    className={`remote-item-card${isSelected ? ' active' : ''}`}
                     onClick={() => {
                       setSelectedName(remote.name);
-                      setDetailTab("details");
+                      setDetailTab('details');
                     }}
                   >
                     <div className="remote-item-top">
                       <div className="remote-item-name">
                         <b>{remote.name}</b>
-                        <span
-                          className={`remote-provider-pill provider-${match.provider}`}
-                        >
+                        <span className={`remote-provider-pill provider-${match.provider}`}>
                           {match.providerLabel}
                         </span>
                       </div>
@@ -657,7 +623,7 @@ export function Remotes({
                     <div className="remote-item-meta">
                       <span className="muted">
                         {match.links.length} link
-                        {match.links.length === 1 ? "" : "s"}
+                        {match.links.length === 1 ? '' : 's'}
                       </span>
                       {remote.branches.length > 0 && (
                         <span className="muted">
@@ -686,46 +652,39 @@ export function Remotes({
           <div className="remotes-list-footer">
             <button
               type="button"
-              className={`secondary small remotes-rules-btn${detailTab === "rules" ? " active" : ""}`}
-              onClick={() => setDetailTab("rules")}
+              className={`secondary small remotes-rules-btn${detailTab === 'rules' ? ' active' : ''}`}
+              onClick={() => setDetailTab('rules')}
             >
               <SlidersHorizontal size={13} />
               Provider Rules &amp; Tester
-              {customRules.length > 0 && (
-                <span className="badge">{customRules.length}</span>
-              )}
+              {customRules.length > 0 && <span className="badge">{customRules.length}</span>}
             </button>
           </div>
         </div>
       ),
     },
     {
-      id: "remotes-detail",
+      id: 'remotes-detail',
       title:
-        detailTab === "rules"
-          ? "Provider Parsing Rules"
+        detailTab === 'rules'
+          ? 'Provider Parsing Rules'
           : selectedEntry
             ? `Remote: ${selectedEntry.remote.name}`
-            : "Remote Details",
-      icon:
-        detailTab === "rules" ? (
-          <SlidersHorizontal size={14} />
-        ) : (
-          <ExternalLink size={14} />
-        ),
+            : 'Remote Details',
+      icon: detailTab === 'rules' ? <SlidersHorizontal size={14} /> : <ExternalLink size={14} />,
       headerExtra: (
         <div className="remotes-detail-tabs">
           <button
             type="button"
-            className={`tab-pill${detailTab === "details" ? " active" : ""}`}
-            onClick={() => setDetailTab("details")}
+            className={`tab-pill${detailTab === 'details' ? ' active' : ''}`}
+            onClick={() => setDetailTab('details')}
           >
             Links &amp; Details
           </button>
           <button
             type="button"
-            className={`tab-pill${detailTab === "rules" ? " active" : ""}`}
-            onClick={() => setDetailTab("rules")}
+            className={`tab-pill${detailTab === 'rules' ? ' active' : ''}`}
+            onClick={() => setDetailTab('rules')}
           >
             Parsing Rules ({BUILTIN_PROVIDER_RULES.length + customRules.length})
           </button>
@@ -733,7 +692,7 @@ export function Remotes({
       ),
       content: (
         <div className="remotes-detail-panel">
-          {detailTab === "rules" ? (
+          {detailTab === 'rules' ? (
             <div className="remotes-rules-view">
               {/* Live URL Parser Tester */}
               <section className="remotes-section">
@@ -772,9 +731,7 @@ export function Remotes({
                       <div>
                         <span className="muted">Provider</span>
                         <div>
-                          <span
-                            className={`remote-provider-pill provider-${testerMatch.provider}`}
-                          >
+                          <span className={`remote-provider-pill provider-${testerMatch.provider}`}>
                             {testerMatch.providerLabel}
                           </span>
                         </div>
@@ -782,9 +739,7 @@ export function Remotes({
                       <div>
                         <span className="muted">Matched Rule</span>
                         <div>
-                          <code>
-                            {testerMatch.matchedRule?.name || "Generic fallback"}
-                          </code>
+                          <code>{testerMatch.matchedRule?.name || 'Generic fallback'}</code>
                         </div>
                       </div>
                       <div>
@@ -796,27 +751,25 @@ export function Remotes({
                       <div>
                         <span className="muted">Host</span>
                         <div>
-                          <code>{testerMatch.parsed.host || "—"}</code>
+                          <code>{testerMatch.parsed.host || '—'}</code>
                         </div>
                       </div>
                       <div>
                         <span className="muted">Owner / Namespace</span>
                         <div>
-                          <code>{testerMatch.owner || "—"}</code>
+                          <code>{testerMatch.owner || '—'}</code>
                         </div>
                       </div>
                       <div>
                         <span className="muted">Repository</span>
                         <div>
-                          <code>{testerMatch.repo || "—"}</code>
+                          <code>{testerMatch.repo || '—'}</code>
                         </div>
                       </div>
                     </div>
                     {testerMatch.links.length > 0 && (
                       <div className="remotes-tester-links">
-                        <span className="muted">
-                          Generated links ({testerMatch.links.length}):
-                        </span>
+                        <span className="muted">Generated links ({testerMatch.links.length}):</span>
                         <div className="remotes-tester-link-chips">
                           {testerMatch.links.map((link) => (
                             <a
@@ -842,14 +795,11 @@ export function Remotes({
                 <div className="remotes-section-header">
                   <h3>Custom Host Rules</h3>
                   <span className="muted">
-                    Map self-hosted GitHub Enterprise, GitLab, or Gitea domains
-                    (evaluated before built-in rules)
+                    Map self-hosted GitHub Enterprise, GitLab, or Gitea domains (evaluated before
+                    built-in rules)
                   </span>
                 </div>
-                <form
-                  className="remotes-rule-form"
-                  onSubmit={handleAddCustomRule}
-                >
+                <form className="remotes-rule-form" onSubmit={handleAddCustomRule}>
                   <input
                     type="text"
                     value={ruleName}
@@ -866,9 +816,7 @@ export function Remotes({
                   <select
                     value={ruleProvider}
                     onChange={(e) =>
-                      setRuleProvider(
-                        e.target.value as Exclude<RemoteProviderId, "generic">,
-                      )
+                      setRuleProvider(e.target.value as Exclude<RemoteProviderId, 'generic'>)
                     }
                     aria-label="Provider template"
                   >
@@ -884,19 +832,15 @@ export function Remotes({
                     onChange={(e) => setRuleWebBase(e.target.value)}
                     placeholder="Web base URL override (optional, e.g. https://git.corp.internal)"
                   />
-                  <button
-                    type="submit"
-                    className="small"
-                    disabled={!rulePattern.trim()}
-                  >
+                  <button type="submit" className="small" disabled={!rulePattern.trim()}>
                     <Plus size={13} /> Add rule
                   </button>
                 </form>
 
                 {customRules.length === 0 ? (
                   <p className="muted remotes-rules-empty">
-                    No custom rules configured. Add a rule above for private or
-                    self-hosted Git servers.
+                    No custom rules configured. Add a rule above for private or self-hosted Git
+                    servers.
                   </p>
                 ) : (
                   <div className="remotes-rules-list">
@@ -904,15 +848,11 @@ export function Remotes({
                       <div key={rule.id} className="remotes-rule-card">
                         <div className="remotes-rule-card-main">
                           <b>{rule.name}</b>
-                          <span
-                            className={`remote-provider-pill provider-${rule.provider}`}
-                          >
+                          <span className={`remote-provider-pill provider-${rule.provider}`}>
                             {PROVIDER_LABELS[rule.provider]}
                           </span>
                           <code>{rule.hostPattern}</code>
-                          {rule.webBaseUrl && (
-                            <span className="muted">→ {rule.webBaseUrl}</span>
-                          )}
+                          {rule.webBaseUrl && <span className="muted">→ {rule.webBaseUrl}</span>}
                         </div>
                         <button
                           type="button"
@@ -932,23 +872,17 @@ export function Remotes({
               <section className="remotes-section">
                 <div className="remotes-section-header">
                   <h3>Built-in Provider Rules</h3>
-                  <span className="muted">
-                    Automatic matching for common Git hosting providers
-                  </span>
+                  <span className="muted">Automatic matching for common Git hosting providers</span>
                 </div>
                 <div className="remotes-rules-list">
                   {BUILTIN_PROVIDER_RULES.map((rule) => (
                     <div key={rule.id} className="remotes-rule-card builtin">
                       <div className="remotes-rule-card-main">
-                        <span
-                          className={`remote-provider-pill provider-${rule.provider}`}
-                        >
+                        <span className={`remote-provider-pill provider-${rule.provider}`}>
                           {rule.name}
                         </span>
                         <code>{rule.hostPattern}</code>
-                        {rule.description && (
-                          <span className="muted">{rule.description}</span>
-                        )}
+                        {rule.description && <span className="muted">{rule.description}</span>}
                       </div>
                     </div>
                   ))}
@@ -959,11 +893,7 @@ export function Remotes({
             <div className="remotes-empty muted">
               <Globe size={28} />
               <p>Select a remote on the left or add a new remote to view provider links.</p>
-              <button
-                type="button"
-                className="small"
-                onClick={() => setShowAddForm(true)}
-              >
+              <button type="button" className="small" onClick={() => setShowAddForm(true)}>
                 <Plus size={13} /> Add remote
               </button>
             </div>
@@ -984,9 +914,7 @@ export function Remotes({
                     </span>
                   </div>
                   {selectedEntry.match.displayPath && (
-                    <div className="remotes-hero-slug">
-                      {selectedEntry.match.displayPath}
-                    </div>
+                    <div className="remotes-hero-slug">{selectedEntry.match.displayPath}</div>
                   )}
                 </div>
                 <div className="remotes-hero-actions">
@@ -997,7 +925,7 @@ export function Remotes({
                       rel="noopener noreferrer"
                       className="btn-link primary small"
                     >
-                      Open on {PROVIDER_LABELS[selectedEntry.match.provider]}{" "}
+                      Open on {PROVIDER_LABELS[selectedEntry.match.provider]}{' '}
                       <ExternalLink size={13} />
                     </a>
                   )}
@@ -1022,9 +950,7 @@ export function Remotes({
                     type="button"
                     className="secondary small danger"
                     disabled={busy}
-                    onClick={() =>
-                      void handleDeleteRemote(selectedEntry.remote)
-                    }
+                    onClick={() => void handleDeleteRemote(selectedEntry.remote)}
                   >
                     <Trash2 size={13} /> Remove
                   </button>
@@ -1033,10 +959,7 @@ export function Remotes({
 
               {/* Inline edit form */}
               {editingRemote && (
-                <form
-                  className="remotes-edit-form"
-                  onSubmit={handleUpdateRemote}
-                >
+                <form className="remotes-edit-form" onSubmit={handleUpdateRemote}>
                   <label>
                     <span>Fetch URL</span>
                     <input
@@ -1056,11 +979,7 @@ export function Remotes({
                     />
                   </label>
                   <div className="remotes-form-actions">
-                    <button
-                      type="submit"
-                      className="small"
-                      disabled={busy || !editUrl.trim()}
-                    >
+                    <button type="submit" className="small" disabled={busy || !editUrl.trim()}>
                       Save URLs
                     </button>
                     <button
@@ -1079,34 +998,22 @@ export function Remotes({
                 <div className="remotes-url-rows">
                   <div className="remotes-url-row">
                     <span className="remotes-url-label">Fetch</span>
-                    <code className="remotes-url-value">
-                      {selectedEntry.remote.fetchUrl}
-                    </code>
+                    <code className="remotes-url-value">{selectedEntry.remote.fetchUrl}</code>
                     <button
                       type="button"
                       className="icon-btn"
                       title="Copy fetch URL"
                       onClick={() =>
-                        void copyText(
-                          selectedEntry.remote.fetchUrl,
-                          "fetch-url",
-                          "fetch URL",
-                        )
+                        void copyText(selectedEntry.remote.fetchUrl, 'fetch-url', 'fetch URL')
                       }
                     >
-                      {copiedId === "fetch-url" ? (
-                        <Check size={13} />
-                      ) : (
-                        <Copy size={13} />
-                      )}
+                      {copiedId === 'fetch-url' ? <Check size={13} /> : <Copy size={13} />}
                     </button>
                   </div>
                   {selectedEntry.remote.pushUrl && (
                     <div className="remotes-url-row">
                       <span className="remotes-url-label">Push</span>
-                      <code className="remotes-url-value">
-                        {selectedEntry.remote.pushUrl}
-                      </code>
+                      <code className="remotes-url-value">{selectedEntry.remote.pushUrl}</code>
                       {selectedEntry.pushMatch && (
                         <span
                           className={`remote-provider-pill provider-${selectedEntry.pushMatch.provider}`}
@@ -1119,18 +1026,10 @@ export function Remotes({
                         className="icon-btn"
                         title="Copy push URL"
                         onClick={() =>
-                          void copyText(
-                            selectedEntry.remote.pushUrl!,
-                            "push-url",
-                            "push URL",
-                          )
+                          void copyText(selectedEntry.remote.pushUrl!, 'push-url', 'push URL')
                         }
                       >
-                        {copiedId === "push-url" ? (
-                          <Check size={13} />
-                        ) : (
-                          <Copy size={13} />
-                        )}
+                        {copiedId === 'push-url' ? <Check size={13} /> : <Copy size={13} />}
                       </button>
                     </div>
                   )}
@@ -1140,13 +1039,13 @@ export function Remotes({
                   <div>
                     <span className="muted">Host</span>
                     <div>
-                      <code>{selectedEntry.match.parsed.host || "local"}</code>
+                      <code>{selectedEntry.match.parsed.host || 'local'}</code>
                     </div>
                   </div>
                   <div>
                     <span className="muted">Owner / Namespace</span>
                     <div>
-                      <code>{selectedEntry.match.owner || "—"}</code>
+                      <code>{selectedEntry.match.owner || '—'}</code>
                     </div>
                   </div>
                   {selectedEntry.match.project && (
@@ -1160,16 +1059,13 @@ export function Remotes({
                   <div>
                     <span className="muted">Repository</span>
                     <div>
-                      <code>{selectedEntry.match.repo || "—"}</code>
+                      <code>{selectedEntry.match.repo || '—'}</code>
                     </div>
                   </div>
                   <div>
                     <span className="muted">Matched Rule</span>
                     <div>
-                      <code>
-                        {selectedEntry.match.matchedRule?.name ||
-                          "Generic fallback"}
-                      </code>
+                      <code>{selectedEntry.match.matchedRule?.name || 'Generic fallback'}</code>
                     </div>
                   </div>
                   {selectedEntry.remote.headBranch && (
@@ -1211,31 +1107,21 @@ export function Remotes({
                   <>
                     <div className="remotes-category-pills">
                       {(
-                        [
-                          "all",
-                          "repository",
-                          "collaboration",
-                          "code",
-                          "ci",
-                          "history",
-                        ] as const
+                        ['all', 'repository', 'collaboration', 'code', 'ci', 'history'] as const
                       ).map((cat) => {
                         const count =
-                          cat === "all"
+                          cat === 'all'
                             ? selectedEntry.match.links.length
-                            : selectedEntry.match.links.filter(
-                                (l) => l.category === cat,
-                              ).length;
-                        if (cat !== "all" && count === 0) return null;
+                            : selectedEntry.match.links.filter((l) => l.category === cat).length;
+                        if (cat !== 'all' && count === 0) return null;
                         return (
                           <button
                             key={cat}
                             type="button"
-                            className={`tab-pill${linkCategoryFilter === cat ? " active" : ""}`}
+                            className={`tab-pill${linkCategoryFilter === cat ? ' active' : ''}`}
                             onClick={() => setLinkCategoryFilter(cat)}
                           >
-                            {cat === "all" ? "All" : linkCategoryLabel(cat)} (
-                            {count})
+                            {cat === 'all' ? 'All' : linkCategoryLabel(cat)} ({count})
                           </button>
                         );
                       })}
@@ -1256,18 +1142,11 @@ export function Remotes({
                               </span>
                               <b>{link.label}</b>
                               {link.contextBadge && (
-                                <span className="remote-context-badge">
-                                  {link.contextBadge}
-                                </span>
+                                <span className="remote-context-badge">{link.contextBadge}</span>
                               )}
-                              <ExternalLink
-                                size={12}
-                                className="remote-link-ext"
-                              />
+                              <ExternalLink size={12} className="remote-link-ext" />
                             </div>
-                            <p className="remote-link-desc">
-                              {link.description}
-                            </p>
+                            <p className="remote-link-desc">{link.description}</p>
                             <div className="remote-link-url" title={link.url}>
                               {link.url}
                             </div>
@@ -1277,11 +1156,7 @@ export function Remotes({
                             className="icon-btn remote-link-copy"
                             title={`Copy ${link.label} URL`}
                             onClick={() =>
-                              void copyText(
-                                link.url,
-                                `link-${link.id}`,
-                                `${link.label} link`,
-                              )
+                              void copyText(link.url, `link-${link.id}`, `${link.label} link`)
                             }
                           >
                             {copiedId === `link-${link.id}` ? (
@@ -1297,16 +1172,15 @@ export function Remotes({
                 ) : (
                   <div className="remotes-no-links muted">
                     <p>
-                      No web links could be generated for this remote URL. If
-                      this is a self-hosted Git server, add a custom host rule in
-                      the{" "}
+                      No web links could be generated for this remote URL. If this is a self-hosted
+                      Git server, add a custom host rule in the{' '}
                       <button
                         type="button"
                         className="inline-link-btn"
-                        onClick={() => setDetailTab("rules")}
+                        onClick={() => setDetailTab('rules')}
                       >
                         Parsing Rules
-                      </button>{" "}
+                      </button>{' '}
                       tab.
                     </p>
                   </div>
@@ -1317,30 +1191,18 @@ export function Remotes({
               {selectedEntry.remote.branches.length > 0 && (
                 <section className="remotes-section">
                   <div className="remotes-section-header">
-                    <h3>
-                      Remote Branches ({selectedEntry.remote.branches.length})
-                    </h3>
+                    <h3>Remote Branches ({selectedEntry.remote.branches.length})</h3>
                   </div>
                   <div className="remotes-branches-list">
                     {selectedEntry.remote.branches.map((branch) => {
-                      const branchWebUrl = buildRemoteBranchUrl(
-                        selectedEntry.match,
-                        branch.name,
-                      );
-                      const commitWebUrl = buildRemoteCommitUrl(
-                        selectedEntry.match,
-                        branch.oid,
-                      );
+                      const branchWebUrl = buildRemoteBranchUrl(selectedEntry.match, branch.name);
+                      const commitWebUrl = buildRemoteCommitUrl(selectedEntry.match, branch.oid);
                       return (
-                        <div
-                          key={branch.fullName}
-                          className="remotes-branch-row"
-                        >
+                        <div key={branch.fullName} className="remotes-branch-row">
                           <div className="remotes-branch-name">
                             <GitBranch size={13} />
                             <b>{branch.fullName}</b>
-                            {selectedEntry.remote.headBranch ===
-                              branch.name && (
+                            {selectedEntry.remote.headBranch === branch.name && (
                               <span className="badge">HEAD</span>
                             )}
                           </div>
@@ -1352,8 +1214,7 @@ export function Remotes({
                                 title="Inspect commit in History"
                                 onClick={() => onSelectCommit(branch.oid)}
                               >
-                                <GitCommitHorizontal size={12} />{" "}
-                                {branch.oid.slice(0, 7)}
+                                <GitCommitHorizontal size={12} /> {branch.oid.slice(0, 7)}
                               </button>
                             ) : (
                               <code>{branch.oid.slice(0, 7)}</code>

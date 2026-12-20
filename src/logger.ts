@@ -1,8 +1,8 @@
-export type LogLevel = "debug" | "info" | "warn" | "error" | "silent";
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'silent';
 
 export interface LogEntry {
   ts: string;
-  level: Exclude<LogLevel, "silent">;
+  level: Exclude<LogLevel, 'silent'>;
   scope: string;
   message: string;
   data?: unknown;
@@ -17,23 +17,23 @@ const LEVEL_RANK: Record<LogLevel, number> = {
 };
 
 const MAX_HISTORY = 300;
-const STORAGE_KEY = "gitscope-log-level";
+const STORAGE_KEY = 'gitscope-log-level';
 
 const history: LogEntry[] = [];
 const listeners = new Set<(entry: LogEntry) => void>();
 
 function detectInitialLevel(): LogLevel {
   try {
-    if (typeof globalThis.location !== "undefined") {
+    if (typeof globalThis.location !== 'undefined') {
       const params = new URLSearchParams(globalThis.location.search);
-      const qLevel = params.get("log") || (params.has("debug") ? "debug" : null);
+      const qLevel = params.get('log') || (params.has('debug') ? 'debug' : null);
       if (qLevel && qLevel in LEVEL_RANK) return qLevel as LogLevel;
     }
   } catch {
     // Ignore URL parsing errors in non-standard environments
   }
   try {
-    if (typeof globalThis.localStorage !== "undefined") {
+    if (typeof globalThis.localStorage !== 'undefined') {
       const saved = globalThis.localStorage.getItem(STORAGE_KEY);
       if (saved && saved in LEVEL_RANK) return saved as LogLevel;
     }
@@ -41,11 +41,11 @@ function detectInitialLevel(): LogLevel {
     // Ignore storage access errors (e.g. worker or restricted contexts)
   }
   try {
-    if ((import.meta as any)?.env?.DEV) return "debug";
+    if ((import.meta as any)?.env?.DEV) return 'debug';
   } catch {
     // Ignore
   }
-  return "info";
+  return 'info';
 }
 
 let currentLevel: LogLevel = detectInitialLevel();
@@ -58,7 +58,7 @@ export function setLogLevel(level: LogLevel): void {
   if (!(level in LEVEL_RANK)) return;
   currentLevel = level;
   try {
-    if (typeof globalThis.localStorage !== "undefined") {
+    if (typeof globalThis.localStorage !== 'undefined') {
       globalThis.localStorage.setItem(STORAGE_KEY, level);
     }
   } catch {
@@ -88,8 +88,8 @@ export function recordExternalLog(entry: LogEntry): void {
 
 export function summarizeValue(val: unknown, depth = 0): unknown {
   if (val === null || val === undefined) return val;
-  if (typeof val === "boolean" || typeof val === "number") return val;
-  if (typeof val === "string") {
+  if (typeof val === 'boolean' || typeof val === 'number') return val;
+  if (typeof val === 'string') {
     return val.length > 160 ? `${val.slice(0, 120)}… (${val.length} chars)` : val;
   }
   if (val instanceof Uint8Array) {
@@ -105,16 +105,23 @@ export function summarizeValue(val: unknown, depth = 0): unknown {
       stack: val.stack,
     };
   }
-  if (typeof val === "object") {
-    if ("kind" in (val as any) && "name" in (val as any) && typeof (val as any).getDirectoryHandle === "function") {
+  if (typeof val === 'object') {
+    if (
+      'kind' in (val as any) &&
+      'name' in (val as any) &&
+      typeof (val as any).getDirectoryHandle === 'function'
+    ) {
       return `FileSystemDirectoryHandle(${(val as any).name})`;
     }
     if (depth >= 2) {
-      return Array.isArray(val) ? `Array(${val.length})` : "[Object]";
+      return Array.isArray(val) ? `Array(${val.length})` : '[Object]';
     }
     if (Array.isArray(val)) {
       if (val.length > 8) {
-        return [...val.slice(0, 6).map((v) => summarizeValue(v, depth + 1)), `…+${val.length - 6} more`];
+        return [
+          ...val.slice(0, 6).map((v) => summarizeValue(v, depth + 1)),
+          `…+${val.length - 6} more`,
+        ];
       }
       return val.map((v) => summarizeValue(v, depth + 1));
     }
@@ -134,22 +141,22 @@ export function formatError(err: unknown): {
 } {
   if (err instanceof Error) {
     return {
-      name: err.name || "Error",
+      name: err.name || 'Error',
       message: err.message || String(err),
       stack: err.stack,
     };
   }
   return {
-    name: "Error",
-    message: typeof err === "string" ? err : String(err),
+    name: 'Error',
+    message: typeof err === 'string' ? err : String(err),
   };
 }
 
 function emit(
-  level: Exclude<LogLevel, "silent">,
+  level: Exclude<LogLevel, 'silent'>,
   scope: string,
   message: string,
-  data?: unknown,
+  data?: unknown
 ): void {
   const entry: LogEntry = {
     ts: new Date().toISOString(),
@@ -176,11 +183,11 @@ function emit(
 
   const prefix = `[GitScope:${scope}]`;
   const fn =
-    level === "error"
+    level === 'error'
       ? console.error
-      : level === "warn"
+      : level === 'warn'
         ? console.warn
-        : level === "info"
+        : level === 'info'
           ? console.info
           : console.debug;
 
@@ -200,32 +207,31 @@ export interface Logger {
 
 export function createLogger(scope: string): Logger {
   return {
-    debug: (message, data) => emit("debug", scope, message, data),
-    info: (message, data) => emit("info", scope, message, data),
-    warn: (message, data) => emit("warn", scope, message, data),
-    error: (message, data) => emit("error", scope, message, data),
+    debug: (message, data) => emit('debug', scope, message, data),
+    info: (message, data) => emit('info', scope, message, data),
+    warn: (message, data) => emit('warn', scope, message, data),
+    error: (message, data) => emit('error', scope, message, data),
   };
 }
 
 export function buildDiagnosticsReport(context: Record<string, unknown> = {}): string {
   const report = {
     generatedAt: new Date().toISOString(),
-    url: typeof window !== "undefined" ? window.location.href : undefined,
-    userAgent: typeof navigator !== "undefined" ? navigator.userAgent : undefined,
-    online: typeof navigator !== "undefined" ? navigator.onLine : undefined,
+    url: typeof window !== 'undefined' ? window.location.href : undefined,
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+    online: typeof navigator !== 'undefined' ? navigator.onLine : undefined,
     logLevel: currentLevel,
-    supportsFileSystemAccess:
-      typeof window !== "undefined" && "showDirectoryPicker" in window,
+    supportsFileSystemAccess: typeof window !== 'undefined' && 'showDirectoryPicker' in window,
     context,
     recentLogs: history.slice(-100),
   };
   return JSON.stringify(report, null, 2);
 }
 
-export function installGlobalErrorHandlers(scope = "global"): () => void {
+export function installGlobalErrorHandlers(scope = 'global'): () => void {
   const log = createLogger(scope);
   const onError = (event: ErrorEvent) => {
-    log.error("Uncaught error", {
+    log.error('Uncaught error', {
       message: event.message,
       filename: event.filename,
       lineno: event.lineno,
@@ -234,12 +240,12 @@ export function installGlobalErrorHandlers(scope = "global"): () => void {
     });
   };
   const onRejection = (event: PromiseRejectionEvent) => {
-    log.error("Unhandled promise rejection", formatError(event.reason));
+    log.error('Unhandled promise rejection', formatError(event.reason));
   };
-  globalThis.addEventListener("error", onError);
-  globalThis.addEventListener("unhandledrejection", onRejection);
+  globalThis.addEventListener('error', onError);
+  globalThis.addEventListener('unhandledrejection', onRejection);
   return () => {
-    globalThis.removeEventListener("error", onError);
-    globalThis.removeEventListener("unhandledrejection", onRejection);
+    globalThis.removeEventListener('error', onError);
+    globalThis.removeEventListener('unhandledrejection', onRejection);
   };
 }

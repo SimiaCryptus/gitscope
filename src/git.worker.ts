@@ -1,7 +1,7 @@
-import "./polyfills";
-import FS from "@isomorphic-git/lightning-fs";
-import { Engine } from "./engine";
-import { createDefaultRegistry } from "./fs/registry";
+import './polyfills';
+import FS from '@isomorphic-git/lightning-fs';
+import { Engine } from './engine';
+import { createDefaultRegistry } from './fs/registry';
 import {
   createLogger,
   formatError,
@@ -10,49 +10,49 @@ import {
   setLogLevel,
   summarizeValue,
   type LogLevel,
-} from "./logger";
+} from './logger';
 
-const log = createLogger("worker");
+const log = createLogger('worker');
 
-installGlobalErrorHandlers("worker");
+installGlobalErrorHandlers('worker');
 
 onLogEntry((entry) => {
   try {
-    self.postMessage({ type: "log", entry });
+    self.postMessage({ type: 'log', entry });
   } catch {
     // Ignore serialization failures for log forwarding
   }
 });
 
-log.info("Git worker initialized");
+log.info('Git worker initialized');
 
-let lastProgressPhase = "";
-const engine = new Engine(new FS("gitscope-v1"), createDefaultRegistry(), {
+let lastProgressPhase = '';
+const engine = new Engine(new FS('gitscope-v1'), createDefaultRegistry(), {
   onProgress(progress) {
     if (progress.phase !== lastProgressPhase) {
       lastProgressPhase = progress.phase;
-      log.debug("Progress phase", progress);
+      log.debug('Progress phase', progress);
     }
-    self.postMessage({ type: "progress", progress });
+    self.postMessage({ type: 'progress', progress });
   },
 });
 
 const READ_ONLY_METHODS = new Set([
-  "list",
-  "catalog",
-  "fetchHttpCatalog",
-  "detail",
-  "file",
-  "fileAtCommit",
-  "snapshot",
-  "filterCommitsByPath",
-  "compareBranches",
-  "listReviews",
-  "blame",
-  "listHooks",
-  "listRemotes",
-  "listSubmodules",
-  "submoduleLog",
+  'list',
+  'catalog',
+  'fetchHttpCatalog',
+  'detail',
+  'file',
+  'fileAtCommit',
+  'snapshot',
+  'filterCommitsByPath',
+  'compareBranches',
+  'listReviews',
+  'blame',
+  'listHooks',
+  'listRemotes',
+  'listSubmodules',
+  'submoduleLog',
 ]);
 
 interface QueuedTask {
@@ -66,15 +66,12 @@ const pending: QueuedTask[] = [];
 const cancelled = new Set<number>();
 let processing = false;
 
-async function withRepoLock<T>(
-  readOnly: boolean,
-  fn: () => Promise<T>,
-): Promise<T> {
-  if (typeof navigator !== "undefined" && navigator.locks?.request) {
+async function withRepoLock<T>(readOnly: boolean, fn: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
     return navigator.locks.request(
-      "gitscope-repository-write",
-      { mode: readOnly ? "shared" : "exclusive" },
-      fn,
+      'gitscope-repository-write',
+      { mode: readOnly ? 'shared' : 'exclusive' },
+      fn
     );
   }
   return fn();
@@ -99,7 +96,7 @@ async function drainQueue() {
       const started = performance.now();
       const queueMs = Math.round(started - task.enqueuedAt);
       const readOnly = READ_ONLY_METHODS.has(task.method);
-      lastProgressPhase = "";
+      lastProgressPhase = '';
       log.debug(`RPC start: ${task.method}`, {
         id: task.id,
         queueMs,
@@ -174,12 +171,12 @@ self.onmessage = ({
     args: any[];
   };
 }) => {
-  if (data?.type === "setLogLevel" && data.level) {
+  if (data?.type === 'setLogLevel' && data.level) {
     setLogLevel(data.level);
-    log.debug("Worker log level updated", { level: data.level });
+    log.debug('Worker log level updated', { level: data.level });
     return;
   }
-  if (data?.type === "cancel" && typeof data.id === "number") {
+  if (data?.type === 'cancel' && typeof data.id === 'number') {
     cancelled.add(data.id);
     const idx = pending.findIndex((t) => t.id === data.id);
     if (idx !== -1) {
