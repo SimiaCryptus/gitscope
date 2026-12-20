@@ -4071,6 +4071,7 @@ impl ScopeServer {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn handle_connection(
     stream: TcpStream,
     auth: Arc<ScopeAuth>,

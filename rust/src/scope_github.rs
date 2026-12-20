@@ -1374,9 +1374,9 @@ impl ScopeGitHubManager {
             }
 
             // Fetch in bounded parallel batches
-            let results: Mutex<
-                HashMap<(String, String, String), Result<GitHubRepoMetricsDto, String>>,
-            > = Mutex::new(HashMap::new());
+            type MetricsResultsMap =
+                HashMap<(String, String, String), Result<GitHubRepoMetricsDto, String>>;
+            let results: Mutex<MetricsResultsMap> = Mutex::new(HashMap::new());
             let work_queue: Mutex<Vec<GitHubRemoteRefDto>> = Mutex::new(unique_remotes);
             let worker_count = MAX_CONCURRENT_GH_WORKERS.min(seen_keys.len()).max(1);
 
