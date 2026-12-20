@@ -4,7 +4,7 @@
 
 A local-first visual Git workspace and installable PWA running real Git objects in your browser—with an interactive commit DAG, dockable workspace panels, branch comparison, Git notes, local folder access, and remote repository cloning. It also serves as the embedded UI for `git scope` in [`git-untangle`](https://github.com/SimiaCryptus/git-untangle), backed by native Git over a local HTTP RPC server.
 
-[Open GitScope](https://gitscope.cognotik.com/) · [Source](https://github.com/SimiaCryptus/gitscope) · [`git-untangle` Suite](https://github.com/SimiaCryptus/git-untangle)
+[Open GitScope](https://git.cognotik.com/scope/) · [Source](https://github.com/SimiaCryptus/gitscope) · [`git-untangle` Suite](https://github.com/SimiaCryptus/git-untangle)
 
 ![GitScope repository workspace](demo/screenshots/01-history-overview.webp)
 [UI Tour](demo/report.md)
