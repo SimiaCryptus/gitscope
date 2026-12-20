@@ -92,7 +92,7 @@ describe('ThemeCAD color themes', () => {
     const css = readFileSync(resolve(srcDir, 'tokens.css'), 'utf-8');
     expect(css).toMatch(/^\/\* Point-CAD theme — 25 colours, themes:/);
     for (const id of ALL_RESOLVED_THEMES) {
-      expect(css).toContain(`[data-theme="${id}"]`);
+      expect(css).toMatch(new RegExp(`\\[data-theme=["']${id}["']\\]`));
     }
     expect(css).toContain('@media (prefers-color-scheme: light)');
     for (const token of [

@@ -344,9 +344,15 @@ pub fn parse_github_remote_url(raw: &str, source: &str) -> Option<GitHubRemoteRe
         let rest = &trimmed[idx + 3..];
         let (authority, path_part) = rest.split_once('/')?;
         // Strip optional userinfo (`user@` or `user:pass@`)
-        let host_port = authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority);
+        let host_port = authority
+            .rsplit_once('@')
+            .map(|(_, h)| h)
+            .unwrap_or(authority);
         // Strip optional `:port`
-        let host = host_port.split_once(':').map(|(h, _)| h).unwrap_or(host_port);
+        let host = host_port
+            .split_once(':')
+            .map(|(h, _)| h)
+            .unwrap_or(host_port);
         (host, path_part)
     } else if !trimmed.starts_with('/') && !trimmed.starts_with('.') {
         // SCP-like syntax: `[user@]host:owner/repo[.git]`
@@ -444,7 +450,9 @@ fn run_gh(bin: &str, args: &[String]) -> Result<(bool, String, String), String> 
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let output = cmd.output().map_err(|e| format!("Failed to invoke `{bin}`: {e}"))?;
+    let output = cmd
+        .output()
+        .map_err(|e| format!("Failed to invoke `{bin}`: {e}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     Ok((output.status.success(), stdout, stderr))
@@ -806,11 +814,20 @@ fn fetch_repo_metrics_via_gh(
         });
     }
 
-    let root_val: Value = serde_json::from_str(&stdout)
-        .map_err(|e| format!("Failed to parse GitHub GraphQL response for {}: {e}", remote.slug))?;
+    let root_val: Value = serde_json::from_str(&stdout).map_err(|e| {
+        format!(
+            "Failed to parse GitHub GraphQL response for {}: {e}",
+            remote.slug
+        )
+    })?;
 
     if let Some(errors) = root_val.get("errors").and_then(|e| e.as_array()) {
-        if !errors.is_empty() && root_val.pointer("/data/repository").map(|v| v.is_null()).unwrap_or(true) {
+        if !errors.is_empty()
+            && root_val
+                .pointer("/data/repository")
+                .map(|v| v.is_null())
+                .unwrap_or(true)
+        {
             let msg = errors
                 .iter()
                 .filter_map(|e| e.get("message").and_then(|m| m.as_str()))
@@ -873,7 +890,11 @@ fn fetch_repo_metrics_via_gh(
         .pointer("/licenseInfo/spdxId")
         .and_then(|x| x.as_str())
         .filter(|s| !s.is_empty() && *s != "NOASSERTION")
-        .or_else(|| repo_val.pointer("/licenseInfo/name").and_then(|x| x.as_str()))
+        .or_else(|| {
+            repo_val
+                .pointer("/licenseInfo/name")
+                .and_then(|x| x.as_str())
+        })
         .map(ToOwned::to_owned);
 
     let primary_branch = repo_val
@@ -898,8 +919,8 @@ fn fetch_repo_metrics_via_gh(
                 .filter_map(|pr| {
                     let number = pr.get("number")?.as_u64()?;
                     let title = json_str(pr, "title")?;
-                    let pr_url = json_str(pr, "url")
-                        .unwrap_or_else(|| format!("{url}/pull/{number}"));
+                    let pr_url =
+                        json_str(pr, "url").unwrap_or_else(|| format!("{url}/pull/{number}"));
                     Some(GitHubPullRequestDto {
                         number,
                         title,
@@ -908,10 +929,7 @@ fn fetch_repo_metrics_via_gh(
                             .pointer("/author/login")
                             .and_then(|x| x.as_str())
                             .map(ToOwned::to_owned),
-                        is_draft: pr
-                            .get("isDraft")
-                            .and_then(|x| x.as_bool())
-                            .unwrap_or(false),
+                        is_draft: pr.get("isDraft").and_then(|x| x.as_bool()).unwrap_or(false),
                         head_ref_name: json_str(pr, "headRefName"),
                         review_decision: json_str(pr, "reviewDecision"),
                         updated_at: json_str(pr, "updatedAt"),
@@ -934,8 +952,8 @@ fn fetch_repo_metrics_via_gh(
                 .filter_map(|issue| {
                     let number = issue.get("number")?.as_u64()?;
                     let title = json_str(issue, "title")?;
-                    let issue_url = json_str(issue, "url")
-                        .unwrap_or_else(|| format!("{url}/issues/{number}"));
+                    let issue_url =
+                        json_str(issue, "url").unwrap_or_else(|| format!("{url}/issues/{number}"));
                     let labels = issue
                         .pointer("/labels/nodes")
                         .and_then(|x| x.as_array())
@@ -1175,8 +1193,11 @@ impl ScopeGitHubManager {
         let root = self.repo.toplevel();
         let existing = {
             let guard = self.cache.lock().ok();
-            guard
-                .and_then(|g| g.as_ref().filter(|c| c.repo_root == root).map(|c| c.snapshot.clone()))
+            guard.and_then(|g| {
+                g.as_ref()
+                    .filter(|c| c.repo_root == root)
+                    .map(|c| c.snapshot.clone())
+            })
         };
 
         let Some(mut snap) = existing else {
@@ -1353,8 +1374,9 @@ impl ScopeGitHubManager {
             }
 
             // Fetch in bounded parallel batches
-            let results: Mutex<HashMap<(String, String, String), Result<GitHubRepoMetricsDto, String>>> =
-                Mutex::new(HashMap::new());
+            let results: Mutex<
+                HashMap<(String, String, String), Result<GitHubRepoMetricsDto, String>>,
+            > = Mutex::new(HashMap::new());
             let work_queue: Mutex<Vec<GitHubRemoteRefDto>> = Mutex::new(unique_remotes);
             let worker_count = MAX_CONCURRENT_GH_WORKERS.min(seen_keys.len()).max(1);
 

@@ -4767,10 +4767,9 @@ async fn handle_github_api(
             }
         };
         let mgr = Arc::clone(&github);
-        let result =
-            tokio::task::spawn_blocking(move || mgr.refresh(req.target.as_deref()))
-                .await
-                .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+        let result = tokio::task::spawn_blocking(move || mgr.refresh(req.target.as_deref()))
+            .await
+            .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
         return match result {
             Ok(snap) => write_json_response(stream, 200, "OK", &snap, false).await,
             Err(msg) => {

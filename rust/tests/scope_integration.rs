@@ -1259,7 +1259,6 @@ fn scope_http_watchers_api_lifecycle() {
     });
 }
 
-
 #[cfg(unix)]
 #[test]
 fn github_api_fetches_root_and_nested_submodules_via_gh() {
