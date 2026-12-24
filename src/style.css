@@ -268,11 +268,19 @@ p {
 svg {
   flex-shrink: 0;
 }
+body.is-resizing,
+body.is-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
 .app {
   min-height: 100vh;
+  min-height: 100dvh;
+  min-width: 0;
 }
 .main {
   min-width: 0;
+  min-height: 0;
 }
 
 /* ── Topbar, upper-left floating logo menu & consolidated workspace selector ── */
@@ -796,6 +804,8 @@ main {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  min-height: 0;
 }
 .dock-toolbar {
   display: flex;
@@ -836,7 +846,9 @@ main {
 }
 .dock-stage {
   height: clamp(560px, calc(100vh - 200px), 1040px);
+  height: clamp(560px, calc(100dvh - 200px), 1040px);
   min-height: 480px;
+  min-width: 0;
   width: 100%;
   display: flex;
 }
@@ -883,6 +895,12 @@ main {
   display: grid;
   place-items: center;
   z-index: 4;
+  touch-action: none;
+}
+.dock-splitter:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -1px;
+  border-radius: 4px;
 }
 .dock-splitter::after {
   content: '';
@@ -906,7 +924,9 @@ main {
   height: 2px;
   width: 36px;
 }
-.dock-splitter:hover::after {
+.dock-splitter:hover::after,
+.dock-splitter:focus-visible::after,
+.dock-splitter.is-active::after {
   background: var(--green);
 }
 .dock-panel {
@@ -928,10 +948,16 @@ main {
 .dock-panel:hover {
   border-color: color-mix(in oklch, var(--color-border) 72%, var(--color-border-subtle));
 }
+.dock-panel:focus-within {
+  border-color: color-mix(in oklch, var(--color-brand) 42%, var(--color-border));
+}
 .dock-panel.is-dragging {
   opacity: 0.55;
   border-color: var(--green);
   box-shadow: var(--glow-brand);
+}
+.dock-panel.is-floating .dock-panel-header {
+  touch-action: none;
 }
 .dock-panel-header {
   min-height: 44px;
@@ -1006,6 +1032,7 @@ main {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: contain;
 }
 .dock-graph-content {
   flex: 1;
@@ -1154,6 +1181,7 @@ main {
   width: 16px;
   height: 16px;
   cursor: nwse-resize;
+  touch-action: none;
   z-index: 10;
 }
 .dock-float-resize::after {
@@ -1165,6 +1193,53 @@ main {
   height: 7px;
   border-right: 2px solid var(--color-border);
   border-bottom: 2px solid var(--color-border);
+}
+.dock-panel-menu {
+  position: fixed;
+  z-index: 120;
+  min-width: 184px;
+  max-width: min(260px, calc(100vw - 16px));
+  padding: 5px;
+  border-radius: 9px;
+  border: 1px solid var(--color-border);
+  background: var(--color-popover-bg);
+  box-shadow: 0 18px 46px var(--color-shadow);
+  backdrop-filter: blur(14px) saturate(130%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: popoverIn var(--dur-fast) var(--ease-out);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .dock-panel-menu {
+    background: var(--color-surface-1);
+  }
+}
+.dock-menu-item {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--color-text);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-menu-item:hover:not(:disabled),
+.dock-menu-item:focus-visible {
+  background: var(--color-surface-2);
+  color: var(--color-text-strong);
+  outline: none;
+}
+.dock-menu-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+.dock-menu-sep {
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  margin: 4px 6px;
 }
 .dock-mobile-stack {
   display: grid;
@@ -2545,6 +2620,7 @@ footer > span {
 }
 .crash-screen {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 24px;
@@ -2672,6 +2748,36 @@ footer > span {
     display: none;
   }
 }
+@media (max-width: 768px) {
+  html,
+  body,
+  .app {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .dock-shell,
+  .dock-stage {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  .dock-mobile-stack {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .dock-preset-btn,
+  .dock-ctrl-btn,
+  .dock-menu-item {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
 @media (max-width: 650px) {
   .topbar {
     padding: 0 12px;
@@ -2781,7 +2887,9 @@ footer > span {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spin {
+  .spin,
+  .dock-drop-overlay,
+  .dock-panel-menu {
     animation: none;
   }
 }
@@ -3259,7 +3367,9 @@ button.blame-sha:hover {
   grid-template-columns: 276px minmax(0, 1fr);
   gap: 14px;
   height: calc(100vh - 154px);
+  height: calc(100dvh - 154px);
   min-height: 520px;
+  min-width: 0;
 }
 
 .chat-sidebar {
@@ -4341,7 +4451,9 @@ button.blame-sha:hover {
   grid-template-columns: 248px minmax(0, 1fr);
   gap: 14px;
   height: calc(100vh - 116px);
+  height: calc(100dvh - 116px);
   min-height: 520px;
+  min-width: 0;
 }
 .cfg-hooks-embed {
   flex: 1;
