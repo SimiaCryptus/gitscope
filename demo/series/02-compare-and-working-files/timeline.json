@@ -3,8 +3,8 @@
   "slug": "02-compare-and-working-files",
   "title": "Episode 2 — Compare Branches & Working Files",
   "projectName": "GitScope",
-  "generatedAt": "2026-12-19T19:32:58.574Z",
-  "clockOriginEpochMs": 1797708743546,
+  "generatedAt": "2026-12-25T05:02:05.960Z",
+  "clockOriginEpochMs": 1798174890713,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -18,21 +18,21 @@
   },
   "segments": {
     "introSplash": {
-      "startMs": 86,
-      "endMs": 2549,
-      "durationMs": 2463,
+      "startMs": 79,
+      "endMs": 2546,
+      "durationMs": 2467,
       "label": "Compare Branches & Working Files"
     },
     "gameplay": {
-      "startMs": 2549,
-      "endMs": 27539,
-      "durationMs": 24990,
+      "startMs": 2546,
+      "endMs": 27637,
+      "durationMs": 25091,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 27539,
-      "endMs": 31417,
-      "durationMs": 3878,
+      "startMs": 27637,
+      "endMs": 31499,
+      "durationMs": 3862,
       "label": "Explore GitScope · Visual Git Workspace"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 2: Compare branches, toggle file viewer modes, and inspect working files",
         "status": "passed",
         "startMs": 0,
-        "endMs": 31625,
-        "durationMs": 31685
+        "endMs": 31712,
+        "durationMs": 31771
       }
     ]
   },
@@ -49,8 +49,8 @@
     {
       "kind": "splash_intro",
       "label": "Compare Branches & Working Files",
-      "startMs": 86,
-      "endMs": 2549,
+      "startMs": 79,
+      "endMs": 2546,
       "box": {
         "x": 168.4,
         "y": 313.7,
@@ -65,17 +65,21 @@
         "badge": "Episode 2",
         "title": "Compare Branches & Working Files",
         "subtitle": "Inspect diverged branch ancestry, switch Diff/File views, and browse the live working tree.",
-        "commands": ["Compare branches", "Diff / File", "Working files"],
+        "commands": [
+          "Compare branches",
+          "Diff / File",
+          "Working files"
+        ],
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2463
+      "durationMs": 2467
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3243,
-      "endMs": 12123,
+      "startMs": 3366,
+      "endMs": 12246,
       "durationMs": 8880,
       "data": {
         "cueIndex": 1,
@@ -88,8 +92,8 @@
     {
       "kind": "click",
       "label": "Compare branches",
-      "startMs": 4140,
-      "endMs": 4705,
+      "startMs": 4272,
+      "endMs": 4860,
       "point": {
         "x": 185.3,
         "y": 133.5,
@@ -112,24 +116,24 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 3243
+        "glideStartMs": 3366
       },
       "id": 3,
-      "durationMs": 565
+      "durationMs": 588
     },
     {
       "kind": "marker",
       "label": "compare-branches",
-      "startMs": 12590,
-      "endMs": 12590,
+      "startMs": 12708,
+      "endMs": 12708,
       "id": 4,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "compare-branches",
-      "startMs": 12601,
-      "endMs": 13156,
+      "startMs": 12718,
+      "endMs": 13296,
       "data": {
         "slug": "compare-branches",
         "narrative": "Compare branches mode highlighting ahead/behind commits and merge base.",
@@ -137,13 +141,13 @@
         "index": 1
       },
       "id": 5,
-      "durationMs": 555
+      "durationMs": 578
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 13156,
-      "endMs": 18756,
+      "startMs": 13296,
+      "endMs": 18896,
       "durationMs": 5600,
       "data": {
         "cueIndex": 2,
@@ -156,8 +160,8 @@
     {
       "kind": "click",
       "label": "All",
-      "startMs": 13946,
-      "endMs": 14365,
+      "startMs": 14097,
+      "endMs": 14548,
       "point": {
         "x": 63.7,
         "y": 133.5,
@@ -180,16 +184,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 13156
+        "glideStartMs": 13296
       },
       "id": 7,
-      "durationMs": 419
+      "durationMs": 451
     },
     {
       "kind": "click",
       "label": "File",
-      "startMs": 15194,
-      "endMs": 15679,
+      "startMs": 15367,
+      "endMs": 15883,
       "point": {
         "x": 1100.8,
         "y": 585.5,
@@ -212,16 +216,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 14365
+        "glideStartMs": 14548
       },
       "id": 8,
-      "durationMs": 485
+      "durationMs": 516
     },
     {
       "kind": "screenshot",
       "label": "file-viewer-mode",
-      "startMs": 19226,
-      "endMs": 19777,
+      "startMs": 19373,
+      "endMs": 19930,
       "data": {
         "slug": "file-viewer-mode",
         "narrative": "Read-only File viewer mode inside the History workspace.",
@@ -229,13 +233,13 @@
         "index": 2
       },
       "id": 9,
-      "durationMs": 551
+      "durationMs": 557
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 19777,
-      "endMs": 26497,
+      "startMs": 19930,
+      "endMs": 26650,
       "durationMs": 6720,
       "data": {
         "cueIndex": 3,
@@ -248,8 +252,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 20563,
-      "endMs": 20943,
+      "startMs": 20751,
+      "endMs": 21147,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -274,16 +278,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19778
+        "glideStartMs": 19930
       },
       "id": 11,
-      "durationMs": 380
+      "durationMs": 396
     },
     {
       "kind": "click",
       "label": "Working files",
-      "startMs": 21967,
-      "endMs": 22460,
+      "startMs": 22094,
+      "endMs": 22578,
       "point": {
         "x": 140,
         "y": 201.3,
@@ -306,24 +310,24 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 20943
+        "glideStartMs": 21147
       },
       "id": 12,
-      "durationMs": 493
+      "durationMs": 484
     },
     {
       "kind": "marker",
       "label": "working-files",
-      "startMs": 26956,
-      "endMs": 26956,
+      "startMs": 27108,
+      "endMs": 27108,
       "id": 13,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "working-files",
-      "startMs": 26966,
-      "endMs": 27535,
+      "startMs": 27112,
+      "endMs": 27631,
       "data": {
         "slug": "working-files",
         "narrative": "Working files view with dockable directory tree and Monaco editor.",
@@ -331,13 +335,13 @@
         "index": 3
       },
       "id": 14,
-      "durationMs": 569
+      "durationMs": 519
     },
     {
       "kind": "splash_outro",
       "label": "Explore GitScope · Visual Git Workspace",
-      "startMs": 27539,
-      "endMs": 31417,
+      "startMs": 27637,
+      "endMs": 31499,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -365,7 +369,7 @@
         }
       },
       "id": 15,
-      "durationMs": 3878
+      "durationMs": 3862
     }
   ]
 }

@@ -3,7 +3,7 @@
   "slug": "01-cli-launch-and-history",
   "title": "Episode 1 — CLI Launch & Commit History",
   "projectName": "GitScope",
-  "generatedAt": "2026-12-19T19:32:17.447Z",
+  "generatedAt": "2026-12-25T05:01:30.616Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -49,7 +49,7 @@
           "alt": "Inspecting commit metadata and attached QA Git notes."
         }
       ],
-      "durationMs": 34644
+      "durationMs": 34706
     }
   ]
 }

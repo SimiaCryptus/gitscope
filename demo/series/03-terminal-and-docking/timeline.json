@@ -3,8 +3,8 @@
   "slug": "03-terminal-and-docking",
   "title": "Episode 3 — Dockable Workspace & Built-In Terminal",
   "projectName": "GitScope",
-  "generatedAt": "2026-12-19T19:34:14.541Z",
-  "clockOriginEpochMs": 1797708816055,
+  "generatedAt": "2026-12-25T05:02:44.651Z",
+  "clockOriginEpochMs": 1798174926060,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 35160,
-    "rawVideoDurationMs": 34640
+    "durationMs": 35080,
+    "rawVideoDurationMs": 34560
   },
   "segments": {
     "introSplash": {
-      "startMs": 139,
-      "endMs": 2671,
-      "durationMs": 2532,
+      "startMs": 84,
+      "endMs": 2548,
+      "durationMs": 2464,
       "label": "Dockable Workspace & Terminal"
     },
     "gameplay": {
-      "startMs": 2671,
-      "endMs": 30596,
-      "durationMs": 27925,
+      "startMs": 2548,
+      "endMs": 30645,
+      "durationMs": 28097,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 30596,
-      "endMs": 34471,
-      "durationMs": 3875,
+      "startMs": 30645,
+      "endMs": 34527,
+      "durationMs": 3882,
       "label": "Explore GitScope · Visual Git Workspace"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 3: Dockable panel layouts, floating inspector, and built-in Git terminal",
         "status": "passed",
         "startMs": 0,
-        "endMs": 34690,
-        "durationMs": 34734
+        "endMs": 34732,
+        "durationMs": 34794
       }
     ]
   },
@@ -49,8 +49,8 @@
     {
       "kind": "splash_intro",
       "label": "Dockable Workspace & Terminal",
-      "startMs": 139,
-      "endMs": 2671,
+      "startMs": 84,
+      "endMs": 2548,
       "box": {
         "x": 168.4,
         "y": 313.7,
@@ -65,17 +65,21 @@
         "badge": "Episode 3",
         "title": "Dockable Workspace & Terminal",
         "subtitle": "Customize split layouts, float panels, and run Git commands inside GitScope.",
-        "commands": ["Columns / Float", "Terminal", "git log"],
+        "commands": [
+          "Columns / Float",
+          "Terminal",
+          "git log"
+        ],
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2532
+      "durationMs": 2464
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3193,
-      "endMs": 12793,
+      "startMs": 3360,
+      "endMs": 12960,
       "durationMs": 9600,
       "data": {
         "cueIndex": 1,
@@ -88,22 +92,22 @@
     {
       "kind": "click",
       "label": "Repository stats",
-      "startMs": 4315,
-      "endMs": 4820,
+      "startMs": 4325,
+      "endMs": 4828,
       "point": {
-        "x": 1042.1,
+        "x": 1037.4,
         "y": 87.5,
-        "normX": 0.7237,
+        "normX": 0.7204,
         "normY": 0.0875
       },
       "box": {
-        "x": 985.5,
+        "x": 980.4,
         "y": 74,
-        "width": 113.1,
+        "width": 114,
         "height": 27,
-        "normX": 0.6844,
+        "normX": 0.6808,
         "normY": 0.074,
-        "normWidth": 0.0786,
+        "normWidth": 0.0792,
         "normHeight": 0.027
       },
       "target": {
@@ -113,16 +117,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 3193
+        "glideStartMs": 3360
       },
       "id": 3,
-      "durationMs": 505
+      "durationMs": 503
     },
     {
       "kind": "click",
       "label": "Float Commit inspector",
-      "startMs": 5659,
-      "endMs": 6212,
+      "startMs": 5699,
+      "endMs": 6219,
       "point": {
         "x": 1337,
         "y": 329.5,
@@ -146,24 +150,24 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 4820
+        "glideStartMs": 4828
       },
       "id": 4,
-      "durationMs": 553
+      "durationMs": 520
     },
     {
       "kind": "marker",
       "label": "floating-inspector",
-      "startMs": 13258,
-      "endMs": 13258,
+      "startMs": 13421,
+      "endMs": 13421,
       "id": 5,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "floating-inspector",
-      "startMs": 13277,
-      "endMs": 13934,
+      "startMs": 13430,
+      "endMs": 14047,
       "data": {
         "slug": "floating-inspector",
         "narrative": "Repository stats enabled with Commit inspector popped out as a floating window.",
@@ -171,27 +175,27 @@
         "index": 1
       },
       "id": 6,
-      "durationMs": 657
+      "durationMs": 617
     },
     {
       "kind": "click",
       "label": "Dock Commit inspector",
-      "startMs": 14802,
-      "endMs": 15245,
+      "startMs": 14924,
+      "endMs": 15367,
       "point": {
-        "x": 1024.8,
+        "x": 1019.4,
         "y": 87.5,
-        "normX": 0.7116,
+        "normX": 0.7079,
         "normY": 0.0875
       },
       "box": {
-        "x": 950.9,
+        "x": 944.4,
         "y": 74,
-        "width": 147.8,
+        "width": 150,
         "height": 27,
-        "normX": 0.6603,
+        "normX": 0.6558,
         "normY": 0.074,
-        "normWidth": 0.1026,
+        "normWidth": 0.1042,
         "normHeight": 0.027
       },
       "target": {
@@ -201,7 +205,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 13934
+        "glideStartMs": 14047
       },
       "id": 7,
       "durationMs": 443
@@ -209,8 +213,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 15246,
-      "endMs": 22766,
+      "startMs": 15367,
+      "endMs": 22887,
       "durationMs": 7520,
       "data": {
         "cueIndex": 2,
@@ -223,22 +227,22 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 16079,
-      "endMs": 16481,
+      "startMs": 16161,
+      "endMs": 16562,
       "point": {
-        "x": 132.6,
+        "x": 133.6,
         "y": 28.5,
-        "normX": 0.0921,
+        "normX": 0.0928,
         "normY": 0.0285
       },
       "box": {
         "x": 24,
         "y": 7.3,
-        "width": 217.2,
+        "width": 219.1,
         "height": 42.5,
         "normX": 0.0167,
         "normY": 0.0073,
-        "normWidth": 0.1508,
+        "normWidth": 0.1522,
         "normHeight": 0.0425
       },
       "target": {
@@ -249,29 +253,29 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 15246
+        "glideStartMs": 15368
       },
       "id": 9,
-      "durationMs": 402
+      "durationMs": 401
     },
     {
       "kind": "click",
       "label": "Terminal",
-      "startMs": 17456,
-      "endMs": 17938,
+      "startMs": 17549,
+      "endMs": 18039,
       "point": {
         "x": 140,
-        "y": 327.3,
+        "y": 369.3,
         "normX": 0.0972,
-        "normY": 0.3273
+        "normY": 0.3693
       },
       "box": {
         "x": 35,
-        "y": 308.3,
+        "y": 350.3,
         "width": 210,
         "height": 38,
         "normX": 0.0243,
-        "normY": 0.3083,
+        "normY": 0.3503,
         "normWidth": 0.1458,
         "normHeight": 0.038
       },
@@ -281,16 +285,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 16481
+        "glideStartMs": 16562
       },
       "id": 10,
-      "durationMs": 482
+      "durationMs": 490
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 18685,
-      "endMs": 18896,
+      "startMs": 18777,
+      "endMs": 18985,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -298,13 +302,13 @@
         "normY": 0.5558
       },
       "box": {
-        "x": 102.3,
+        "x": 102.2,
         "y": 536,
-        "width": 1182.4,
+        "width": 1182.5,
         "height": 39.5,
-        "normX": 0.0711,
+        "normX": 0.071,
         "normY": 0.536,
-        "normWidth": 0.8211,
+        "normWidth": 0.8212,
         "normHeight": 0.0395
       },
       "target": {
@@ -313,16 +317,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 17956
+        "glideStartMs": 18060
       },
       "id": 11,
-      "durationMs": 211
+      "durationMs": 208
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 18896,
-      "endMs": 19217,
+      "startMs": 18985,
+      "endMs": 19308,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -330,13 +334,13 @@
         "normY": 0.5558
       },
       "box": {
-        "x": 102.3,
+        "x": 102.2,
         "y": 536,
-        "width": 1182.4,
+        "width": 1182.5,
         "height": 39.5,
-        "normX": 0.0711,
+        "normX": 0.071,
         "normY": 0.536,
-        "normWidth": 0.8211,
+        "normWidth": 0.8212,
         "normHeight": 0.0395
       },
       "target": {
@@ -347,13 +351,13 @@
         "text": "git status"
       },
       "id": 12,
-      "durationMs": 321
+      "durationMs": 323
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 19987,
-      "endMs": 20480,
+      "startMs": 20099,
+      "endMs": 20599,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -361,7 +365,7 @@
         "normY": 0.5558
       },
       "box": {
-        "x": 1294.8,
+        "x": 1294.7,
         "y": 537.5,
         "width": 104.3,
         "height": 36.5,
@@ -377,24 +381,24 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19217
+        "glideStartMs": 19308
       },
       "id": 13,
-      "durationMs": 493
+      "durationMs": 500
     },
     {
       "kind": "marker",
       "label": "terminal-run",
-      "startMs": 23224,
-      "endMs": 23224,
+      "startMs": 23347,
+      "endMs": 23347,
       "id": 14,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "builtin-terminal",
-      "startMs": 23230,
-      "endMs": 23794,
+      "startMs": 23353,
+      "endMs": 23862,
       "data": {
         "slug": "builtin-terminal",
         "narrative": "Running Git commands inside GitScope's built-in Terminal view.",
@@ -402,13 +406,13 @@
         "index": 2
       },
       "id": 15,
-      "durationMs": 564
+      "durationMs": 509
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 23795,
-      "endMs": 30115,
+      "startMs": 23862,
+      "endMs": 30182,
       "durationMs": 6320,
       "data": {
         "cueIndex": 3,
@@ -421,8 +425,8 @@
     {
       "kind": "splash_outro",
       "label": "Explore GitScope · Visual Git Workspace",
-      "startMs": 30596,
-      "endMs": 34471,
+      "startMs": 30645,
+      "endMs": 34527,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -450,7 +454,7 @@
         }
       },
       "id": 17,
-      "durationMs": 3875
+      "durationMs": 3882
     }
   ]
 }

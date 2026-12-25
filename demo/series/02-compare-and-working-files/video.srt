@@ -1,12 +1,12 @@
 1
-00:00:03,243 --> 00:00:12,123
+00:00:03,366 --> 00:00:12,246
 Switch History into Compare branches mode to inspect merge-base ancestry and ahead-or-behind commits between main and feature/telemetry.
 
 2
-00:00:13,156 --> 00:00:18,756
+00:00:13,296 --> 00:00:18,896
 Toggle between side-by-side Diff and read-only File mode right inside the Monaco viewer.
 
 3
-00:00:19,777 --> 00:00:26,497
+00:00:19,930 --> 00:00:26,650
 Open Working files from the floating navigation menu to browse the directory tree and inspect live workspace files.
 

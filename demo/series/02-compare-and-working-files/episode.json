@@ -3,7 +3,7 @@
   "slug": "02-compare-and-working-files",
   "title": "Episode 2 — Compare Branches & Working Files",
   "projectName": "GitScope",
-  "generatedAt": "2026-12-19T19:32:58.576Z",
+  "generatedAt": "2026-12-25T05:02:05.961Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -45,7 +45,7 @@
           "alt": "Working files view with dockable directory tree and Monaco editor."
         }
       ],
-      "durationMs": 31685
+      "durationMs": 31771
     }
   ]
 }

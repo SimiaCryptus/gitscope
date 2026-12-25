@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "projectName": "GitScope",
-  "generatedAt": "2026-12-19T21:03:21.045Z",
+  "generatedAt": "2026-12-25T05:04:09.818Z",
   "episodes": [
     {
       "slug": "01-cli-launch-and-history",
@@ -34,8 +34,8 @@
     {
       "slug": "03-terminal-and-docking",
       "title": "Episode 3 — Dockable Workspace & Built-In Terminal",
-      "duration": "35.2s",
-      "durationSec": 35.16,
+      "duration": "35.1s",
+      "durationSec": 35.08,
       "provider": "elevenlabs",
       "cueCount": 3,
       "hasVideo": true,
@@ -48,8 +48,8 @@
     {
       "slug": "04-github-uberrepo-tree",
       "title": "Episode 4 — GitHub Uberrepo Tree & Submodule Telemetry",
-      "duration": "74.2s",
-      "durationSec": 74.2,
+      "duration": "78.8s",
+      "durationSec": 78.8,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,

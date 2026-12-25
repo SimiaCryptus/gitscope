@@ -3,8 +3,8 @@
   "slug": "04-github-uberrepo-tree",
   "title": "Episode 4 — GitHub Uberrepo Tree & Submodule Telemetry",
   "projectName": "GitScope",
-  "generatedAt": "2026-12-19T21:03:20.826Z",
-  "clockOriginEpochMs": 1797714120990,
+  "generatedAt": "2026-12-25T05:04:09.608Z",
+  "clockOriginEpochMs": 1798174964750,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 74200,
-    "rawVideoDurationMs": 73680
+    "durationMs": 78800,
+    "rawVideoDurationMs": 78280
   },
   "segments": {
     "introSplash": {
-      "startMs": 24,
-      "endMs": 2539,
-      "durationMs": 2515,
+      "startMs": 20,
+      "endMs": 2483,
+      "durationMs": 2463,
       "label": "GitHub Uberrepo Tree"
     },
     "gameplay": {
-      "startMs": 2539,
-      "endMs": 69634,
-      "durationMs": 67095,
+      "startMs": 2483,
+      "endMs": 74288,
+      "durationMs": 71805,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 69634,
-      "endMs": 73527,
-      "durationMs": 3893,
+      "startMs": 74288,
+      "endMs": 78167,
+      "durationMs": 3879,
       "label": "Explore GitScope · Visual Git Workspace"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 4: Recursive GitHub tree across uberrepo and nested submodules via gh",
         "status": "passed",
         "startMs": 0,
-        "endMs": 73731,
-        "durationMs": 73818
+        "endMs": 78370,
+        "durationMs": 78432
       }
     ]
   },
@@ -49,33 +49,37 @@
     {
       "kind": "splash_intro",
       "label": "GitHub Uberrepo Tree",
-      "startMs": 24,
-      "endMs": 2539,
+      "startMs": 20,
+      "endMs": 2483,
       "box": {
-        "x": 166.1,
-        "y": 308,
-        "width": 1107.7,
-        "height": 410.2,
-        "normX": 0.1154,
-        "normY": 0.308,
-        "normWidth": 0.7693,
-        "normHeight": 0.4102
+        "x": 168.4,
+        "y": 313.7,
+        "width": 1103.2,
+        "height": 408.5,
+        "normX": 0.1169,
+        "normY": 0.3137,
+        "normWidth": 0.7661,
+        "normHeight": 0.4085
       },
       "data": {
         "badge": "Episode 4",
         "title": "GitHub Uberrepo Tree",
         "subtitle": "Inspect PRs, issues, releases, commits since release, and Actions across nested submodules via gh.",
-        "commands": ["git scope", "GitHub", "gh api"],
+        "commands": [
+          "git scope",
+          "GitHub",
+          "gh api"
+        ],
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2515
+      "durationMs": 2463
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3358,
-      "endMs": 12478,
+      "startMs": 4006,
+      "endMs": 13126,
       "durationMs": 9120,
       "data": {
         "cueIndex": 1,
@@ -88,8 +92,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 4372,
-      "endMs": 4791,
+      "startMs": 4878,
+      "endMs": 5294,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -114,16 +118,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 3358
+        "glideStartMs": 4007
       },
       "id": 3,
-      "durationMs": 419
+      "durationMs": 416
     },
     {
       "kind": "click",
       "label": "GitHub",
-      "startMs": 5733,
-      "endMs": 6227,
+      "startMs": 6328,
+      "endMs": 6834,
       "point": {
         "x": 140,
         "y": 327.3,
@@ -146,16 +150,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 4791
+        "glideStartMs": 5294
       },
       "id": 4,
-      "durationMs": 494
+      "durationMs": 506
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 23822,
-      "endMs": 35982,
+      "startMs": 28495,
+      "endMs": 40655,
       "durationMs": 12160,
       "data": {
         "cueIndex": 2,
@@ -168,16 +172,16 @@
     {
       "kind": "marker",
       "label": "github-tree",
-      "startMs": 36468,
-      "endMs": 36468,
+      "startMs": 41140,
+      "endMs": 41140,
       "id": 6,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "github-uberrepo-tree",
-      "startMs": 36503,
-      "endMs": 37143,
+      "startMs": 41167,
+      "endMs": 41828,
       "data": {
         "slug": "github-uberrepo-tree",
         "narrative": "Recursive GitHub repository tree mirroring the cognotik-sites uberrepo structure.",
@@ -185,13 +189,13 @@
         "index": 1
       },
       "id": 7,
-      "durationMs": 640
+      "durationMs": 661
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 37144,
-      "endMs": 44504,
+      "startMs": 41828,
+      "endMs": 49188,
       "durationMs": 7360,
       "data": {
         "cueIndex": 3,
@@ -204,8 +208,8 @@
     {
       "kind": "click",
       "label": "click",
-      "startMs": 38117,
-      "endMs": 38708,
+      "startMs": 42785,
+      "endMs": 43385,
       "point": {
         "x": 557.3,
         "y": 272.8,
@@ -228,24 +232,24 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 37209
+        "glideStartMs": 41881
       },
       "id": 9,
-      "durationMs": 591
+      "durationMs": 600
     },
     {
       "kind": "marker",
       "label": "github-tree-collapsed",
-      "startMs": 44969,
-      "endMs": 44969,
+      "startMs": 49654,
+      "endMs": 49654,
       "id": 10,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "github-tree-collapsed",
-      "startMs": 44981,
-      "endMs": 45560,
+      "startMs": 49665,
+      "endMs": 50260,
       "data": {
         "slug": "github-tree-collapsed",
         "narrative": "Collapsed uberrepo tree showing nested submodule counts per branch.",
@@ -253,13 +257,13 @@
         "index": 2
       },
       "id": 11,
-      "durationMs": 579
+      "durationMs": 595
     },
     {
       "kind": "click",
       "label": "click",
-      "startMs": 46287,
-      "endMs": 46815,
+      "startMs": 50986,
+      "endMs": 51498,
       "point": {
         "x": 542.3,
         "y": 272.8,
@@ -282,16 +286,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 45572
+        "glideStartMs": 50270
       },
       "id": 12,
-      "durationMs": 528
+      "durationMs": 512
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 46815,
-      "endMs": 57375,
+      "startMs": 51498,
+      "endMs": 62058,
       "durationMs": 10560,
       "data": {
         "cueIndex": 4,
@@ -304,8 +308,8 @@
     {
       "kind": "click",
       "label": "click",
-      "startMs": 47682,
-      "endMs": 47959,
+      "startMs": 52313,
+      "endMs": 52556,
       "point": {
         "x": 246.8,
         "y": 272.8,
@@ -327,16 +331,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 46871
+        "glideStartMs": 51546
       },
       "id": 14,
-      "durationMs": 277
+      "durationMs": 243
     },
     {
       "kind": "type",
       "label": "fill",
-      "startMs": 47959,
-      "endMs": 48363,
+      "startMs": 52556,
+      "endMs": 52956,
       "point": {
         "x": 246.8,
         "y": 272.8,
@@ -360,13 +364,13 @@
         "text": "gitscope"
       },
       "id": 15,
-      "durationMs": 404
+      "durationMs": 400
     },
     {
       "kind": "click",
       "label": "gitscope dirty Failing SimiaCryptus/gitscope main 0 0",
-      "startMs": 49036,
-      "endMs": 49562,
+      "startMs": 53683,
+      "endMs": 54214,
       "point": {
         "x": 340.4,
         "y": 607.5,
@@ -391,24 +395,24 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 48375
+        "glideStartMs": 52965
       },
       "id": 16,
-      "durationMs": 526
+      "durationMs": 531
     },
     {
       "kind": "marker",
       "label": "github-submodule-inspector",
-      "startMs": 57843,
-      "endMs": 57843,
+      "startMs": 62520,
+      "endMs": 62520,
       "id": 17,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "github-submodule-inspector",
-      "startMs": 57858,
-      "endMs": 58425,
+      "startMs": 62531,
+      "endMs": 63144,
       "data": {
         "slug": "github-submodule-inspector",
         "narrative": "Filtered uberrepo tree preserving ancestor path with live GitHub inspector for gitscope.",
@@ -416,13 +420,13 @@
         "index": 3
       },
       "id": 18,
-      "durationMs": 567
+      "durationMs": 613
     },
     {
       "kind": "click",
       "label": "click",
-      "startMs": 59140,
-      "endMs": 59338,
+      "startMs": 63852,
+      "endMs": 64042,
       "point": {
         "x": 246.8,
         "y": 272.8,
@@ -444,16 +448,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 58443
+        "glideStartMs": 63165
       },
       "id": 19,
-      "durationMs": 198
+      "durationMs": 190
     },
     {
       "kind": "type",
       "label": "fill",
-      "startMs": 59338,
-      "endMs": 59714,
+      "startMs": 64042,
+      "endMs": 64414,
       "point": {
         "x": 246.8,
         "y": 272.8,
@@ -477,21 +481,21 @@
         "text": ""
       },
       "id": 20,
-      "durationMs": 376
+      "durationMs": 372
     },
     {
       "kind": "marker",
       "label": "github-actions-and-prs",
-      "startMs": 60372,
-      "endMs": 60372,
+      "startMs": 65069,
+      "endMs": 65069,
       "id": 21,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "github-actions-and-prs",
-      "startMs": 60403,
-      "endMs": 61043,
+      "startMs": 65101,
+      "endMs": 65710,
       "data": {
         "slug": "github-actions-and-prs",
         "narrative": "GitHub Actions workflow runs, open pull requests, and open issues in the inspector.",
@@ -499,13 +503,13 @@
         "index": 4
       },
       "id": 22,
-      "durationMs": 640
+      "durationMs": 609
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 61043,
-      "endMs": 69123,
+      "startMs": 65710,
+      "endMs": 73790,
       "durationMs": 8080,
       "data": {
         "cueIndex": 5,
@@ -518,8 +522,8 @@
     {
       "kind": "splash_outro",
       "label": "Explore GitScope · Visual Git Workspace",
-      "startMs": 69634,
-      "endMs": 73527,
+      "startMs": 74288,
+      "endMs": 78167,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -547,7 +551,7 @@
         }
       },
       "id": 24,
-      "durationMs": 3893
+      "durationMs": 3879
     }
   ]
 }

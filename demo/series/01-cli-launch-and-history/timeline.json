@@ -3,8 +3,8 @@
   "slug": "01-cli-launch-and-history",
   "title": "Episode 1 — CLI Launch & Commit History",
   "projectName": "GitScope",
-  "generatedAt": "2026-12-19T19:32:17.445Z",
-  "clockOriginEpochMs": 1797708699187,
+  "generatedAt": "2026-12-25T05:01:30.614Z",
+  "clockOriginEpochMs": 1798174852312,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -18,21 +18,21 @@
   },
   "segments": {
     "introSplash": {
-      "startMs": 197,
-      "endMs": 2727,
-      "durationMs": 2530,
+      "startMs": 198,
+      "endMs": 2724,
+      "durationMs": 2526,
       "label": "Launch git scope & Explore History"
     },
     "gameplay": {
-      "startMs": 2727,
-      "endMs": 30408,
-      "durationMs": 27681,
+      "startMs": 2724,
+      "endMs": 30467,
+      "durationMs": 27743,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 30408,
-      "endMs": 34289,
-      "durationMs": 3881,
+      "startMs": 30467,
+      "endMs": 34337,
+      "durationMs": 3870,
       "label": "Explore GitScope · Visual Git Workspace"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 1: Launch git-scope from ttyd and explore commit history",
         "status": "passed",
         "startMs": 0,
-        "endMs": 34550,
-        "durationMs": 34644
+        "endMs": 34600,
+        "durationMs": 34706
       }
     ]
   },
@@ -49,33 +49,37 @@
     {
       "kind": "splash_intro",
       "label": "Launch git scope & Explore History",
-      "startMs": 197,
-      "endMs": 2727,
+      "startMs": 198,
+      "endMs": 2724,
       "box": {
-        "x": 166.1,
-        "y": 308,
-        "width": 1107.8,
-        "height": 410.2,
-        "normX": 0.1154,
-        "normY": 0.308,
-        "normWidth": 0.7693,
-        "normHeight": 0.4102
+        "x": 168.4,
+        "y": 313.7,
+        "width": 1103.2,
+        "height": 408.5,
+        "normX": 0.1169,
+        "normY": 0.3137,
+        "normWidth": 0.7661,
+        "normHeight": 0.4085
       },
       "data": {
         "badge": "Episode 1",
         "title": "Launch git scope & Explore History",
         "subtitle": "Start the embedded server from the CLI and inspect commits, diffs, and Git notes in the browser.",
-        "commands": ["git-scope --no-open", "History DAG", "Commit Inspector"],
+        "commands": [
+          "git-scope --no-open",
+          "History DAG",
+          "Commit Inspector"
+        ],
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2530
+      "durationMs": 2526
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3552,
-      "endMs": 12352,
+      "startMs": 3547,
+      "endMs": 12347,
       "durationMs": 8800,
       "data": {
         "cueIndex": 1,
@@ -88,16 +92,16 @@
     {
       "kind": "marker",
       "label": "cli-launched",
-      "startMs": 12807,
-      "endMs": 12807,
+      "startMs": 12803,
+      "endMs": 12803,
       "id": 3,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "cli-launch-banner",
-      "startMs": 12818,
-      "endMs": 13240,
+      "startMs": 12817,
+      "endMs": 13249,
       "data": {
         "slug": "cli-launch-banner",
         "narrative": "Launching the embedded git-scope HTTP server from the terminal.",
@@ -105,13 +109,13 @@
         "index": 1
       },
       "id": 4,
-      "durationMs": 422
+      "durationMs": 432
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 13796,
-      "endMs": 21796,
+      "startMs": 13993,
+      "endMs": 21993,
       "durationMs": 8000,
       "data": {
         "cueIndex": 2,
@@ -124,8 +128,8 @@
     {
       "kind": "screenshot",
       "label": "history-overview",
-      "startMs": 22431,
-      "endMs": 22962,
+      "startMs": 22486,
+      "endMs": 23085,
       "data": {
         "slug": "history-overview",
         "narrative": "GitScope History workspace with D3 commit DAG and Monaco diff viewer.",
@@ -133,13 +137,13 @@
         "index": 2
       },
       "id": 6,
-      "durationMs": 531
+      "durationMs": 599
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 22962,
-      "endMs": 29362,
+      "startMs": 23085,
+      "endMs": 29485,
       "durationMs": 6400,
       "data": {
         "cueIndex": 3,
@@ -151,9 +155,9 @@
     },
     {
       "kind": "click",
-      "label": "Make search case-insensitive Demo Developer 9607f8b",
-      "startMs": 23732,
-      "endMs": 24191,
+      "label": "Make search case-insensitive Demo Developer 11c70bc",
+      "startMs": 23892,
+      "endMs": 24364,
       "point": {
         "x": 495.3,
         "y": 342,
@@ -173,20 +177,20 @@
       "target": {
         "tag": "button",
         "className": "commit-row",
-        "text": "Make search case-insensitive Demo Developer 9607f8b"
+        "text": "Make search case-insensitive Demo Developer 11c70bc"
       },
       "data": {
         "button": "left",
-        "glideStartMs": 22962
+        "glideStartMs": 23085
       },
       "id": 8,
-      "durationMs": 459
+      "durationMs": 472
     },
     {
       "kind": "click",
       "label": "Notes",
-      "startMs": 24919,
-      "endMs": 25363,
+      "startMs": 25127,
+      "endMs": 25575,
       "point": {
         "x": 1139.3,
         "y": 173.3,
@@ -211,24 +215,24 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 24206
+        "glideStartMs": 24384
       },
       "id": 9,
-      "durationMs": 444
+      "durationMs": 448
     },
     {
       "kind": "marker",
       "label": "commit-inspected",
-      "startMs": 29824,
-      "endMs": 29824,
+      "startMs": 29945,
+      "endMs": 29945,
       "id": 10,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "commit-notes",
-      "startMs": 29833,
-      "endMs": 30398,
+      "startMs": 29951,
+      "endMs": 30455,
       "data": {
         "slug": "commit-notes",
         "narrative": "Inspecting commit metadata and attached QA Git notes.",
@@ -236,13 +240,13 @@
         "index": 3
       },
       "id": 11,
-      "durationMs": 565
+      "durationMs": 504
     },
     {
       "kind": "splash_outro",
       "label": "Explore GitScope · Visual Git Workspace",
-      "startMs": 30408,
-      "endMs": 34289,
+      "startMs": 30467,
+      "endMs": 34337,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -270,7 +274,7 @@
         }
       },
       "id": 12,
-      "durationMs": 3881
+      "durationMs": 3870
     }
   ]
 }
