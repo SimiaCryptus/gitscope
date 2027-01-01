@@ -187,7 +187,9 @@ function App() {
     [reviewNameInput, setReviewNameInput] = useState(''),
     [reviewBusy, setReviewBusy] = useState(false),
     [pendingChatLaunch, setPendingChatLaunch] = useState<CreateChatSessionParams | null>(null),
-    [configInitialCategory, setConfigInitialCategory] = useState<'hooks' | undefined>(undefined),
+    [configInitialCategory, setConfigInitialCategory] = useState<'hooks' | 'mcp' | undefined>(
+      undefined
+    ),
     [showHistoryBlame, setShowHistoryBlame] = useState(false),
     [historyBlameLines, setHistoryBlameLines] = useState<BlameLine[]>([]),
     [historyBlameLoading, setHistoryBlameLoading] = useState(false),
@@ -3157,7 +3159,16 @@ function App() {
               <X size={20} />
             </button>
             {modal === 'about' ? (
-              <AboutModal snapshot={s} view={view} onCopySuccess={setToast} />
+              <AboutModal
+                snapshot={s}
+                view={view}
+                onCopySuccess={setToast}
+                onOpenMcpSettings={() => {
+                  setConfigInitialCategory('mcp');
+                  setView('Config');
+                  openModal('');
+                }}
+              />
             ) : (modal === 'untangle-rebase' || modal === 'mcs') && s ? (
               <ScopeActionsModal
                 snapshot={s}

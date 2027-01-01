@@ -13,6 +13,7 @@ import {
   LoaderCircle,
   Monitor,
   Palette,
+  Plug,
   Plus,
   RefreshCw,
   Save,
@@ -30,6 +31,7 @@ import {
   Info,
 } from 'lucide-react';
 import { Hooks } from './Hooks';
+import { McpConfigPanel } from './McpConfigPanel';
 import type { Snapshot } from './types';
 import {
   CONFIG_CATEGORIES,
@@ -75,6 +77,8 @@ function categoryIcon(id: SettingCategoryId) {
   switch (id) {
     case 'ai':
       return <Sparkles size={14} />;
+    case 'mcp':
+      return <Plug size={14} />;
     case 'appearance':
       return <Palette size={14} />;
     case 'mcs':
@@ -1563,8 +1567,9 @@ export function Config({
   const configuredProvidersCount = snapshot?.providers.filter((p) => p.configured).length || 0;
   const visibleCategories = isServerMode
     ? CONFIG_CATEGORIES
-    : CONFIG_CATEGORIES.filter((c) => c.id === 'hooks');
+    : CONFIG_CATEGORIES.filter((c) => c.id === 'mcp' || c.id === 'hooks');
   const isHooksCategory = !normalizedQuery && activeCategory === 'hooks';
+  const isMcpCategory = !normalizedQuery && activeCategory === 'mcp';
 
   return (
     <div className="cfg-workspace">
@@ -1621,6 +1626,18 @@ export function Config({
         {isHooksCategory ? (
           <div className="cfg-hooks-embed">
             <Hooks snapshot={repoSnapshot} onToast={onToast} />
+          </div>
+        ) : isMcpCategory ? (
+          <div className="cfg-scroll">
+            <div className="cfg-section-header">
+              <h2>{CONFIG_CATEGORIES.find((c) => c.id === 'mcp')?.label}</h2>
+              <p className="muted">{CONFIG_CATEGORIES.find((c) => c.id === 'mcp')?.description}</p>
+            </div>
+            <McpConfigPanel
+              repoPath={snapshot?.repoPath || repoSnapshot.repoPath}
+              variant="full"
+              onCopySuccess={onToast}
+            />
           </div>
         ) : !isServerMode ? (
           <div className="chat-unavailable">

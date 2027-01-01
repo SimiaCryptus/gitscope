@@ -67,6 +67,7 @@ export interface ConfigSnapshot {
 
 export type SettingCategoryId =
   | 'ai'
+  | 'mcp'
   | 'appearance'
   | 'mcs'
   | 'hooks'
@@ -105,6 +106,12 @@ export const CONFIG_CATEGORIES: {
     label: 'AI Models & Prompts',
     description:
       'Configure default LLM model selection, provider API keys, and custom prompts/rubrics for `git chat commit` and `git chat review`.',
+  },
+  {
+    id: 'mcp',
+    label: 'MCP Server',
+    description:
+      'Generate a standard `mcpServers` JSON configuration to connect Claude, Cursor, Windsurf, Antigravity, or other MCP clients to `git mcp serve`.',
   },
   {
     id: 'appearance',

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ArrowUpRight, Check, Copy, TerminalSquare } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Plug, TerminalSquare } from 'lucide-react';
 import { buildDiagnosticsReport, getLogHistory, getLogLevel, type LogLevel } from './logger';
+import { McpConfigPanel } from './McpConfigPanel';
 import { isServerMode, updateLogLevel } from './store';
 import type { Snapshot } from './types';
 
@@ -90,10 +91,12 @@ export function AboutModal({
   snapshot,
   view,
   onCopySuccess,
+  onOpenMcpSettings,
 }: {
   snapshot: Snapshot | null;
   view: string;
   onCopySuccess?: (msg: string) => void;
+  onOpenMcpSettings?: () => void;
 }) {
   const [logLevel, setLevel] = useState<LogLevel>(() => getLogLevel());
   const [copied, setCopied] = useState(false);
@@ -147,6 +150,19 @@ export function AboutModal({
         <b>Privacy &amp; Local-First:</b> Runs 100% locally in your browser (or your local{' '}
         <code>git scope</code> server); no repository files are uploaded to Cognotik servers.
       </p>
+
+      <section className="about-section">
+        <h3>
+          <Plug size={14} />
+          MCP Server Configuration
+        </h3>
+        <McpConfigPanel
+          repoPath={snapshot?.repoPath}
+          variant="compact"
+          onCopySuccess={onCopySuccess}
+          onOpenSettings={onOpenMcpSettings}
+        />
+      </section>
 
       <section className="about-section">
         <h3>Project &amp; Links</h3>

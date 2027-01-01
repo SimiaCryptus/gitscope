@@ -71,6 +71,7 @@ describe('Git Config UI helpers & URL routing', () => {
     expect(keys.has(MCS_ALLOW_TOOLS_CONFIG_KEY.toLowerCase())).toBe(true);
     expect(CONFIG_CATEGORIES.some((c) => c.id === 'appearance')).toBe(true);
     expect(CONFIG_CATEGORIES.some((c) => c.id === 'mcs')).toBe(true);
+    expect(CONFIG_CATEGORIES.some((c) => c.id === 'mcp')).toBe(true);
   });
 
   it('round-trips the Config view slug in URL state', () => {
